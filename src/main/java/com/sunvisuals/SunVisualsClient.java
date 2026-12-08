@@ -6,8 +6,6 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.loader.api.FabricLoader;
@@ -15,29 +13,18 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.SplashOverlay;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
 import net.minecraft.client.gui.screen.option.OptionsScreen;
 import net.minecraft.client.gui.screen.world.SelectWorldScreen;
 import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.util.InputUtil;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Identifier;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.RotationAxis;
-import net.minecraft.util.math.Vec3d;
-import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
 
 import java.awt.Color;
@@ -47,16 +34,13 @@ import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.List;
 import java.util.Random;
 
 public class SunVisualsClient implements ClientModInitializer {
     public static class ModConfig {
         public boolean targetHud = true;
         public boolean dynamicIsland = true;
-        public boolean jumpCircles = true;
+        public boolean jumpParticles = true;
         public boolean playerTrails = true;
         public boolean hitParticles = true;
         public boolean fullbright = false;
@@ -65,12 +49,10 @@ public class SunVisualsClient implements ClientModInitializer {
         public boolean sleekFont = true;
         public boolean optimizeParticles = false;
 
-        // Косметика: 0 = Off, 1..5 = 5 видов
         public int hatType = 1;
         public int wingType = 1;
         public int capeType = 1;
 
-        // Звуки: 0 = Off, 1..4 = варианты
         public int hitSoundType = 1;
         public int killSoundType = 1;
 
@@ -97,9 +79,6 @@ public class SunVisualsClient implements ClientModInitializer {
     public static String currentTrack = "";
     private static float islandAnimWidth = 155f;
     private static boolean wasOnGround = true;
-
-    private static final List<JumpCircle> jumpCirclesList = new ArrayList<>();
-    private static final List<TrailPoint> trailPoints = new ArrayList<>();
 
     private static KeyBinding openGuiKey;
     private static boolean rightShiftWasDown = false;
@@ -161,7 +140,7 @@ public class SunVisualsClient implements ClientModInitializer {
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (client.player == null) return;
+            if (client.player == null || client.world == null) return;
 
             boolean isRightShiftDown = InputUtil.isKeyPressed(client.getWindow(), GLFW.GLFW_KEY_RIGHT_SHIFT);
             boolean keyPressed = openGuiKey.wasPressed() || (isRightShiftDown && !rightShiftWasDown);
@@ -176,26 +155,40 @@ public class SunVisualsClient implements ClientModInitializer {
                 }
             }
 
-            // Fullbright оптимизация
             if (cfg.fullbright && client.options.getGamma().getValue() < 12.0) {
                 client.options.getGamma().setValue(12.0);
             }
 
-            // Jump Circles детектор прыжка
-            if (cfg.jumpCircles) {
+            if (cfg.jumpParticles) {
                 boolean onGround = client.player.isOnGround();
                 if (wasOnGround && !onGround && client.player.getVelocity().y > 0.08) {
-                    jumpCirclesList.add(new JumpCircle(client.player.getX(), client.player.getY() + 0.03, client.player.getZ(), System.currentTimeMillis()));
+                    int pts = cfg.optimizeParticles ? 14 : 28;
+                    for (int i = 0; i < pts; i++) {
+                        double ang = (Math.PI * 2 * i) / pts;
+                        client.world.addParticleClient(ParticleTypes.END_ROD,
+                                client.player.getX() + Math.cos(ang) * 0.55,
+                                client.player.getY() + 0.08,
+                                client.player.getZ() + Math.sin(ang) * 0.55,
+                                Math.cos(ang) * 0.06, 0.01, Math.sin(ang) * 0.06);
+                    }
                 }
                 wasOnGround = onGround;
             }
 
-            // Trails запись координат
-            if (cfg.playerTrails && (client.player.getVelocity().horizontalLengthSquared() > 0.0005 || !client.player.isOnGround())) {
-                trailPoints.add(new TrailPoint(client.player.getX(), client.player.getY() + 0.15, client.player.getZ(), System.currentTimeMillis()));
+            if (cfg.playerTrails && client.player.getVelocity().horizontalLengthSquared() > 0.0005) {
+                client.world.addParticleClient(ParticleTypes.END_ROD,
+                        client.player.getX(), client.player.getY() + 0.15, client.player.getZ(),
+                        0.0, 0.01, 0.0);
+            }
+            if (cfg.hatType > 0 && client.player.age % 3 == 0) {
+                double ang = client.player.age * 0.35;
+                client.world.addParticleClient(ParticleTypes.END_ROD,
+                        client.player.getX() + Math.cos(ang) * 0.42,
+                        client.player.getY() + 1.95,
+                        client.player.getZ() + Math.sin(ang) * 0.42,
+                        0.0, 0.0, 0.0);
             }
 
-            // Проверка смерти цели для Kill Sound
             if (currentTarget != null) {
                 if (!currentTarget.isAlive() || currentTarget.getHealth() <= 0.0f) {
                     playKillSound(client);
@@ -215,9 +208,9 @@ public class SunVisualsClient implements ClientModInitializer {
                 if (cfg.hitParticles) {
                     int count = cfg.optimizeParticles ? 4 : 12;
                     for (int i = 0; i < count; i++) {
-double offsetX = (Math.random() - 0.5) * 0.9;
-double offsetY = Math.random() * living.getHeight();
-double offsetZ = (Math.random() - 0.5) * 0.9;
+                        double offsetX = (Math.random() - 0.5) * 0.9;
+                        double offsetY = Math.random() * living.getHeight();
+                        double offsetZ = (Math.random() - 0.5) * 0.9;
 world.addParticleClient(ParticleTypes.END_ROD,
 living.getX() + offsetX,
 living.getY() + offsetY,
@@ -228,15 +221,8 @@ living.getZ() + offsetZ,
 }
 return ActionResult.PASS;
 });
-// 3D-Рендер косметики, кругов прыжка и шлейфа
-WorldRenderEvents.AFTER_ENTITIES.register(this::renderWorldVisuals);
-// 2D-Рендер HUD, Dynamic Island и загрузки
 HudRenderCallback.EVENT.register((drawContext, renderTickCounter) -> {
 MinecraftClient client = MinecraftClient.getInstance();
-if (cfg.customLoading && client.getOverlay() instanceof SplashOverlay) {
-renderCustomLoadingOverlay(drawContext, client);
-return;
-}
 if (client.player == null) return;
 if (cfg.dynamicIsland) {
 renderDynamicIsland(drawContext, client);
@@ -252,7 +238,29 @@ renderTargetHud(drawContext, client, targetToRender);
 }
 });
 }
-// ==================== ЗВУКИ УДАРА И УБИЙСТВА ====================
+// Метод для SplashOverlayMixin (настоящий экран загрузки ресурсов)
+public static void renderCustomLoadingOverlay(DrawContext ctx, MinecraftClient client) {
+if (client == null || client.textRenderer == null) return;
+int w = client.getWindow().getScaledWidth();
+int h = client.getWindow().getScaledHeight();
+int accent = getAccentColor();
+ctx.fill(0, 0, w, h, 0xFF08080C);
+int centerX = w / 2;
+int startY = h / 2 - 115;
+for (int i = 0; i < LOADING_ASCII_SUN.length; i++) {
+ctx.drawCenteredTextWithShadow(client.textRenderer, LOADING_ASCII_SUN[i], centerX, startY + i * 7, accent);
+}
+int barW = 190;
+int barH = 6;
+int barX = centerX - barW / 2;
+int barY = startY + LOADING_ASCII_SUN.length * 7 + 16;
+ctx.drawCenteredTextWithShadow(client.textRenderer, "§lSUN VISUALS v3.0 §7• Загрузка...", centerX, barY - 14, 0xFFFFFFFF);
+drawRoundedBox(ctx, barX, barY, barW, barH, 3, 0xFF1E1F2B);
+float anim = (float) ((Math.sin(System.currentTimeMillis() / 240.0) + 1.0) * 0.5);
+int sliderW = 70;
+int sliderX = barX + (int) ((barW - sliderW) * anim);
+drawRoundedBox(ctx, sliderX, barY, sliderW, barH, 3, accent);
+}
 private static void playHitSound(MinecraftClient client) {
 if (client.player == null || cfg.hitSoundType == 0) return;
 switch (cfg.hitSoundType) {
@@ -271,196 +279,6 @@ case 3 -> client.player.playSound(SoundEvents.BLOCK_ANVIL_LAND, 0.6f, 1.4f);
 case 4 -> client.player.playSound(SoundEvents.ENTITY_ENDER_DRAGON_GROWL, 0.5f, 1.35f);
 }
 }
-// ==================== 3D-КОСМЕТИКА И МИРОВЫЕ ВИЗУАЛЫ ====================
-private void renderWorldVisuals(WorldRenderContext context) {
-MinecraftClient client = MinecraftClient.getInstance();
-if (client.player == null || client.world == null) return;
-MatrixStack matrices = context.matrixStack();
-VertexConsumerProvider consumers = context.consumers();
-if (matrices == null || consumers == null) return;
-Vec3d camPos = context.camera().getPos();
-int accent = getAccentColor();
-float r = ((accent >> 16) & 0xFF) / 255f;
-float g = ((accent >> 8) & 0xFF) / 255f;
-float b = (accent & 0xFF) / 255f;
-VertexConsumer lines = consumers.getBuffer(RenderLayer.getLines());
-// 1. Jump Circles (круги при прыжке)
-long now = System.currentTimeMillis();
-Iterator jcIt = jumpCirclesList.iterator();
-while (jcIt.hasNext()) {
-JumpCircle jc = jcIt.next();
-float age = (now - jc.time) / 950.0f;
-if (age >= 1.0f) {
-jcIt.remove();
-continue;
-}
-float radius = 0.25f + age * 1.15f;
-float alpha = 1.0f - age;
-draw3DCircle(matrices, lines, jc.x - camPos.x, jc.y - camPos.y, jc.z - camPos.z, radius, r, g, b, alpha);
-}
-// 2. Player Trails (шлейф за игроком)
-Iterator trIt = trailPoints.iterator();
-TrailPoint prev = null;
-while (trIt.hasNext()) {
-TrailPoint tp = trIt.next();
-float age = (now - tp.time) / 700.0f;
-if (age >= 1.0f) {
-trIt.remove();
-continue;
-}
-if (prev != null) {
-float alpha = 1.0f - age;
-draw3DLine(matrices, lines,
-prev.x - camPos.x, prev.y - camPos.y, prev.z - camPos.z,
-tp.x - camPos.x, tp.y - camPos.y, tp.z - camPos.z,
-r, g, b, alpha);
-}
-prev = tp;
-}
-// 3. Косметика на игрока (видна от 3-го лица)
-if (!client.options.getPerspective().isFirstPerson()) {
-PlayerEntity p = client.player;
-float tickDelta = context.tickCounter().getTickDelta(true);
-double px = MathHelper.lerp(tickDelta, p.prevX, p.getX()) - camPos.x;
-double py = MathHelper.lerp(tickDelta, p.prevY, p.getY()) - camPos.y;
-double pz = MathHelper.lerp(tickDelta, p.prevZ, p.getZ()) - camPos.z;
-float bodyYaw = MathHelper.lerpAngleDegrees(tickDelta, p.prevBodyYaw, p.bodyYaw);
-matrices.push();
-matrices.translate(px, py, pz);
-matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-bodyYaw));
-renderCosmeticHat(matrices, lines, p, r, g, b);
-renderCosmeticWings(matrices, lines, p, r, g, b);
-renderCosmeticCape(matrices, lines, p, r, g, b);
-matrices.pop();
-}
-}
-private void renderCosmeticHat(MatrixStack matrices, VertexConsumer lines, PlayerEntity p, float r, float g, float b) {
-if (cfg.hatType == 0) return;
-float headY = p.isSneaking() ? 1.55f : 1.85f;
-double t = System.currentTimeMillis() / 400.0;
-switch (cfg.hatType) {
-case 1 -> { // China Hat (конус)
-int segs = 24;
-float rad = 0.58f;
-for (int i = 0; i < segs; i++) {
-double a1 = (Math.PI * 2 * i) / segs;
-double a2 = (Math.PI * 2 * (i + 1)) / segs;
-float x1 = (float) (Math.cos(a1) * rad), z1 = (float) (Math.sin(a1) * rad);
-float x2 = (float) (Math.cos(a2) * rad), z2 = (float) (Math.sin(a2) * rad);
-draw3DLine(matrices, lines, x1, headY, z1, x2, headY, z2, r, g, b, 0.95f);
-draw3DLine(matrices, lines, x1, headY, z1, 0, headY + 0.34f, 0, r, g, b, 0.75f);
-}
-}
-case 2 -> { // Neon Halo (нимб)
-float haloY = headY + 0.22f + (float) Math.sin(t) * 0.03f;
-draw3DCircle(matrices, lines, 0, haloY, 0, 0.34f, r, g, b, 1.0f);
-draw3DCircle(matrices, lines, 0, haloY + 0.02f, 0, 0.30f, 1f, 1f, 1f, 0.7f);
-}
-case 3 -> { // Sun Crown (корона)
-int spikes = 8;
-float rad = 0.30f;
-for (int i = 0; i < spikes; i++) {
-double a1 = (Math.PI * 2 * i) / spikes + t * 0.3;
-double a2 = (Math.PI * 2 * (i + 1)) / spikes + t * 0.3;
-double aMid = (a1 + a2) * 0.5;
-float x1 = (float) (Math.cos(a1) * rad), z1 = (float) (Math.sin(a1) * rad);
-float x2 = (float) (Math.cos(a2) * rad), z2 = (float) (Math.sin(a2) * rad);
-float xm = (float) (Math.cos(aMid) * (rad + 0.04f)), zm = (float) (Math.sin(aMid) * (rad + 0.04f));
-draw3DLine(matrices, lines, x1, headY + 0.05f, z1, x2, headY + 0.05f, z2, r, g, b, 0.95f);
-draw3DLine(matrices, lines, x1, headY + 0.05f, z1, xm, headY + 0.24f, zm, r, g, b, 0.95f);
-draw3DLine(matrices, lines, x2, headY + 0.05f, z2, xm, headY + 0.24f, zm, r, g, b, 0.95f);
-}
-}
-case 4 -> { // Cyber Horns (рожки)
-for (int side = -1; side <= 1; side += 2) {
-draw3DLine(matrices, lines, side * 0.22f, headY, 0.05f, side * 0.38f, headY + 0.25f, 0.15f, r, g, b, 1f);
-draw3DLine(matrices, lines, side * 0.38f, headY + 0.25f, 0.15f, side * 0.28f, headY + 0.45f, 0.22f, r, g, b, 1f);
-}
-}
-case 5 -> { // Orbit Spheres (вращающиеся орбиты)
-for (int k = 0; k < 3; k++) {
-double ang = t * 1.4 + k * (Math.PI * 2 / 3);
-float ox = (float) (Math.cos(ang) * 0.52f);
-float oz = (float) (Math.sin(ang) * 0.52f);
-draw3DCircle(matrices, lines, ox, headY + 0.08f, oz, 0.07f, r, g, b, 1f);
-}
-}
-}
-}
-private void renderCosmeticWings(MatrixStack matrices, VertexConsumer lines, PlayerEntity p, float r, float g, float b) {
-if (cfg.wingType == 0) return;
-float flap = (float) Math.sin(System.currentTimeMillis() / 180.0) * 0.28f;
-float backY = p.isSneaking() ? 1.15f : 1.35f;
-for (int side = -1; side <= 1; side += 2) {
-float span = 0.75f + cfg.wingType * 0.08f;
-float tipX = side * (span * MathHelper.cos(flap));
-float tipZ = -0.18f - Math.abs(span * MathHelper.sin(flap)) * 0.6f;
-if (cfg.wingType == 1 || cfg.wingType == 2) { // Angel / Demon
-draw3DLine(matrices, lines, side * 0.12f, backY, -0.15f, tipX, backY + 0.45f, tipZ, r, g, b, 0.95f);
-draw3DLine(matrices, lines, tipX, backY + 0.45f, tipZ, tipX * 0.85f, backY - 0.35f, tipZ - 0.05f, r, g, b, 0.85f);
-draw3DLine(matrices, lines, side * 0.12f, backY - 0.25f, -0.15f, tipX * 0.85f, backY - 0.35f, tipZ - 0.05f, r, g, b, 0.75f);
-} else if (cfg.wingType == 3) { // Cyber Neon
-for (int blade = 0; blade < 3; blade++) {
-float by = backY + 0.25f - blade * 0.22f;
-draw3DLine(matrices, lines, side * 0.14f, by, -0.16f, tipX * (1f - blade * 0.15f), by + 0.12f, tipZ, r, g, b, 0.95f);
-}
-} else if (cfg.wingType == 4) { // Butterfly
-draw3DCircle(matrices, lines, tipX * 0.55f, backY + 0.2f, tipZ, 0.26f, r, g, b, 0.9f);
-draw3DCircle(matrices, lines, tipX * 0.45f, backY - 0.15f, tipZ, 0.19f, r, g, b, 0.85f);
-} else { // Sun Blades
-draw3DLine(matrices, lines, side * 0.12f, backY, -0.15f, tipX * 1.15f, backY + 0.55f, tipZ, r, g, b, 1f);
-draw3DLine(matrices, lines, side * 0.12f, backY, -0.15f, tipX * 1.15f, backY - 0.35f, tipZ, 1f, 1f, 1f, 0.9f);
-}
-}
-}
-private void renderCosmeticCape(MatrixStack matrices, VertexConsumer lines, PlayerEntity p, float r, float g, float b) {
-if (cfg.capeType == 0) return;
-float topY = p.isSneaking() ? 1.25f : 1.45f;
-float speed = (float) Math.min(1.0, p.getVelocity().horizontalLength() * 3.5);
-float sway = 0.16f + speed * 0.45f + (float) Math.sin(System.currentTimeMillis() / 220.0) * 0.04f;
-float w = 0.26f;
-float botY = topY - 0.92f;
-float zTop = -0.16f;
-float zBot = -0.16f - sway;
-// Контур плаща
-draw3DLine(matrices, lines, -w, topY, zTop, w, topY, zTop, r, g, b, 0.95f);
-draw3DLine(matrices, lines, -w, topY, zTop, -w, botY, zBot, r, g, b, 0.95f);
-draw3DLine(matrices, lines, w, topY, zTop, w, botY, zBot, r, g, b, 0.95f);
-draw3DLine(matrices, lines, -w, botY, zBot, w, botY, zBot, r, g, b, 0.95f);
-// Узор в зависимости от выбранного из 5 плащей
-float midY = (topY + botY) * 0.5f;
-float midZ = (zTop + zBot) * 0.5f;
-if (cfg.capeType == 1) { // Sun Logo Cape (ромб-солнце в центре плаща)
-draw3DLine(matrices, lines, 0, midY + 0.18f, midZ, 0.14f, midY, midZ, r, g, b, 1f);
-draw3DLine(matrices, lines, 0.14f, midY, midZ, 0, midY - 0.18f, midZ, r, g, b, 1f);
-draw3DLine(matrices, lines, 0, midY - 0.18f, midZ, -0.14f, midY, midZ, r, g, b, 1f);
-draw3DLine(matrices, lines, -0.14f, midY, midZ, 0, midY + 0.18f, midZ, r, g, b, 1f);
-} else if (cfg.capeType == 2 || cfg.capeType == 4) { // Полосы / Сетка
-for (int k = 1; k <= 3; k++) {
-float f = k / 4.0f;
-float ly = MathHelper.lerp(f, topY, botY);
-float lz = MathHelper.lerp(f, zTop, zBot);
-draw3DLine(matrices, lines, -w, ly, lz, w, ly, lz, r, g, b, 0.65f);
-}
-}
-}
-private void draw3DCircle(MatrixStack matrices, VertexConsumer lines, double cx, double cy, double cz, float radius, float r, float g, float b, float alpha) {
-int segs = 32;
-for (int i = 0; i < segs; i++) {
-double a1 = (Math.PI * 2 * i) / segs;
-double a2 = (Math.PI * 2 * (i + 1)) / segs;
-draw3DLine(matrices, lines,
-cx + Math.cos(a1) * radius, cy, cz + Math.sin(a1) * radius,
-cx + Math.cos(a2) * radius, cy, cz + Math.sin(a2) * radius,
-r, g, b, alpha);
-}
-}
-private void draw3DLine(MatrixStack matrices, VertexConsumer lines, double x1, double y1, double z1, double x2, double y2, double z2, float r, float g, float b, float a) {
-Matrix4f mat = matrices.peek().getPositionMatrix();
-lines.vertex(mat, (float) x1, (float) y1, (float) z1).color(r, g, b, a).normal(0, 1, 0);
-lines.vertex(mat, (float) x2, (float) y2, (float) z2).color(r, g, b, a).normal(0, 1, 0);
-}
-// ==================== 2D ИНТЕРФЕЙС, ШРИФТ И DYNAMIC ISLAND ====================
 public static int getAccentColor() {
 return switch (cfg.themeIndex) {
 case 1 -> 0xFFA855F7;
@@ -471,19 +289,18 @@ case 5 -> Color.HSBtoRGB((System.currentTimeMillis() % 4000L) / 4000.0f, 0.78f, 
 default -> 0xFFFFAA00;
 };
 }
-// Кастомный сглаженный рендер шрифта (Sleek Font)
 public static void drawStyledText(DrawContext ctx, MinecraftClient client, String text, int x, int y, int color, boolean centered) {
 if (cfg.sleekFont) {
-ctx.getMatrices().push();
+ctx.getMatrices().pushMatrix();
 float scale = 0.92f;
-ctx.getMatrices().translate(x, y + 0.5f, 0);
-ctx.getMatrices().scale(scale, scale, 1.0f);
+ctx.getMatrices().translate((float) x, y + 0.5f);
+ctx.getMatrices().scale(scale, scale);
 if (centered) {
 ctx.drawCenteredTextWithShadow(client.textRenderer, text, 0, 0, color);
 } else {
 ctx.drawTextWithShadow(client.textRenderer, text, 0, 0, color);
 }
-ctx.getMatrices().pop();
+ctx.getMatrices().popMatrix();
 } else {
 if (centered) {
 ctx.drawCenteredTextWithShadow(client.textRenderer, text, x, y, color);
@@ -492,7 +309,6 @@ ctx.drawTextWithShadow(client.textRenderer, text, x, y, color);
 }
 }
 }
-// Наикрасивейшие многослойные скругления с антиалиасингом краёв
 public static void drawRoundedBox(DrawContext ctx, int x, int y, int w, int h, int radius, int color) {
 if (w <= radius * 2 || h <= radius * 2) {
 ctx.fill(x, y, x + w, y + h, color);
@@ -515,7 +331,6 @@ drawRoundedBox(ctx, x, y, size, size, Math.max(4, size / 4), (accent & 0x00FFFFF
 int pad = Math.max(3, size / 4);
 drawRoundedBox(ctx, x + pad, y + pad, size - pad * 2, size - pad * 2, 3, accent);
 }
-// Dynamic Island с бегущей строкой музыки и эквалайзером
 private void renderDynamicIsland(DrawContext ctx, MinecraftClient client) {
 int accent = getAccentColor();
 int fps = client.getCurrentFps();
@@ -543,7 +358,6 @@ drawSunEmblem(ctx, x + 5, y + 3, 17, accent);
 int textStartX = x + 26;
 int textClipW = w - 44;
 if (hasMusic) {
-// Бегущая строка (Marquee) внутри капсулы
 ctx.enableScissor(textStartX, y, textStartX + textClipW, y + h);
 if (fullTextW > textClipW) {
 String scrollStr = baseLabel + "     •     " + baseLabel;
@@ -554,7 +368,6 @@ drawStyledText(ctx, client, scrollStr, textStartX - offset, y + 7, accent, false
 drawStyledText(ctx, client, baseLabel, textStartX, y + 7, accent, false);
 }
 ctx.disableScissor();
-// Живой мини-эквалайзер справа
 int eqX = x + w - 14;
 for (int b = 0; b < 3; b++) {
 int barH = 3 + (int) ((Math.sin(System.currentTimeMillis() / 130.0 + b * 1.7) + 1.0) * 4.5);
@@ -590,27 +403,6 @@ drawRoundedBox(ctx, barX, barY, fillW, barHeight, 5, accent);
 }
 String hpText = String.format("%.1f HP", hp);
 drawStyledText(ctx, client, hpText, barX + barWidth / 2, barY + 3, 0xFFFFFFFF, true);
-}
-private void renderCustomLoadingOverlay(DrawContext ctx, MinecraftClient client) {
-int w = client.getWindow().getScaledWidth();
-int h = client.getWindow().getScaledHeight();
-int accent = getAccentColor();
-ctx.fill(0, 0, w, h, 0xFF08080C);
-int centerX = w / 2;
-int startY = h / 2 - 115;
-for (int i = 0; i < LOADING_ASCII_SUN.length; i++) {
-ctx.drawCenteredTextWithShadow(client.textRenderer, LOADING_ASCII_SUN[i], centerX, startY + i * 7, accent);
-}
-int barW = 190;
-int barH = 6;
-int barX = centerX - barW / 2;
-int barY = startY + LOADING_ASCII_SUN.length * 7 + 16;
-drawStyledText(ctx, client, "§lSUN VISUALS v3.0 §7• Загрузка...", centerX, barY - 14, 0xFFFFFFFF, true);
-drawRoundedBox(ctx, barX, barY, barW, barH, 3, 0xFF1E1F2B);
-float anim = (float) ((Math.sin(System.currentTimeMillis() / 260.0) + 1.0) * 0.5);
-int sliderW = 70;
-int sliderX = barX + (int) ((barW - sliderW) * anim);
-drawRoundedBox(ctx, sliderX, barY, sliderW, barH, 3, accent);
 }
 private static String fetchWindowsMediaTitle() {
 String os = System.getProperty("os.name", "").toLowerCase();
@@ -648,7 +440,6 @@ ModConfig loaded = GSON.fromJson(reader, ModConfig.class);
 if (loaded != null) cfg = loaded;
 } catch (Exception ignored) {}
 }
-// ==================== ГЛАВНОЕ МЕНЮ БЕЗ ASCII (5 ФОНОВ) ====================
 public static class ModernTitleScreen extends Screen {
 private final Random rand = new Random();
 private float[] pX, pY, pVX, pVY;
@@ -794,9 +585,8 @@ private boolean inBox(double mx, double my, int x, int y, int w, int h) {
 return mx >= x && mx <= x + w && my >= y && my <= y + h;
 }
 }
-// ==================== КРАСИВОЕ КВАДРАТНОЕ GUI ПО ПОЛОЧКАМ ====================
 public static class VisualsGuiScreen extends Screen {
-private int activeTab = 0; // 0=Visuals, 1=Cosmetics, 2=Sounds, 3=Optimize, 4=Theme
+private int activeTab = 0;
 private static final String[] TABS = {"Visuals", "Cosmetics", "Sounds", "Optimize", "Theme & UI"};
 private boolean draggingHud = false;
 private int dragOffsetX = 0;
@@ -807,21 +597,17 @@ super(Text.literal("SunVisuals v3.0"));
 @Override
 public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
 int accent = getAccentColor();
-// Квадратное окно 330x270 по центру
-int w = 330;
-int h = 270;
+int w = 340;
+int h = 275;
 int x = (this.width - w) / 2;
 int y = (this.height - h) / 2;
-// Внешнее свечение и основной корпус
 drawRoundedBox(ctx, x - 2, y - 2, w + 4, h + 4, 14, (accent & 0x00FFFFFF) | 0x55000000);
 drawRoundedBox(ctx, x, y, w, h, 12, 0xEA0D0E14);
-// Левая боковая панель вкладок
-int sideW = 94;
+int sideW = 96;
 drawRoundedBox(ctx, x + 6, y + 6, sideW, h - 12, 9, 0xFF13141E);
 drawSunEmblem(ctx, x + 14, y + 14, 20, accent);
 drawStyledText(ctx, this.client, "§lSunVisuals", x + 39, y + 16, 0xFFFFFFFF, false);
 drawStyledText(ctx, this.client, "§7v3.0 Pro", x + 39, y + 26, accent, false);
-// Кнопки вкладок слева
 for (int i = 0; i < TABS.length; i++) {
 int ty = y + 48 + i * 28;
 boolean selected = activeTab == i;
@@ -834,7 +620,6 @@ ctx.fill(x + 10, ty + 4, x + 12, ty + 18, accent);
 }
 drawStyledText(ctx, this.client, TABS[i], x + 18, ty + 7, selected ? accent : 0xFFCBD5E1, false);
 }
-// Правая рабочая зона (по полочкам)
 int contentX = x + sideW + 14;
 int contentY = y + 14;
 int contentW = w - sideW - 22;
@@ -843,39 +628,54 @@ ctx.fill(contentX, contentY + 13, contentX + contentW, contentY + 14, 0xFF222433
 int rowY = contentY + 22;
 int rowH = 24;
 switch (activeTab) {
-case 0 -> { // Visuals
+case 0 -> {
 drawSettingCard(ctx, contentX, rowY, contentW, rowH, "Target HUD", cfg.targetHud ? "§aON" : "§cOFF", mouseX, mouseY, accent);
 drawSettingCard(ctx, contentX, rowY + 29, contentW, rowH, "Dynamic Island", cfg.dynamicIsland ? "§aON" : "§cOFF", mouseX, mouseY, accent);
-drawSettingCard(ctx, contentX, rowY + 58, contentW, rowH, "Jump Circles", cfg.jumpCircles ? "§aON" : "§cOFF", mouseX, mouseY, accent);
+drawSettingCard(ctx, contentX, rowY + 58, contentW, rowH, "Jump Ring", cfg.jumpParticles ? "§aON" : "§cOFF", mouseX, mouseY, accent);
 drawSettingCard(ctx, contentX, rowY + 87, contentW, rowH, "Neon Trails", cfg.playerTrails ? "§aON" : "§cOFF", mouseX, mouseY, accent);
 drawSettingCard(ctx, contentX, rowY + 116, contentW, rowH, "Hit Particles", cfg.hitParticles ? "§aON" : "§cOFF", mouseX, mouseY, accent);
 drawSettingCard(ctx, contentX, rowY + 145, contentW, rowH, "Fullbright", cfg.fullbright ? "§aON" : "§cOFF", mouseX, mouseY, accent);
 }
-case 1 -> { // Cosmetics (5 шляп, 5 крыльев, 5 плащей)
+case 1 -> {
 drawSettingCard(ctx, contentX, rowY, contentW, rowH, "Шляпы (5 видов)", HAT_NAMES[cfg.hatType], mouseX, mouseY, accent);
 drawSettingCard(ctx, contentX, rowY + 29, contentW, rowH, "Крылья (5 видов)", WING_NAMES[cfg.wingType], mouseX, mouseY, accent);
 drawSettingCard(ctx, contentX, rowY + 58, contentW, rowH, "Плащи (5 видов)", CAPE_NAMES[cfg.capeType], mouseX, mouseY, accent);
-drawStyledText(ctx, this.client, "§7Нажми F5 в игре, чтобы увидеть", contentX, rowY + 95, 0xFF94A3B8, false);
-drawStyledText(ctx, this.client, "§7косметику на своём персонаже.", contentX, rowY + 107, 0xFF94A3B8, false);
+int prevY = rowY + 92;
+drawRoundedBox(ctx, contentX, prevY, contentW, 88, 8, 0xFF13141E);
+drawStyledText(ctx, this.client, "§7Превью комплекта:", contentX + 10, prevY + 8, 0xFF94A3B8, false);
+int cx = contentX + contentW / 2;
+int cy = prevY + 48;
+if (cfg.wingType > 0) {
+int span = 22 + cfg.wingType * 3;
+drawRoundedBox(ctx, cx - span, cy - 8, span * 2, 14, 5, (accent & 0x00FFFFFF) | 0x55000000);
 }
-case 2 -> { // Sounds
+if (cfg.capeType > 0) {
+drawRoundedBox(ctx, cx - 10, cy - 6, 20, 28, 3, (accent & 0x00FFFFFF) | 0x88000000);
+}
+drawRoundedBox(ctx, cx - 7, cy - 18, 14, 14, 3, 0xFFE2E8F0);
+drawRoundedBox(ctx, cx - 8, cy - 3, 16, 20, 3, 0xFF64748B);
+if (cfg.hatType > 0) {
+drawRoundedBox(ctx, cx - 13, cy - 23, 26, 5, 2, accent);
+}
+}
+case 2 -> {
 drawSettingCard(ctx, contentX, rowY, contentW, rowH, "Звук попадания", HIT_SOUNDS[cfg.hitSoundType], mouseX, mouseY, accent);
 drawSettingCard(ctx, contentX, rowY + 29, contentW, rowH, "Звук убийства", KILL_SOUNDS[cfg.killSoundType], mouseX, mouseY, accent);
 drawSettingCard(ctx, contentX, rowY + 58, contentW, rowH, "Тест звука удара", "§e[Нажми]", mouseX, mouseY, accent);
 drawSettingCard(ctx, contentX, rowY + 87, contentW, rowH, "Тест звука килла", "§e[Нажми]", mouseX, mouseY, accent);
 }
-case 3 -> { // Optimize
+case 3 -> {
 drawSettingCard(ctx, contentX, rowY, contentW, rowH, "Меньше частиц", cfg.optimizeParticles ? "§aON" : "§cOFF", mouseX, mouseY, accent);
 drawSettingCard(ctx, contentX, rowY + 29, contentW, rowH, "Fullbright Boost", cfg.fullbright ? "§aON" : "§cOFF", mouseX, mouseY, accent);
 drawSettingCard(ctx, contentX, rowY + 58, contentW, rowH, "Очистить память", "§b[GC Clean]", mouseX, mouseY, accent);
 drawSettingCard(ctx, contentX, rowY + 87, contentW, rowH, "Сохранить конфиг", "§a[Save]", mouseX, mouseY, accent);
 }
-case 4 -> { // Theme & UI
+case 4 -> {
 drawSettingCard(ctx, contentX, rowY, contentW, rowH, "Цвет акцента", THEME_NAMES[cfg.themeIndex], mouseX, mouseY, accent);
 drawSettingCard(ctx, contentX, rowY + 29, contentW, rowH, "Фон меню (5 шт)", BG_NAMES[cfg.bgIndex], mouseX, mouseY, accent);
 drawSettingCard(ctx, contentX, rowY + 58, contentW, rowH, "Сглаженный шрифт", cfg.sleekFont ? "§aON" : "§cOFF", mouseX, mouseY, accent);
 drawSettingCard(ctx, contentX, rowY + 87, contentW, rowH, "Кастом меню", cfg.customMenu ? "§aON" : "§cOFF", mouseX, mouseY, accent);
-drawSettingCard(ctx, contentX, rowY + 116, contentW, rowH, "ASCII загрузка", cfg.customLoading ? "§aON" : "§cOFF", mouseX, mouseY, accent);
+drawSettingCard(ctx, contentX, rowY + 116, contentW, rowH, "Кастом загрузка", cfg.customLoading ? "§aON" : "§cOFF", mouseX, mouseY, accent);
 }
 }
 super.render(ctx, mouseX, mouseY, delta);
@@ -900,12 +700,11 @@ return true;
 }
 }
 if (click.button() == 0) {
-int w = 330;
-int h = 270;
+int w = 340;
+int h = 275;
 int x = (this.width - w) / 2;
 int y = (this.height - h) / 2;
-int sideW = 94;
-// Клик по вкладкам слева
+int sideW = 96;
 for (int i = 0; i < TABS.length; i++) {
 int ty = y + 48 + i * 28;
 if (inBox(mx, my, x + 10, ty, sideW - 8, 22)) {
@@ -921,7 +720,7 @@ switch (activeTab) {
 case 0 -> {
 if (inBox(mx, my, contentX, rowY, contentW, rowH)) { cfg.targetHud = !cfg.targetHud; saveConfig(); return true; }
 if (inBox(mx, my, contentX, rowY + 29, contentW, rowH)) { cfg.dynamicIsland = !cfg.dynamicIsland; saveConfig(); return true; }
-if (inBox(mx, my, contentX, rowY + 58, contentW, rowH)) { cfg.jumpCircles = !cfg.jumpCircles; saveConfig(); return true; }
+if (inBox(mx, my, contentX, rowY + 58, contentW, rowH)) { cfg.jumpParticles = !cfg.jumpParticles; saveConfig(); return true; }
 if (inBox(mx, my, contentX, rowY + 87, contentW, rowH)) { cfg.playerTrails = !cfg.playerTrails; saveConfig(); return true; }
 if (inBox(mx, my, contentX, rowY + 116, contentW, rowH)) { cfg.hitParticles = !cfg.hitParticles; saveConfig(); return true; }
 if (inBox(mx, my, contentX, rowY + 145, contentW, rowH)) { cfg.fullbright = !cfg.fullbright; saveConfig(); return true; }
@@ -979,6 +778,4 @@ public boolean shouldPause() {
 return false;
 }
 }
-private record JumpCircle(double x, double y, double z, long time) {}
-private record TrailPoint(double x, double y, double z, long time) {}
 }
