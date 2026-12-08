@@ -215,7 +215,6 @@ public class SunVisualsClient implements ClientModInitializer {
                 if (cfg.hitParticles) {
                     int count = cfg.optimizeParticles ? 4 : 12;
                     for (int i = 0; i < count; i++) {
-Используйте код с осторожностью.
 double offsetX = (Math.random() - 0.5) * 0.9;
 double offsetY = Math.random() * living.getHeight();
 double offsetZ = (Math.random() - 0.5) * 0.9;
