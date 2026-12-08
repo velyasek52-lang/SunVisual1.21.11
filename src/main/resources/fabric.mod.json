@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "sunvisuals",
+  "version": "${version}",
+  "name": "SunVisuals",
+  "description": "Custom PvP Visuals mod",
+  "authors": ["velyasek52"],
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.sunvisuals.SunVisualsClient"
+    ]
+  },
+  "mixins": [
+    "sunvisuals.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
