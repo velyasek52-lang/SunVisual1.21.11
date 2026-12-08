@@ -228,7 +228,6 @@ public class SunVisualsClient implements ClientModInitializer {
             int dx = (int) Math.round(radius - Math.sqrt(radius * radius - (radius - dy) * (radius - dy)));
             ctx.fill(x + dx, y + dy, x + radius, y + dy + 1, color);
             ctx.fill(x + w - radius, y + dy, x + w - dx, y + dy + 1, color);
-Используйте код с осторожностью.
 ctx.fill(x + dx, y + h - dy - 1, x + radius, y + h - dy, color);
 ctx.fill(x + w - radius, y + h - dy - 1, x + w - dx, y + h - dy, color);
 }
