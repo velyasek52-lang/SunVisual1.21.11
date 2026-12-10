@@ -1086,7 +1086,7 @@ boolean isMediaApp = lower.contains("spotify") || lower.contains("yandex") || lo
 boolean isBrowser = lower.contains("chrome") || lower.contains("msedge") || lower.contains("opera")
 || lower.contains("firefox") || lower.contains("brave");
 if (!isMediaApp && !isBrowser) continue;
-String[] parts = line.split("","");
+String[] parts = line.split(",");
 if (parts.length > 0) {
 String rawTitle = parts[parts.length - 1];
 StringBuilder clean = new StringBuilder();
