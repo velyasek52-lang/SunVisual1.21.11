@@ -966,7 +966,7 @@ String psScript =
 "  } " +
 "} catch {}; " +
 "if ($title -eq '') { " +
-"  $p = Get-Process | Where-Object { _.MainWindowTitle -ne '' } \vert{} Where-Object {_.ProcessName -match 'Spotify|YandexMusic|AIMP|foobar2000|vlc|Music|chrome|msedge|opera|yandex|firefox|brave' } | Select-Object -First 1; " +
+"  $p = Get-Process | Where-Object { $_.ProcessName -match 'Spotify|YandexMusic|AIMP|foobar2000|vlc|Music|chrome|msedge|opera|yandex|firefox|brave' -and $_.MainWindowTitle -ne '' } | Select-Object -First 1; " +
 "  if (p -ne null) { title = p.MainWindowTitle; } " +
 "}; " +
 "Write-Output $title";
