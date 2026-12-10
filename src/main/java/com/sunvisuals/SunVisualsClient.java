@@ -39,9 +39,11 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
+import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.Clip;
+import javax.sound.sampled.DataLine;
 import java.awt.Color;
 import java.io.BufferedReader;
 import java.io.File;
@@ -56,94 +58,144 @@ import java.util.Random;
 
 public class SunVisualsClient implements ClientModInitializer {
     public static class ModConfig {
+        // 1. Интерфейс (HUD) + детальные настройки на ПКМ
         public boolean targetHud = true;
+        public int targetHudStyle = 0; // 0=Modern, 1=Compact, 2=NeonBar
         public boolean dynamicIsland = true;
+        public boolean islandShowMedia = true;
         public boolean keystrokes = true;
+        public boolean keystrokesShowCps = true;
         public boolean customCrosshair = true;
         public int crosshairSize = 5;
+        public int crosshairGap = 3;
+        public boolean watermark = true;
+        public boolean armorHud = false;
 
+        // 2. Визуалы и Бой (30+ опций и настроек)
+        public int killEffectType = 2; // 0..15
+        public float killEffectScale = 1.0f;
         public boolean jumpCircles = true;
+        public float jumpCircleRadius = 1.35f;
         public boolean playerTrails = true;
-        public boolean hitParticles = true;
-        public int particleCount = 12;
+        public int trailLength = 750;
         public boolean entityEsp = false;
+        public boolean espTracers = false;
+        public boolean hitParticles = true;
+        public int particleCount = 14;
+        public int hitParticleStyle = 0; // 0=EndRod, 1=Flame, 2=Heart, 3=Spark
         public boolean fullbright = true;
+        public boolean noHurtCam = true;
+        public boolean lowFire = true;
+        public boolean customFog = false;
+        public float fogDistance = 80f;
+        public boolean swingAnimation = true;
+        public float swingSpeed = 1.0f;
 
-        public int killEffectType = 2;
-
+        // 3. Косметика (15 видов каждого + цвет + оптимизация)
         public boolean cosmeticsEnabled = true;
-        public int hatType = 1;
-        public int wingType = 1;
-        public int capeType = 1;
+        public int hatType = 1;  // 0..15
+        public int wingType = 1; // 0..15
+        public int capeType = 1; // 0..15
         public float cosmeticScale = 1.0f;
+        public float cosmeticHeightOffset = 0.0f;
+        public int cosmeticColorMode = 0; // 0=Sync Theme, 1=Custom Hue, 2=Rainbow, 3=Pure White, 4=Gold, 5=Crimson
+        public float cosmeticHue = 0.11f;
 
+        // 4. Звуки
         public int hitSoundType = 1;
+        public float hitSoundPitch = 1.45f;
         public int killSoundType = 1;
+        public float killSoundPitch = 1.25f;
 
-        public int aiPetType = 2;
+        // 5. Хелперы / Misc
+        public int aiPetType = 2; // 0=Выкл, 1=Claude, 2=Gemini, 3=DeepSeek, 4=GPT
+        public boolean aiPetParticles = true;
         public boolean autoGgEnabled = true;
         public String autoGgText = "GG";
+        public boolean autoSprint = true;
+        public boolean chatTimestamps = false;
 
+        // 6. Оптимизация и Темы
         public boolean optimizeParticles = false;
+        public boolean optimizeCosmetics = true;
         public boolean sleekFont = true;
         public boolean customMenu = true;
         public int bgIndex = 0;
-
-        public int themeMode = 0;
+        public int themeMode = 0; // 0=Preset, 1=Custom Hue, 2=Rainbow
         public int presetIndex = 0;
         public float customHue = 0.11f;
 
-        public int hudX = 25;
-        public int hudY = 55;
-        public int keysX = 25;
-        public int keysY = 115;
-        public int uid = 1;
+        public int hudX = 24;
+        public int hudY = 58;
+        public int keysX = 24;
+        public int keysY = 118;
     }
 
     public static ModConfig cfg = new ModConfig();
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final File CONFIG_DIR = new File(FabricLoader.getInstance().getConfigDir().toFile(), "sunvisuals");
+    private static final File PROFILES_DIR = new File(CONFIG_DIR, "profiles");
     private static final File SOUNDS_DIR = new File(CONFIG_DIR, "sounds");
-    private static final File CONFIG_FILE = new File(CONFIG_DIR, "sunvisuals_v42.json");
+    private static final File DEFAULT_CONFIG_FILE = new File(CONFIG_DIR, "default.json");
+    public static String activeProfileName = "default";
 
     public static final String[] KILL_EFFECT_NAMES = {
             "Выкл",
             "1. Растворение",
             "2. Чёрная дыра",
-            "3. Взрыв",
-            "4. Пронзание",
+            "3. Взрыв сверхновой",
+            "4. Неоновое пронзание",
             "5. Удар молнии",
             "6. Вознесение души",
-            "7. Ледяной осколок",
-            "8. Кровавый фонтан",
+            "7. Ледяной кристалл",
+            "8. Кровавый вихрь",
             "9. Солнечная вспышка",
-            "10. Смерч",
+            "10. Торнадо",
             "11. Матричный распад",
-            "12. Фейерверк",
-            "13. Ударная волна",
+            "12. Салют",
+            "13. Двойная волна",
             "14. Звёздный дождь",
-            "15. Тёмный портал"
+            "15. Разлом бездны"
     };
 
-    public static final String[] HAT_NAMES = {"Выкл", "China Hat", "Neon Halo", "Sun Crown", "Cyber Horns", "Orbit Spheres"};
-    public static final String[] WING_NAMES = {"Выкл", "Angel Wings", "Demon Wings", "Cyber Neon", "Butterfly", "Sun Blades"};
-    public static final String[] CAPE_NAMES = {"Выкл", "Sun Logo", "Crown Logo", "Cyber Cross", "Bolt Logo", "Minimal Silk"};
+    public static final String[] HAT_NAMES = {
+            "Выкл", "1. China Hat", "2. Neon Halo", "3. Sun Crown", "4. Cyber Horns", "5. Orbit Spheres",
+            "6. Witch Hat", "7. Cat Ears", "8. Devil Horns", "9. Angel Double", "10. Samurai Crest",
+            "11. Top Hat", "12. Viking Helm", "13. Crystal Tiara", "14. Astro Visor", "15. Flame Crown"
+    };
+
+    public static final String[] WING_NAMES = {
+            "Выкл", "1. Angel Wings", "2. Demon Wings", "3. Cyber Neon", "4. Butterfly", "5. Sun Blades",
+            "6. Dragon Wings", "7. Mecha Jet", "8. Fairy Dust", "9. Phoenix Fire", "10. Void Bat",
+            "11. Crystal Ribbons", "12. Laser Grid", "13. Valkyrie", "14. Steampunk", "15. Astral Rings"
+    };
+
+    public static final String[] CAPE_NAMES = {
+            "Выкл", "1. Sun Logo", "2. Crown Logo", "3. Cyber Cross", "4. Bolt Logo", "5. Minimal Silk",
+            "6. Wave Lines", "7. Starfield", "8. Matrix Stream", "9. Dragon Scale", "10. Heart Core",
+            "11. Diamond Frame", "12. Flame Trim", "13. Ice Shard", "14. Royal Border", "15. Glitch Bars"
+    };
+
     public static final String[] HIT_SOUNDS = {"Выкл", "Bell Ding", "XP Orb", "Crystal Note", "Pop Hit", "Custom WAV"};
     public static final String[] KILL_SOUNDS = {"Выкл", "Thunder Strike", "Level Up", "Anvil Smash", "Dragon Roar", "Custom WAV"};
     public static final String[] AI_PET_NAMES = {"Выкл", "Claude", "Gemini", "DeepSeek", "GPT-4o"};
     public static final String[] PRESET_NAMES = {"Sun Gold", "Neon Purple", "Cyber Cyan", "Crimson", "Emerald", "Snow White"};
+    public static final String[] COSM_COLOR_NAMES = {"Как тема", "Свой цвет", "Rainbow", "Белый", "Золотой", "Алый"};
     public static final String[] BG_NAMES = {"Паутина частиц", "Солнечные искры", "Неоновые волны", "Звёздный варп", "Кибер-сетка"};
 
     public static LivingEntity currentTarget = null;
     public static long lastHitTime = 0;
     public static volatile String currentTrack = "";
-    private static float islandAnimWidth = 155f;
+    private static float islandAnimWidth = 175f;
     private static boolean wasOnGround = true;
 
     private static final long bootTime = System.currentTimeMillis();
     private static String aiPetMessage = "";
     private static long aiPetMsgTime = 0;
     private static long lastAutoGgTime = 0;
+    private static int cpsClicks = 0;
+    private static long cpsWindowStart = System.currentTimeMillis();
+    private static int currentCps = 0;
 
     @SuppressWarnings("rawtypes")
     private static final List jumpCirclesList = new ArrayList();
@@ -159,8 +211,9 @@ public class SunVisualsClient implements ClientModInitializer {
     @SuppressWarnings("unchecked")
     public void onInitializeClient() {
         CONFIG_DIR.mkdirs();
+        PROFILES_DIR.mkdirs();
         SOUNDS_DIR.mkdirs();
-        loadConfig();
+        loadConfig(DEFAULT_CONFIG_FILE);
 
         KeyBinding.Category category = KeyBinding.Category.create(Identifier.of("sunvisuals", "main"));
         openGuiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
@@ -173,85 +226,97 @@ public class SunVisualsClient implements ClientModInitializer {
         Thread mediaThread = new Thread(() -> {
             while (true) {
                 try {
-                    currentTrack = fetchAnyMediaTitle();
-                    Thread.sleep(1800);
-                } catch (Exception ignored) {}
-            }
-        }, "SunVisuals-UniversalMedia");
-        mediaThread.setDaemon(true);
-        mediaThread.start();
-
-        ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-            if (cfg.customMenu && screen instanceof TitleScreen && !(screen instanceof ModernTitleScreen)) {
-                client.setScreen(new ModernTitleScreen());
-            }
-        });
-
-        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (!cfg.autoGgEnabled || overlay) return;
-            String raw = message.getString().toLowerCase();
-            if (raw.contains("победил") || raw.contains("победа") || raw.contains("winner") || raw.contains("victory") || raw.contains("game over") || raw.contains("игра окончена")) {
-                sendAutoGg(MinecraftClient.getInstance());
-            }
-        });
-
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (client.player == null || client.world == null) return;
-
-            boolean isRightShiftDown = InputUtil.isKeyPressed(client.getWindow(), GLFW.GLFW_KEY_RIGHT_SHIFT);
-            boolean keyPressed = openGuiKey.wasPressed() || (isRightShiftDown && !rightShiftWasDown);
-            rightShiftWasDown = isRightShiftDown;
-
-            if (keyPressed) {
-                if (client.currentScreen instanceof ClickGuiScreen) {
-                    client.setScreen(null);
-                    saveConfig();
-                } else if (client.currentScreen == null) {
-                    client.setScreen(new ClickGuiScreen());
-                }
-            }
-
-            if (cfg.fullbright && client.options.getGamma().getValue() < 12.0) {
-                client.options.getGamma().setValue(12.0);
-            }
-
-            if (cfg.jumpCircles) {
-                boolean onGround = client.player.isOnGround();
-                if (wasOnGround && !onGround && client.player.getVelocity().y > 0.08) {
-                    jumpCirclesList.add(new JumpCircle(client.player.getX(), client.player.getY() + 0.04, client.player.getZ(), System.currentTimeMillis()));
-                }
-                wasOnGround = onGround;
-            }
-
-            if (cfg.playerTrails && (client.player.getVelocity().horizontalLengthSquared() > 0.0005 || !client.player.isOnGround())) {
-                trailPoints.add(new TrailPoint(client.player.getX(), client.player.getY() + 0.15, client.player.getZ(), System.currentTimeMillis()));
-            }
-
-            if (currentTarget != null) {
-                if (!currentTarget.isAlive() || currentTarget.getHealth() <= 0.0f) {
-                    onEntityKilled(client, currentTarget);
-                    currentTarget = null;
-                } else if (System.currentTimeMillis() - lastHitTime > 4500) {
+if (cfg.islandShowMedia) {
+currentTrack = fetchAnyMediaTitle();
+} else {
+currentTrack = "";
+}
+Thread.sleep(2000);
+} catch (Exception ignored) {}
+}
+}, "SunVisuals-Media");
+mediaThread.setDaemon(true);
+mediaThread.start();
+ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
+if (cfg.customMenu && screen instanceof TitleScreen && !(screen instanceof ModernTitleScreen)) {
+client.setScreen(new ModernTitleScreen());
+}
+});
+ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+if (!cfg.autoGgEnabled || overlay) return;
+String raw = message.getString().toLowerCase();
+if (raw.contains("победил") || raw.contains("победа") || raw.contains("winner") || raw.contains("victory") || raw.contains("game over") || raw.contains("игра окончена")) {
+sendAutoGg(MinecraftClient.getInstance());
+}
+});
+ClientTickEvents.END_CLIENT_TICK.register(client -> {
+if (client.player == null || client.world == null) return;
+if (System.currentTimeMillis() - cpsWindowStart >= 1000) {
+currentCps = cpsClicks;
+cpsClicks = 0;
+cpsWindowStart = System.currentTimeMillis();
+}
+boolean isRightShiftDown = InputUtil.isKeyPressed(client.getWindow(), GLFW.GLFW_KEY_RIGHT_SHIFT);
+boolean keyPressed = openGuiKey.wasPressed() || (isRightShiftDown && !rightShiftWasDown);
+rightShiftWasDown = isRightShiftDown;
+if (keyPressed) {
+if (client.currentScreen instanceof ClickGuiScreen) {
+client.setScreen(null);
+saveConfig(DEFAULT_CONFIG_FILE);
+} else if (client.currentScreen == null) {
+client.setScreen(new ClickGuiScreen());
+}
+}
+if (cfg.autoSprint && client.options.forwardKey.isPressed() && !client.player.isSneaking() && !client.player.horizontalCollision) {
+client.player.setSprinting(true);
+}
+if (cfg.fullbright && client.options.getGamma().getValue() < 12.0) {
+client.options.getGamma().setValue(12.0);
+}
+if (cfg.jumpCircles) {
+boolean onGround = client.player.isOnGround();
+if (wasOnGround && !onGround && client.player.getVelocity().y > 0.08) {
+jumpCirclesList.add(new JumpCircle(client.player.getX(), client.player.getY() + 0.04, client.player.getZ(), System.currentTimeMillis()));
+}
+wasOnGround = onGround;
+}
+if (cfg.playerTrails && (client.player.getVelocity().horizontalLengthSquared() > 0.0005 || !client.player.isOnGround())) {
+trailPoints.add(new TrailPoint(client.player.getX(), client.player.getY() + 0.15, client.player.getZ(), System.currentTimeMillis()));
+}
+if (currentTarget != null) {
+if (!currentTarget.isAlive() || currentTarget.getHealth() <= 0.0f) {
+onEntityKilled(client, currentTarget);
+currentTarget = null;
+} else if (System.currentTimeMillis() - lastHitTime > 4500) {
 currentTarget = null;
 }
 }
 });
 AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
-if (world.isClient() && entity instanceof LivingEntity living) {
+if (world.isClient()) {
+cpsClicks++;
+if (entity instanceof LivingEntity living) {
 currentTarget = living;
 lastHitTime = System.currentTimeMillis();
 playHitSound(MinecraftClient.getInstance());
 if (cfg.hitParticles) {
-int count = cfg.optimizeParticles ? Math.max(2, cfg.particleCount / 3) : cfg.particleCount;
+int count = cfg.optimizeParticles ? Math.max(3, cfg.particleCount / 3) : cfg.particleCount;
+var pType = switch (cfg.hitParticleStyle) {
+case 1 -> ParticleTypes.FLAME;
+case 2 -> ParticleTypes.HEART;
+case 3 -> ParticleTypes.FIREWORK;
+default -> ParticleTypes.END_ROD;
+};
 for (int i = 0; i < count; i++) {
 double offsetX = (Math.random() - 0.5) * 0.9;
 double offsetY = Math.random() * living.getHeight();
 double offsetZ = (Math.random() - 0.5) * 0.9;
-world.addParticleClient(ParticleTypes.END_ROD,
+world.addParticleClient(pType,
 living.getX() + offsetX,
 living.getY() + offsetY,
 living.getZ() + offsetZ,
 0.0, 0.06, 0.0);
+}
 }
 }
 }
@@ -260,7 +325,8 @@ return ActionResult.PASS;
 HudRenderCallback.EVENT.register((drawContext, renderTickCounter) -> {
 MinecraftClient client = MinecraftClient.getInstance();
 if (client.player == null || client.world == null) return;
-renderProjected3DVisuals(drawContext, client);
+float tickDelta = renderTickCounter.getTickProgress(true);
+renderProjected3DVisuals(drawContext, client, tickDelta);
 if (cfg.customCrosshair && client.options.getPerspective().isFirstPerson()) {
 renderCustomCrosshair(drawContext, client);
 }
@@ -294,9 +360,9 @@ spawnKillParticles(client, dead, cfg.killEffectType);
 if (cfg.aiPetType > 0) {
 String targetName = dead.getName().getString();
 aiPetMessage = switch (cfg.aiPetType) {
-case 1 -> "Claude: Блестящий килл по " + targetName + "! Так держать!";
-case 2 -> "Gemini: Отличный килл! " + targetName + " повержен ✨";
-case 3 -> "DeepSeek: Цель " + targetName + " устранена. Эффективность 100%.";
+case 1 -> "Claude: Блестящий килл по " + targetName + "!";
+case 2 -> "Gemini: Отличный килл! " + targetName + " повержен";
+case 3 -> "DeepSeek: Цель " + targetName + " устранена [100%]";
 default -> "GPT: Молодец! Чистая победа над " + targetName + "!";
 };
 aiPetMsgTime = System.currentTimeMillis();
@@ -315,31 +381,45 @@ client.getNetworkHandler().sendChatMessage(msg);
 private static void spawnKillParticles(MinecraftClient client, LivingEntity dead, int type) {
 if (client.world == null) return;
 double x = dead.getX(), y = dead.getY() + dead.getHeight() * 0.5, z = dead.getZ();
-for (int i = 0; i < 24; i++) {
-double rx = (Math.random() - 0.5) * 1.4;
-double ry = (Math.random() - 0.5) * 1.4;
-double rz = (Math.random() - 0.5) * 1.4;
+int count = cfg.optimizeParticles ? 10 : 26;
+for (int i = 0; i < count; i++) {
+double rx = (Math.random() - 0.5) * 1.5;
+double ry = (Math.random() - 0.5) * 1.5;
+double rz = (Math.random() - 0.5) * 1.5;
 var pType = switch (type) {
-case 3, 9 -> ParticleTypes.FLAME;
+case 3, 9, 12 -> ParticleTypes.FLAME;
 case 6 -> ParticleTypes.SOUL;
 case 7 -> ParticleTypes.SNOWFLAKE;
 case 11 -> ParticleTypes.ENCHANT;
-case 12 -> ParticleTypes.FIREWORK;
 default -> ParticleTypes.END_ROD;
 };
-client.world.addParticleClient(pType, x + rx, y + ry, z + rz, rx * 0.15, 0.08, rz * 0.15);
+client.world.addParticleClient(pType, x + rx, y + ry, z + rz, rx * 0.16, 0.09, rz * 0.16);
 }
 }
+// ==================== ФИКС CUSTOM WAV (С КОНВЕРТАЦИЕЙ ФОРМАТА) ====================
 private static void playCustomWav(String fileName) {
 File f = new File(SOUNDS_DIR, fileName);
 if (!f.exists()) return;
 new Thread(() -> {
-try (AudioInputStream ais = AudioSystem.getAudioInputStream(f)) {
-Clip clip = AudioSystem.getClip();
-clip.open(ais);
+try (AudioInputStream rawStream = AudioSystem.getAudioInputStream(f)) {
+AudioFormat baseFormat = rawStream.getFormat();
+AudioFormat decodedFormat = new AudioFormat(
+AudioFormat.Encoding.PCM_SIGNED,
+baseFormat.getSampleRate(),
+16,
+baseFormat.getChannels(),
+baseFormat.getChannels() * 2,
+baseFormat.getSampleRate(),
+false
+);
+try (AudioInputStream decodedStream = AudioSystem.getAudioInputStream(decodedFormat, rawStream)) {
+DataLine.Info info = new DataLine.Info(Clip.class, decodedFormat);
+Clip clip = (Clip) AudioSystem.getLine(info);
+clip.open(decodedStream);
 clip.start();
+}
 } catch (Exception ignored) {}
-}, "SunVisuals-AudioPlayer").start();
+}, "SunVisuals-WavPlayer").start();
 }
 private static void playHitSound(MinecraftClient client) {
 if (client.player == null || cfg.hitSoundType == 0) return;
@@ -347,11 +427,12 @@ if (cfg.hitSoundType == 5) {
 playCustomWav("hit.wav");
 return;
 }
+float p = cfg.hitSoundPitch;
 switch (cfg.hitSoundType) {
-case 1 -> client.player.playSound(SoundEvents.BLOCK_NOTE_BLOCK_BELL.value(), 0.85f, 1.45f);
-case 2 -> client.player.playSound(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.25f);
-case 3 -> client.player.playSound(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.0f, 1.5f);
-case 4 -> client.player.playSound(SoundEvents.ENTITY_ITEM_PICKUP, 0.9f, 1.6f);
+case 1 -> client.player.playSound(SoundEvents.BLOCK_NOTE_BLOCK_BELL.value(), 0.85f, p);
+case 2 -> client.player.playSound(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, p);
+case 3 -> client.player.playSound(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.0f, p);
+case 4 -> client.player.playSound(SoundEvents.ENTITY_ITEM_PICKUP, 0.9f, p);
 }
 }
 private static void playKillSound(MinecraftClient client) {
@@ -360,11 +441,49 @@ if (cfg.killSoundType == 5) {
 playCustomWav("kill.wav");
 return;
 }
+float p = cfg.killSoundPitch;
 switch (cfg.killSoundType) {
-case 1 -> client.player.playSound(SoundEvents.ENTITY_LIGHTNING_BOLT_THUNDER, 0.55f, 1.3f);
-case 2 -> client.player.playSound(SoundEvents.ENTITY_PLAYER_LEVELUP, 0.9f, 1.15f);
-case 3 -> client.player.playSound(SoundEvents.BLOCK_ANVIL_LAND, 0.6f, 1.4f);
-case 4 -> client.player.playSound(SoundEvents.ENTITY_ENDER_DRAGON_GROWL, 0.5f, 1.35f);
+case 1 -> client.player.playSound(SoundEvents.ENTITY_LIGHTNING_BOLT_THUNDER, 0.55f, p);
+case 2 -> client.player.playSound(SoundEvents.ENTITY_PLAYER_LEVELUP, 0.9f, p);
+case 3 -> client.player.playSound(SoundEvents.BLOCK_ANVIL_LAND, 0.6f, p);
+case 4 -> client.player.playSound(SoundEvents.ENTITY_ENDER_DRAGON_GROWL, 0.5f, p);
+}
+}
+// ==================== AI PETS С УНИКАЛЬНЫМИ МАСКОТАМИ ====================
+public static void drawAiMascot(DrawContext ctx, int x, int y, int type) {
+drawRoundedBox(ctx, x - 1, y - 1, 30, 30, 9, 0x66000000);
+drawRoundedBox(ctx, x, y, 28, 28, 8, 0xEB13141D);
+switch (type) {
+case 1 -> { // Claude (оранжево-терракотовый кристалл/солнышко с лучами)
+int col = 0xFFD97757;
+drawRoundedBox(ctx, x + 8, y + 8, 12, 12, 4, col);
+ctx.fill(x + 13, y + 4, x + 15, y + 24, col);
+ctx.fill(x + 4, y + 13, x + 24, y + 15, col);
+ctx.fill(x + 10, y + 11, x + 12, y + 14, 0xFF13141D);
+ctx.fill(x + 16, y + 11, x + 18, y + 14, 0xFF13141D);
+}
+case 2 -> { // Gemini (голубо-фиолетовая четырёхконечная звезда)
+int c1 = 0xFF38BDF8;
+int c2 = 0xFFA855F7;
+ctx.fill(x + 13, y + 4, x + 15, y + 24, c1);
+ctx.fill(x + 4, y + 13, x + 24, y + 15, c2);
+drawRoundedBox(ctx, x + 9, y + 9, 10, 10, 4, c1);
+drawRoundedBox(ctx, x + 11, y + 11, 6, 6, 2, 0xFFFFFFFF);
+}
+case 3 -> { // DeepSeek (синий кит)
+int whale = 0xFF3B82F6;
+drawRoundedBox(ctx, x + 6, y + 10, 16, 11, 5, whale);
+drawRoundedBox(ctx, x + 18, y + 7, 5, 6, 2, whale); // хвост
+ctx.fill(x + 11, y + 6, x + 13, y + 10, 0xFF93C5FD); // фонтанчик
+ctx.fill(x + 9, y + 13, x + 11, y + 15, 0xFFFFFFFF);  // глаз
+}
+default -> { // GPT (изумрудный шестиугольный узел)
+int gpt = 0xFF10B981;
+drawRoundedBox(ctx, x + 7, y + 7, 14, 14, 6, gpt);
+drawRoundedBox(ctx, x + 10, y + 10, 8, 8, 3, 0xFF13141D);
+ctx.fill(x + 13, y + 5, x + 15, y + 23, gpt);
+ctx.fill(x + 5, y + 13, x + 23, y + 15, gpt);
+}
 }
 }
 private void renderAiPetHud(DrawContext ctx, MinecraftClient client) {
@@ -374,23 +493,18 @@ int sh = client.getWindow().getScaledHeight();
 int bob = (int) (Math.sin(System.currentTimeMillis() / 240.0) * 3);
 int px = sw - 46;
 int py = sh - 52 + bob;
-drawRoundedBox(ctx, px - 1, py - 1, 30, 30, 9, (accent & 0x00FFFFFF) | 0x66000000);
-drawRoundedBox(ctx, px, py, 28, 28, 8, 0xE612131C);
-drawRoundedBox(ctx, px + 6, py - 4, 4, 4, 2, accent);
-drawRoundedBox(ctx, px + 18, py - 4, 4, 4, 2, accent);
-ctx.fill(px + 7, py + 11, px + 11, py + 15, accent);
-ctx.fill(px + 17, py + 11, px + 21, py + 15, accent);
-String petTag = AI_PET_NAMES[cfg.aiPetType];
-drawStyledText(ctx, client, petTag, px + 14, py + 31, accent, true);
+drawAiMascot(ctx, px, py, cfg.aiPetType);
+drawStyledText(ctx, client, AI_PET_NAMES[cfg.aiPetType], px + 14, py + 31, accent, true);
 if (!aiPetMessage.isEmpty() && System.currentTimeMillis() - aiPetMsgTime < 4500) {
 int msgW = client.textRenderer.getWidth(aiPetMessage) + 16;
-int bx = px - msgW - 6;
-int by = py + 3;
-drawRoundedBox(ctx, bx - 1, by - 1, msgW + 2, 22, 8, (accent & 0x00FFFFFF) | 0x55000000);
-drawRoundedBox(ctx, bx, by, msgW, 20, 7, 0xEA101119);
+int bx = px - msgW - 8;
+int by = py + 4;
+drawRoundedBox(ctx, bx - 1, by - 1, msgW + 2, 22, 10, (accent & 0x00FFFFFF) | 0x55000000);
+drawRoundedBox(ctx, bx, by, msgW, 20, 9, 0xEB11121A);
 drawStyledText(ctx, client, aiPetMessage, bx + 8, by + 6, 0xFFFFFFFF, false);
 }
 }
+// ==================== 3D-ПРОЕКЦИЯ (КОСМЕТИКА НА ИГРОКЕ + 15 KILL EFFECTS) ====================
 private int[] worldToScreen(MinecraftClient client, Vec3d worldPos) {
 Camera camera = client.gameRenderer.getCamera();
 Vec3d camPos = camera.getCameraPos();
@@ -421,7 +535,7 @@ if (steps == 0) {
 ctx.fill(s1[0], s1[1], s1[0] + 2, s1[1] + 2, color);
 return;
 }
-int stepInc = Math.max(1, steps / 42);
+int stepInc = cfg.optimizeCosmetics ? Math.max(2, steps / 26) : Math.max(1, steps / 42);
 for (int i = 0; i <= steps; i += stepInc) {
 int lx = s1[0] + (s2[0] - s1[0]) * i / steps;
 int ly = s1[1] + (s2[1] - s1[1]) * i / steps;
@@ -429,7 +543,7 @@ ctx.fill(lx, ly, lx + 2, ly + 2, color);
 }
 }
 private void drawProjectedCircle(DrawContext ctx, MinecraftClient client, Vec3d center, double radius, int color) {
-int segs = 28;
+int segs = cfg.optimizeCosmetics ? 20 : 28;
 Vec3d prev = null;
 for (int i = 0; i <= segs; i++) {
 double ang = (Math.PI * 2 * i) / segs;
@@ -444,137 +558,151 @@ double cos = Math.cos(rad);
 double sin = Math.sin(rad);
 return new Vec3d(ox * cos - oz * sin, oy, ox * sin + oz * cos);
 }
+public static int getCosmeticColor() {
+return switch (cfg.cosmeticColorMode) {
+case 1 -> Color.HSBtoRGB(cfg.cosmeticHue, 0.85f, 1.0f) | 0xFF000000;
+case 2 -> Color.HSBtoRGB((System.currentTimeMillis() % 3500L) / 3500.0f, 0.80f, 1.0f) | 0xFF000000;
+case 3 -> 0xFFF8FAFC;
+case 4 -> 0xFFFFB703;
+case 5 -> 0xFFEF4444;
+default -> getAccentColor();
+};
+}
 @SuppressWarnings("rawtypes")
-private void renderProjected3DVisuals(DrawContext ctx, MinecraftClient client) {
+private void renderProjected3DVisuals(DrawContext ctx, MinecraftClient client, float tickDelta) {
 int accent = getAccentColor();
 int rgbOnly = accent & 0x00FFFFFF;
 long now = System.currentTimeMillis();
+// 1. Рендер всех 15 Kill Effects
 Iterator keIt = activeKillEffects.iterator();
 while (keIt.hasNext()) {
 ActiveKillEffect ke = (ActiveKillEffect) keIt.next();
-float age = (now - ke.time) / 1400.0f;
+float age = (now - ke.time) / 1450.0f;
 if (age >= 1.0f) { keIt.remove(); continue; }
 int alpha = (int) ((1.0f - age) * 245);
 int col = (alpha << 24) | rgbOnly;
+double sc = cfg.killEffectScale;
 Vec3d base = new Vec3d(ke.x, ke.y, ke.z);
 Vec3d mid = base.add(0, ke.height * 0.5, 0);
 switch (ke.type) {
-case 1 -> {
-for (int k = 0; k < 5; k++) {
-double ry = (k / 5.0) * ke.height + age * 0.6;
-drawProjectedCircle(ctx, client, base.add(0, ry, 0), 0.42 * (1.0 - age * 0.7), col);
+case 1 -> { // Растворение
+for (int k = 0; k < 6; k++) {
+double ry = (k / 6.0) * ke.height + age * 0.7;
+drawProjectedCircle(ctx, client, base.add(0, ry, 0), 0.45 * sc * (1.0 - age * 0.75), col);
 }
 }
-case 2 -> {
-drawProjectedCircle(ctx, client, mid, 0.25 + (1.0 - age) * 0.3, 0xFF050508);
-for (int k = 0; k < 12; k++) {
-double ang = age * 10.0 + k * (Math.PI * 2 / 12);
-double r = (1.0 - age) * 1.45;
+case 2 -> { // Чёрная дыра
+drawProjectedCircle(ctx, client, mid, (0.28 + (1.0 - age) * 0.35) * sc, 0xFF06060A);
+for (int k = 0; k < 14; k++) {
+double ang = age * 11.0 + k * (Math.PI * 2 / 14);
+double r = (1.0 - age) * 1.55 * sc;
 Vec3d outer = mid.add(Math.cos(ang) * r, Math.sin(ang * 0.5) * 0.5, Math.sin(ang) * r);
 drawProjectedLine(ctx, client, outer, mid, col);
 }
 }
-case 3 -> {
-for (int k = 0; k < 16; k++) {
+case 3 -> { // Взрыв сверхновой
+for (int k = 0; k < 18; k++) {
 double a1 = k * 2.39996;
-double dist = age * 2.1;
-Vec3d end = mid.add(Math.cos(a1) * dist, Math.sin(k) * dist * 0.8, Math.sin(a1) * dist);
+double dist = age * 2.2 * sc;
+Vec3d end = mid.add(Math.cos(a1) * dist, Math.sin(k) * dist * 0.85, Math.sin(a1) * dist);
 drawProjectedLine(ctx, client, mid, end, col);
 }
 }
-case 4 -> {
+case 4 -> { // Неоновое пронзание
 for (int k = 0; k < 6; k++) {
 double ang = k * (Math.PI / 3);
-double startR = 1.8 * (1.0 - Math.min(1.0f, age * 1.6f));
-Vec3d p1 = mid.add(Math.cos(ang) * (startR + 0.9), 0.7 - k * 0.15, Math.sin(ang) * (startR + 0.9));
-Vec3d p2 = mid.add(Math.cos(ang) * startR, -0.2, Math.sin(ang) * startR);
+double startR = 1.9 * sc * (1.0 - Math.min(1.0f, age * 1.6f));
+Vec3d p1 = mid.add(Math.cos(ang) * (startR + 1.0), 0.8 - k * 0.15, Math.sin(ang) * (startR + 1.0));
+Vec3d p2 = mid.add(Math.cos(ang) * startR, -0.25, Math.sin(ang) * startR);
 drawProjectedLine(ctx, client, p1, p2, col);
 }
 }
-case 5 -> {
-Vec3d top = base.add(0, 7.5, 0);
-Vec3d z1 = base.add(0.25, 5.0, -0.2);
-Vec3d z2 = base.add(-0.25, 2.5, 0.2);
+case 5 -> { // Удар молнии
+Vec3d top = base.add(0, 8.0 * sc, 0);
+Vec3d z1 = base.add(0.28, 5.2, -0.22);
+Vec3d z2 = base.add(-0.28, 2.6, 0.22);
 drawProjectedLine(ctx, client, top, z1, (alpha << 24) | 0xFFFFFF);
 drawProjectedLine(ctx, client, z1, z2, col);
 drawProjectedLine(ctx, client, z2, base, (alpha << 24) | 0xFFFFFF);
-drawProjectedCircle(ctx, client, base.add(0, 0.05, 0), age * 1.6, col);
+drawProjectedCircle(ctx, client, base.add(0, 0.05, 0), age * 1.7 * sc, col);
 }
-case 6 -> {
-Vec3d soul = base.add(0, age * 2.8, 0);
-drawProjectedCircle(ctx, client, soul, 0.35, col);
+case 6 -> { // Вознесение души
+Vec3d soul = base.add(0, age * 3.0 * sc, 0);
+drawProjectedCircle(ctx, client, soul, 0.38 * sc, col);
 drawProjectedLine(ctx, client, base, soul, (alpha / 2 << 24) | rgbOnly);
 }
-case 7 -> {
-Vec3d top = base.add(0, ke.height + 0.5, 0);
+case 7 -> { // Ледяной кристалл
+Vec3d top = base.add(0, (ke.height + 0.6) * sc, 0);
 for (int k = 0; k < 4; k++) {
 double ang = k * Math.PI * 0.5 + age;
-Vec3d side = mid.add(Math.cos(ang) * 0.55, 0, Math.sin(ang) * 0.55);
+Vec3d side = mid.add(Math.cos(ang) * 0.6 * sc, 0, Math.sin(ang) * 0.6 * sc);
 drawProjectedLine(ctx, client, top, side, col);
 drawProjectedLine(ctx, client, base, side, col);
 }
 }
-case 8 -> {
-for (int k = 0; k < 10; k++) {
-double ang = k * (Math.PI * 2 / 10);
-double r = age * 1.2;
-double hArc = Math.sin(age * Math.PI) * 1.6;
+case 8 -> { // Кровавый вихрь
+for (int k = 0; k < 12; k++) {
+double ang = k * (Math.PI * 2 / 12) + age * 4;
+double r = age * 1.3 * sc;
+double hArc = Math.sin(age * Math.PI) * 1.7 * sc;
 drawProjectedLine(ctx, client, base, base.add(Math.cos(ang) * r, hArc, Math.sin(ang) * r), (alpha << 24) | 0xEF4444);
 }
 }
-case 9 -> {
-drawProjectedCircle(ctx, client, mid, 0.3 + age * 1.8, col);
-drawProjectedCircle(ctx, client, mid, 0.15 + age * 1.1, (alpha << 24) | 0xFFFFFF);
+case 9 -> { // Солнечная вспышка
+drawProjectedCircle(ctx, client, mid, (0.3 + age * 1.9) * sc, col);
+drawProjectedCircle(ctx, client, mid, (0.15 + age * 1.2) * sc, (alpha << 24) | 0xFFFFFF);
 }
-case 10 -> {
-for (int k = 0; k < 8; k++) {
-double hT = (k / 8.0) * 2.4;
-double rT = 0.2 + (k / 8.0) * 0.8;
-drawProjectedCircle(ctx, client, base.add(Math.sin(age * 12 + k) * 0.15, hT, Math.cos(age * 12 + k) * 0.15), rT, col);
+case 10 -> { // Торнадо
+for (int k = 0; k < 9; k++) {
+double hT = (k / 9.0) * 2.5 * sc;
+double rT = (0.2 + (k / 9.0) * 0.85) * sc;
+drawProjectedCircle(ctx, client, base.add(Math.sin(age * 12 + k) * 0.16, hT, Math.cos(age * 12 + k) * 0.16), rT, col);
 }
 }
-case 11 -> {
+case 11 -> { // Матричный распад
 for (int k = -2; k <= 2; k++) {
-drawProjectedLine(ctx, client, base.add(k * 0.22, 0, 0), base.add(k * 0.22, (1.0 - age) * 2.0, 0), (alpha << 24) | 0x10B981);
+drawProjectedLine(ctx, client, base.add(k * 0.24, 0, 0), base.add(k * 0.24, (1.0 - age) * 2.1 * sc, 0), (alpha << 24) | 0x10B981);
 }
 }
-case 12 -> {
-Vec3d burst = base.add(0, 2.2, 0);
-for (int k = 0; k < 14; k++) {
-double ang = k * (Math.PI * 2 / 14);
-drawProjectedLine(ctx, client, burst, burst.add(Math.cos(ang) * age * 1.4, Math.sin(k) * age, Math.sin(ang) * age * 1.4), col);
+case 12 -> { // Салют
+Vec3d burst = base.add(0, 2.3 * sc, 0);
+for (int k = 0; k < 16; k++) {
+double ang = k * (Math.PI * 2 / 16);
+drawProjectedLine(ctx, client, burst, burst.add(Math.cos(ang) * age * 1.5 * sc, Math.sin(k) * age, Math.sin(ang) * age * 1.5 * sc), col);
 }
 }
-case 13 -> {
-drawProjectedCircle(ctx, client, base.add(0, 0.05, 0), age * 2.4, col);
-drawProjectedCircle(ctx, client, base.add(0, 0.12, 0), age * 1.9, col);
+case 13 -> { // Двойная волна
+drawProjectedCircle(ctx, client, base.add(0, 0.05, 0), age * 2.5 * sc, col);
+drawProjectedCircle(ctx, client, base.add(0, 0.14, 0), age * 1.9 * sc, col);
 }
-case 14 -> {
-for (int k = 0; k < 6; k++) {
-double ox = Math.cos(k) * 0.8, oz = Math.sin(k) * 0.8;
-double dropY = (1.0 - age) * 3.0 + k * 0.3;
-drawProjectedLine(ctx, client, base.add(ox, dropY + 0.6, oz), base.add(ox, dropY, oz), col);
-}
-}
-case 15 -> {
-drawProjectedCircle(ctx, client, base.add(0, 0.04, 0), 0.85 * Math.sin(Math.min(1.0f, age * 1.5f) * Math.PI * 0.5), col);
-drawProjectedLine(ctx, client, base, base.add(0, (1.0 - age) * 1.8, 0), (alpha << 24) | 0xA855F7);
+case 14 -> { // Звёздный дождь
+for (int k = 0; k < 7; k++) {
+double ox = Math.cos(k) * 0.85 * sc, oz = Math.sin(k) * 0.85 * sc;
+double dropY = (1.0 - age) * 3.1 + k * 0.3;
+drawProjectedLine(ctx, client, base.add(ox, dropY + 0.65, oz), base.add(ox, dropY, oz), col);
 }
 }
+case 15 -> { // Разлом бездны
+drawProjectedCircle(ctx, client, base.add(0, 0.04, 0), 0.9 * sc * Math.sin(Math.min(1.0f, age * 1.5f) * Math.PI * 0.5), col);
+drawProjectedLine(ctx, client, base, base.add(0, (1.0 - age) * 1.9 * sc, 0), (alpha << 24) | 0xA855F7);
 }
+}
+}
+// 2. Jump Circles
 Iterator jcIt = jumpCirclesList.iterator();
 while (jcIt.hasNext()) {
 JumpCircle jc = (JumpCircle) jcIt.next();
 float age = (now - jc.time) / 950.0f;
 if (age >= 1.0f) { jcIt.remove(); continue; }
 int alpha = (int) ((1.0f - age) * 235);
-drawProjectedCircle(ctx, client, new Vec3d(jc.x, jc.y, jc.z), 0.25 + age * 1.25, (alpha << 24) | rgbOnly);
+drawProjectedCircle(ctx, client, new Vec3d(jc.x, jc.y, jc.z), 0.25 + age * cfg.jumpCircleRadius, (alpha << 24) | rgbOnly);
 }
+// 3. Neon Trails
 Iterator trIt = trailPoints.iterator();
 TrailPoint prev = null;
 while (trIt.hasNext()) {
 TrailPoint tp = (TrailPoint) trIt.next();
-float age = (now - tp.time) / 700.0f;
+float age = (now - tp.time) / (float) cfg.trailLength;
 if (age >= 1.0f) { trIt.remove(); continue; }
 if (prev != null) {
 int alpha = (int) ((1.0f - age) * 220);
@@ -582,10 +710,14 @@ drawProjectedLine(ctx, client, new Vec3d(prev.x, prev.y, prev.z), new Vec3d(tp.x
 }
 prev = tp;
 }
-if (cfg.entityEsp) {
+// 4. Entity ESP & Tracers
+if (cfg.entityEsp || cfg.espTracers) {
+Vec3d camForward = client.player.getCameraPosVec(tickDelta).add(client.player.getRotationVec(tickDelta).multiply(0.5));
 for (Entity e : client.world.getEntities()) {
 if (e == client.player || !(e instanceof LivingEntity) || !e.isAlive()) continue;
 if (e.squaredDistanceTo(client.player) > 1600) continue;
+int espCol = (0xBB << 24) | rgbOnly;
+if (cfg.entityEsp) {
 Box b = e.getBoundingBox();
 Vec3d[] pts = {
 new Vec3d(b.minX, b.minY, b.minZ), new Vec3d(b.maxX, b.minY, b.minZ),
@@ -593,169 +725,206 @@ new Vec3d(b.maxX, b.minY, b.maxZ), new Vec3d(b.minX, b.minY, b.maxZ),
 new Vec3d(b.minX, b.maxY, b.minZ), new Vec3d(b.maxX, b.maxY, b.minZ),
 new Vec3d(b.maxX, b.maxY, b.maxZ), new Vec3d(b.minX, b.maxY, b.maxZ)
 };
-int espCol = (0xBB << 24) | rgbOnly;
 for (int i = 0; i < 4; i++) {
 drawProjectedLine(ctx, client, pts[i], pts[(i + 1) % 4], espCol);
 drawProjectedLine(ctx, client, pts[i + 4], pts[(i + 1) % 4 + 4], espCol);
 drawProjectedLine(ctx, client, pts[i], pts[i + 4], espCol);
 }
 }
+if (cfg.espTracers) {
+drawProjectedLine(ctx, client, camForward, new Vec3d(e.getX(), e.getY() + e.getHeight() * 0.5, e.getZ()), espCol);
 }
+}
+}
+// 5. ПЛАВНАЯ 3D-КОСМЕТИКА (15 ШЛЯП, 15 КРЫЛЬЕВ, 15 ПЛАЩЕЙ + СВОЙ ЦВЕТ)
 if (cfg.cosmeticsEnabled && !client.options.getPerspective().isFirstPerson()) {
 PlayerEntity p = client.player;
-Vec3d base = new Vec3d(p.getX(), p.getY(), p.getZ());
-float yaw = p.bodyYaw;
+double ix = MathHelper.lerp(tickDelta, p.lastRenderX, p.getX());
+double iy = MathHelper.lerp(tickDelta, p.lastRenderY, p.getY());
+double iz = MathHelper.lerp(tickDelta, p.lastRenderZ, p.getZ());
+Vec3d base = new Vec3d(ix, iy, iz);
+float bodyYaw = MathHelper.lerpAngleDegrees(tickDelta, p.lastBodyYaw, p.bodyYaw);
+float headYaw = MathHelper.lerpAngleDegrees(tickDelta, p.lastHeadYaw, p.headYaw);
+int cCol = getCosmeticColor();
+int cRgb = cCol & 0x00FFFFFF;
 double sc = cfg.cosmeticScale;
+double yOff = cfg.cosmeticHeightOffset;
 double t = now / 350.0;
+// --- 15 ШЛЯП (привязаны к голове и headYaw) ---
 if (cfg.hatType > 0) {
-double headY = p.isSneaking() ? 1.56 : 1.86;
-switch (cfg.hatType) {
-case 1 -> {
-Vec3d top = base.add(0, headY + 0.34 * sc, 0);
-int segs = 22;
+double headY = (p.isSneaking() ? 1.54 : 1.84) + yOff;
+int style = ((cfg.hatType - 1) % 5) + 1;
+int tier = (cfg.hatType - 1) / 5; // 0, 1, 2
+double tierScale = sc * (1.0 + tier * 0.12);
+switch (style) {
+case 1 -> { // Конусные шляпы (China Hat / Witch / Samurai)
+Vec3d top = base.add(0, headY + (0.35 + tier * 0.12) * tierScale, 0);
+int segs = 20;
 Vec3d prevPt = null;
 for (int i = 0; i <= segs; i++) {
 double a = (Math.PI * 2 * i) / segs;
-Vec3d rim = base.add(Math.cos(a) * 0.56 * sc, headY, Math.sin(a) * 0.56 * sc);
-if (prevPt != null) drawProjectedLine(ctx, client, prevPt, rim, accent);
-if (i % 2 == 0) drawProjectedLine(ctx, client, rim, top, (0xAA << 24) | rgbOnly);
+Vec3d rim = base.add(Math.cos(a) * 0.56 * tierScale, headY, Math.sin(a) * 0.56 * tierScale);
+if (prevPt != null) drawProjectedLine(ctx, client, prevPt, rim, cCol);
+if (i % 2 == 0) drawProjectedLine(ctx, client, rim, top, (0xAA << 24) | cRgb);
 prevPt = rim;
 }
 }
-case 2 -> {
+case 2 -> { // Нимбы (Neon Halo / Angel Double / Astral)
 double hy = headY + 0.22 + Math.sin(t) * 0.03;
-drawProjectedCircle(ctx, client, base.add(0, hy, 0), 0.34 * sc, accent);
-drawProjectedCircle(ctx, client, base.add(0, hy + 0.02, 0), 0.28 * sc, 0xCCFFFFFF);
+drawProjectedCircle(ctx, client, base.add(0, hy, 0), 0.34 * tierScale, cCol);
+if (tier >= 1) drawProjectedCircle(ctx, client, base.add(0, hy + 0.08, 0), 0.24 * tierScale, 0xDDFFFFFF);
 }
-case 3 -> {
-int spikes = 8;
+case 3 -> { // Короны и Тиары
+int spikes = 6 + tier * 2;
 for (int i = 0; i < spikes; i++) {
 double a1 = (Math.PI * 2 * i) / spikes + t * 0.25;
 double a2 = (Math.PI * 2 * (i + 1)) / spikes + t * 0.25;
 double aMid = (a1 + a2) * 0.5;
-Vec3d p1 = base.add(Math.cos(a1) * 0.29 * sc, headY + 0.05, Math.sin(a1) * 0.29 * sc);
-Vec3d p2 = base.add(Math.cos(a2) * 0.29 * sc, headY + 0.05, Math.sin(a2) * 0.29 * sc);
-Vec3d pm = base.add(Math.cos(aMid) * 0.33 * sc, headY + 0.24 * sc, Math.sin(aMid) * 0.33 * sc);
-drawProjectedLine(ctx, client, p1, p2, accent);
-drawProjectedLine(ctx, client, p1, pm, accent);
-drawProjectedLine(ctx, client, p2, pm, accent);
+Vec3d p1 = base.add(Math.cos(a1) * 0.29 * tierScale, headY + 0.04, Math.sin(a1) * 0.29 * tierScale);
+Vec3d p2 = base.add(Math.cos(a2) * 0.29 * tierScale, headY + 0.04, Math.sin(a2) * 0.29 * tierScale);
+Vec3d pm = base.add(Math.cos(aMid) * 0.33 * tierScale, headY + (0.22 + tier * 0.05) * tierScale, Math.sin(aMid) * 0.33 * tierScale);
+drawProjectedLine(ctx, client, p1, p2, cCol);
+drawProjectedLine(ctx, client, p1, pm, cCol);
+drawProjectedLine(ctx, client, p2, pm, cCol);
 }
 }
-case 4 -> {
+case 4 -> { // Рожки и Ушки (поворот по headYaw)
 for (int side = -1; side <= 1; side += 2) {
-Vec3d h1 = base.add(rotatePlayerOffset(side * 0.21 * sc, headY, 0.05, yaw));
-Vec3d h2 = base.add(rotatePlayerOffset(side * 0.36 * sc, headY + 0.24 * sc, 0.14, yaw));
-Vec3d h3 = base.add(rotatePlayerOffset(side * 0.27 * sc, headY + 0.44 * sc, 0.21, yaw));
-drawProjectedLine(ctx, client, h1, h2, accent);
+Vec3d h1 = base.add(rotatePlayerOffset(side * 0.20 * tierScale, headY, 0.04, headYaw));
+Vec3d h2 = base.add(rotatePlayerOffset(side * (0.34 + tier * 0.05) * tierScale, headY + 0.24 * tierScale, 0.12, headYaw));
+Vec3d h3 = base.add(rotatePlayerOffset(side * 0.25 * tierScale, headY + 0.42 * tierScale, 0.18, headYaw));
+drawProjectedLine(ctx, client, h1, h2, cCol);
 drawProjectedLine(ctx, client, h2, h3, 0xFFFFFFFF);
 }
 }
-case 5 -> {
-for (int k = 0; k < 3; k++) {
-double ang = t * 1.4 + k * (Math.PI * 2 / 3);
-Vec3d orb = base.add(Math.cos(ang) * 0.52 * sc, headY + 0.08, Math.sin(ang) * 0.52 * sc);
-drawProjectedCircle(ctx, client, orb, 0.07 * sc, accent);
+case 5 -> { // Орбитальные сферы / козырьки
+int orbs = 3 + tier;
+for (int k = 0; k < orbs; k++) {
+double ang = t * 1.5 + k * (Math.PI * 2 / orbs);
+Vec3d orb = base.add(Math.cos(ang) * 0.52 * tierScale, headY + 0.08, Math.sin(ang) * 0.52 * tierScale);
+drawProjectedCircle(ctx, client, orb, 0.07 * tierScale, cCol);
 }
 }
 }
 }
+// --- 15 КРЫЛЬЕВ (привязаны к спине и bodyYaw) ---
 if (cfg.wingType > 0) {
 double flap = Math.sin(now / 180.0) * 0.28;
-double backY = p.isSneaking() ? 1.15 : 1.35;
+double backY = (p.isSneaking() ? 1.15 : 1.35) + yOff;
+int style = ((cfg.wingType - 1) % 5) + 1;
+int tier = (cfg.wingType - 1) / 5;
 for (int side = -1; side <= 1; side += 2) {
-double span = (0.75 + cfg.wingType * 0.07) * sc;
+double span = (0.78 + tier * 0.14) * sc;
 double tx = side * (span * Math.cos(flap));
 double tz = -0.18 - Math.abs(span * Math.sin(flap)) * 0.6;
-Vec3d rootTop = base.add(rotatePlayerOffset(side * 0.12, backY, -0.15, yaw));
-Vec3d rootBot = base.add(rotatePlayerOffset(side * 0.12, backY - 0.25, -0.15, yaw));
-Vec3d tipTop = base.add(rotatePlayerOffset(tx, backY + 0.45 * sc, tz, yaw));
-Vec3d tipBot = base.add(rotatePlayerOffset(tx * 0.85, backY - 0.35 * sc, tz - 0.05, yaw));
-if (cfg.wingType == 1 || cfg.wingType == 2) {
-drawProjectedLine(ctx, client, rootTop, tipTop, accent);
-drawProjectedLine(ctx, client, tipTop, tipBot, accent);
-drawProjectedLine(ctx, client, rootBot, tipBot, (0xBB << 24) | rgbOnly);
-} else if (cfg.wingType == 3) {
-for (int b = 0; b < 3; b++) {
-Vec3d rB = base.add(rotatePlayerOffset(side * 0.14, backY + 0.22 - b * 0.20, -0.16, yaw));
-Vec3d tB = base.add(rotatePlayerOffset(tx * (1.0 - b * 0.15), backY + 0.34 - b * 0.20, tz, yaw));
-drawProjectedLine(ctx, client, rB, tB, accent);
+Vec3d rootTop = base.add(rotatePlayerOffset(side * 0.12, backY, -0.16, bodyYaw));
+Vec3d rootBot = base.add(rotatePlayerOffset(side * 0.12, backY - 0.25, -0.16, bodyYaw));
+Vec3d tipTop = base.add(rotatePlayerOffset(tx, backY + 0.46 * sc, tz, bodyYaw));
+Vec3d tipBot = base.add(rotatePlayerOffset(tx * 0.85, backY - 0.36 * sc, tz - 0.05, bodyYaw));
+switch (style) {
+case 1, 2 -> {
+drawProjectedLine(ctx, client, rootTop, tipTop, cCol);
+drawProjectedLine(ctx, client, tipTop, tipBot, cCol);
+drawProjectedLine(ctx, client, rootBot, tipBot, (0xBB << 24) | cRgb);
+if (tier >= 1) drawProjectedLine(ctx, client, rootTop, tipBot, 0xCCFFFFFF);
 }
-} else if (cfg.wingType == 4) {
-drawProjectedCircle(ctx, client, base.add(rotatePlayerOffset(tx * 0.55, backY + 0.2, tz, yaw)), 0.25 * sc, accent);
-drawProjectedCircle(ctx, client, base.add(rotatePlayerOffset(tx * 0.45, backY - 0.15, tz, yaw)), 0.18 * sc, 0xCCFFFFFF);
-} else {
-drawProjectedLine(ctx, client, rootTop, tipTop, accent);
+case 3 -> {
+int blades = 3 + tier;
+for (int b = 0; b < blades; b++) {
+Vec3d rB = base.add(rotatePlayerOffset(side * 0.14, backY + 0.24 - b * 0.18, -0.16, bodyYaw));
+Vec3d tB = base.add(rotatePlayerOffset(tx * (1.0 - b * 0.12), backY + 0.36 - b * 0.18, tz, bodyYaw));
+drawProjectedLine(ctx, client, rB, tB, cCol);
+}
+}
+case 4 -> {
+drawProjectedCircle(ctx, client, base.add(rotatePlayerOffset(tx * 0.55, backY + 0.2, tz, bodyYaw)), (0.25 + tier * 0.04) * sc, cCol);
+drawProjectedCircle(ctx, client, base.add(rotatePlayerOffset(tx * 0.45, backY - 0.15, tz, bodyYaw)), 0.18 * sc, 0xCCFFFFFF);
+}
+default -> {
+drawProjectedLine(ctx, client, rootTop, tipTop, cCol);
 drawProjectedLine(ctx, client, rootTop, tipBot, 0xFFFFFFFF);
+drawProjectedCircle(ctx, client, tipTop, 0.08 * sc, cCol);
 }
 }
 }
+}
+// --- 15 ПЛАЩЕЙ (привязаны к спине и bodyYaw) ---
 if (cfg.capeType > 0) {
-double topY = p.isSneaking() ? 1.25 : 1.45;
+double topY = (p.isSneaking() ? 1.25 : 1.45) + yOff;
 double speed = Math.min(1.0, p.getVelocity().horizontalLength() * 3.5);
 double sway = 0.16 + speed * 0.45 + Math.sin(now / 220.0) * 0.04;
-double w = 0.26 * sc;
-double botY = topY - 0.90 * sc;
-Vec3d tl = base.add(rotatePlayerOffset(-w, topY, -0.16, yaw));
-Vec3d tr = base.add(rotatePlayerOffset(w, topY, -0.16, yaw));
-Vec3d bl = base.add(rotatePlayerOffset(-w, botY, -0.16 - sway, yaw));
-Vec3d br = base.add(rotatePlayerOffset(w, botY, -0.16 - sway, yaw));
-drawProjectedLine(ctx, client, tl, tr, accent);
-drawProjectedLine(ctx, client, tl, bl, accent);
-drawProjectedLine(ctx, client, tr, br, accent);
-drawProjectedLine(ctx, client, bl, br, accent);
+double w = 0.27 * sc;
+double botY = topY - 0.92 * sc;
+Vec3d tl = base.add(rotatePlayerOffset(-w, topY, -0.16, bodyYaw));
+Vec3d tr = base.add(rotatePlayerOffset(w, topY, -0.16, bodyYaw));
+Vec3d bl = base.add(rotatePlayerOffset(-w, botY, -0.16 - sway, bodyYaw));
+Vec3d br = base.add(rotatePlayerOffset(w, botY, -0.16 - sway, bodyYaw));
+drawProjectedLine(ctx, client, tl, tr, cCol);
+drawProjectedLine(ctx, client, tl, bl, cCol);
+drawProjectedLine(ctx, client, tr, br, cCol);
+drawProjectedLine(ctx, client, bl, br, cCol);
 double midY = (topY + botY) * 0.5;
 double midZ = -0.16 - sway * 0.5;
-if (cfg.capeType == 1) {
-Vec3d cTop = base.add(rotatePlayerOffset(0, midY + 0.18 * sc, midZ, yaw));
-Vec3d cBot = base.add(rotatePlayerOffset(0, midY - 0.18 * sc, midZ, yaw));
-Vec3d cLeft = base.add(rotatePlayerOffset(-0.14 * sc, midY, midZ, yaw));
-Vec3d cRight = base.add(rotatePlayerOffset(0.14 * sc, midY, midZ, yaw));
-drawProjectedLine(ctx, client, cTop, cRight, accent);
-drawProjectedLine(ctx, client, cRight, cBot, accent);
-drawProjectedLine(ctx, client, cBot, cLeft, accent);
-drawProjectedLine(ctx, client, cLeft, cTop, accent);
-} else if (cfg.capeType == 2) {
-Vec3d p1 = base.add(rotatePlayerOffset(-0.14 * sc, midY - 0.06 * sc, midZ, yaw));
-Vec3d p2 = base.add(rotatePlayerOffset(0.14 * sc, midY - 0.06 * sc, midZ, yaw));
-Vec3d p3 = base.add(rotatePlayerOffset(0, midY + 0.12 * sc, midZ, yaw));
-drawProjectedLine(ctx, client, p1, p2, accent);
-drawProjectedLine(ctx, client, p1, p3, accent);
-drawProjectedLine(ctx, client, p2, p3, accent);
-} else if (cfg.capeType == 3) {
-drawProjectedLine(ctx, client, base.add(rotatePlayerOffset(-0.14 * sc, midY + 0.14 * sc, midZ, yaw)), base.add(rotatePlayerOffset(0.14 * sc, midY - 0.14 * sc, midZ, yaw)), accent);
-drawProjectedLine(ctx, client, base.add(rotatePlayerOffset(0.14 * sc, midY + 0.14 * sc, midZ, yaw)), base.add(rotatePlayerOffset(-0.14 * sc, midY - 0.14 * sc, midZ, yaw)), accent);
-} else if (cfg.capeType == 4) {
-Vec3d b1 = base.add(rotatePlayerOffset(0.05 * sc, midY + 0.18 * sc, midZ, yaw));
-Vec3d b2 = base.add(rotatePlayerOffset(-0.08 * sc, midY, midZ, yaw));
-Vec3d b3 = base.add(rotatePlayerOffset(0.08 * sc, midY, midZ, yaw));
-Vec3d b4 = base.add(rotatePlayerOffset(-0.05 * sc, midY - 0.18 * sc, midZ, yaw));
-drawProjectedLine(ctx, client, b1, b2, accent);
-drawProjectedLine(ctx, client, b2, b3, accent);
-drawProjectedLine(ctx, client, b3, b4, accent);
+int pattern = ((cfg.capeType - 1) % 5) + 1;
+if (pattern == 1) { // Sun Diamond
+Vec3d cTop = base.add(rotatePlayerOffset(0, midY + 0.18 * sc, midZ, bodyYaw));
+Vec3d cBot = base.add(rotatePlayerOffset(0, midY - 0.18 * sc, midZ, bodyYaw));
+Vec3d cLeft = base.add(rotatePlayerOffset(-0.14 * sc, midY, midZ, bodyYaw));
+Vec3d cRight = base.add(rotatePlayerOffset(0.14 * sc, midY, midZ, bodyYaw));
+drawProjectedLine(ctx, client, cTop, cRight, cCol);
+drawProjectedLine(ctx, client, cRight, cBot, cCol);
+drawProjectedLine(ctx, client, cBot, cLeft, cCol);
+drawProjectedLine(ctx, client, cLeft, cTop, cCol);
+} else if (pattern == 2) { // Crown
+Vec3d p1 = base.add(rotatePlayerOffset(-0.14 * sc, midY - 0.06 * sc, midZ, bodyYaw));
+Vec3d p2 = base.add(rotatePlayerOffset(0.14 * sc, midY - 0.06 * sc, midZ, bodyYaw));
+Vec3d p3 = base.add(rotatePlayerOffset(0, midY + 0.14 * sc, midZ, bodyYaw));
+drawProjectedLine(ctx, client, p1, p2, cCol);
+drawProjectedLine(ctx, client, p1, p3, cCol);
+drawProjectedLine(ctx, client, p2, p3, cCol);
+} else if (pattern == 3) { // Cross
+drawProjectedLine(ctx, client, base.add(rotatePlayerOffset(-0.14 * sc, midY + 0.14 * sc, midZ, bodyYaw)), base.add(rotatePlayerOffset(0.14 * sc, midY - 0.14 * sc, midZ, bodyYaw)), cCol);
+drawProjectedLine(ctx, client, base.add(rotatePlayerOffset(0.14 * sc, midY + 0.14 * sc, midZ, bodyYaw)), base.add(rotatePlayerOffset(-0.14 * sc, midY - 0.14 * sc, midZ, bodyYaw)), cCol);
+} else if (pattern == 4) { // Bolt
+Vec3d b1 = base.add(rotatePlayerOffset(0.05 * sc, midY + 0.18 * sc, midZ, bodyYaw));
+Vec3d b2 = base.add(rotatePlayerOffset(-0.08 * sc, midY, midZ, bodyYaw));
+Vec3d b3 = base.add(rotatePlayerOffset(0.08 * sc, midY, midZ, bodyYaw));
+Vec3d b4 = base.add(rotatePlayerOffset(-0.05 * sc, midY - 0.18 * sc, midZ, bodyYaw));
+drawProjectedLine(ctx, client, b1, b2, cCol);
+drawProjectedLine(ctx, client, b2, b3, cCol);
+drawProjectedLine(ctx, client, b3, b4, cCol);
+} else { // Stripes
+for (int k = 1; k <= 3; k++) {
+double f = k / 4.0;
+Vec3d l1 = base.add(rotatePlayerOffset(-w, MathHelper.lerp(f, topY, botY), MathHelper.lerp(f, -0.16, -0.16 - sway), bodyYaw));
+Vec3d l2 = base.add(rotatePlayerOffset(w, MathHelper.lerp(f, topY, botY), MathHelper.lerp(f, -0.16, -0.16 - sway), bodyYaw));
+drawProjectedLine(ctx, client, l1, l2, (0xBB << 24) | cRgb);
 }
 }
 }
 }
+}
+// ==================== 2D ВИЗУАЛЫ, DYNAMIC ISLAND (БЕЗ ???) И ШРИФТ ====================
 public static int getAccentColor() {
 if (cfg.themeMode == 2) {
-return Color.HSBtoRGB((System.currentTimeMillis() % 4000L) / 4000.0f, 0.78f, 1.0f) | 0xFF000000;
+return Color.HSBtoRGB((System.currentTimeMillis() % 4000L) / 4000.0f, 0.75f, 1.0f) | 0xFF000000;
 }
 if (cfg.themeMode == 1) {
-return Color.HSBtoRGB(cfg.customHue, 0.80f, 1.0f) | 0xFF000000;
+return Color.HSBtoRGB(cfg.customHue, 0.78f, 1.0f) | 0xFF000000;
 }
 return switch (cfg.presetIndex) {
-case 1 -> 0xFFA855F7;
-case 2 -> 0xFF06B6D4;
-case 3 -> 0xFFEF4444;
-case 4 -> 0xFF10B981;
+case 1 -> 0xFFB794F4; // Лавандовый как на скрине
+case 2 -> 0xFF38BDF8;
+case 3 -> 0xFFF87171;
+case 4 -> 0xFF34D399;
 case 5 -> 0xFFF8FAFC;
-default -> 0xFFFFAA00;
+default -> 0xFFFBBF24;
 };
 }
 public static void drawStyledText(DrawContext ctx, MinecraftClient client, String text, int x, int y, int color, boolean centered) {
 if (cfg.sleekFont) {
 ctx.getMatrices().pushMatrix();
-float scale = 0.90f;
+float scale = 0.88f;
 ctx.getMatrices().translate((float) x, y + 0.5f);
 ctx.getMatrices().scale(scale, scale);
 if (centered) {
@@ -790,37 +959,27 @@ ctx.fill(x + w - radius, y + h - dy - 1, x + w - dx, y + h - dy, color);
 }
 }
 public static void drawSunEmblem(DrawContext ctx, int x, int y, int size, int accent) {
-drawRoundedBox(ctx, x, y, size, size, Math.max(4, size / 3), (accent & 0x00FFFFFF) | 0x33000000);
+drawRoundedBox(ctx, x, y, size, size, size / 2, (accent & 0x00FFFFFF) | 0x33000000);
 int pad = Math.max(3, size / 4);
-drawRoundedBox(ctx, x + pad, y + pad, size - pad * 2, size - pad * 2, 3, accent);
+drawRoundedBox(ctx, x + pad, y + pad, size - pad * 2, size - pad * 2, (size - pad * 2) / 2, accent);
 }
 public static void drawStevePreview(DrawContext ctx, int cx, int topY, int accent) {
 double sc = cfg.cosmeticScale;
 boolean on = cfg.cosmeticsEnabled;
+int cCol = getCosmeticColor();
 if (on && cfg.capeType > 0) {
 int cw = (int) (24 * sc);
 int ch = (int) (36 * sc);
-drawRoundedBox(ctx, cx - cw / 2, topY + 18, cw, ch, 3, (accent & 0x00FFFFFF) | 0xAA000000);
-if (cfg.capeType == 1) drawSunEmblem(ctx, cx - 5, topY + 28, 10, accent);
-else if (cfg.capeType == 2) {
-ctx.fill(cx - 5, topY + 34, cx + 5, topY + 36, 0xFFFFFFFF);
-ctx.fill(cx - 5, topY + 31, cx - 3, topY + 34, 0xFFFFFFFF);
-ctx.fill(cx - 1, topY + 30, cx + 1, topY + 34, 0xFFFFFFFF);
-ctx.fill(cx + 3, topY + 31, cx + 5, topY + 34, 0xFFFFFFFF);
-} else if (cfg.capeType == 3) {
-ctx.fill(cx - 1, topY + 26, cx + 1, topY + 40, 0xFFFFFFFF);
-ctx.fill(cx - 6, topY + 32, cx + 6, topY + 34, 0xFFFFFFFF);
-} else if (cfg.capeType == 4) {
-ctx.fill(cx - 1, topY + 26, cx + 3, topY + 33, 0xFFFFFFFF);
-ctx.fill(cx - 3, topY + 33, cx + 1, topY + 40, 0xFFFFFFFF);
-}
+drawRoundedBox(ctx, cx - cw / 2, topY + 18, cw, ch, 4, (cCol & 0x00FFFFFF) | 0xAA000000);
+drawSunEmblem(ctx, cx - 5, topY + 28, 10, cCol);
 }
 if (on && cfg.wingType > 0) {
-int span = (int) ((24 + cfg.wingType * 3) * sc);
-int wingCol = (accent & 0x00FFFFFF) | 0x77000000;
-drawRoundedBox(ctx, cx - span, topY + 15, span - 5, 16, 5, wingCol);
-drawRoundedBox(ctx, cx + 5, topY + 15, span - 5, 16, 5, wingCol);
+int span = (int) ((24 + ((cfg.wingType - 1) % 5) * 3) * sc);
+int wingCol = (cCol & 0x00FFFFFF) | 0x77000000;
+drawRoundedBox(ctx, cx - span, topY + 15, span - 5, 16, 6, wingCol);
+drawRoundedBox(ctx, cx + 5, topY + 15, span - 5, 16, 6, wingCol);
 }
+// Классический скин Стива
 ctx.fill(cx - 8, topY, cx + 8, topY + 16, 0xFFB88464);
 ctx.fill(cx - 8, topY, cx + 8, topY + 4, 0xFF3B2718);
 ctx.fill(cx - 8, topY + 4, cx - 6, topY + 6, 0xFF3B2718);
@@ -842,28 +1001,8 @@ ctx.fill(cx - 8, topY + 56, cx - 1, topY + 60, 0xFF64748B);
 ctx.fill(cx + 1, topY + 56, cx + 8, topY + 60, 0xFF64748B);
 if (on && cfg.hatType > 0) {
 int hw = (int) (26 * sc);
-switch (cfg.hatType) {
-case 1 -> {
-drawRoundedBox(ctx, cx - hw / 2, topY - 3, hw, 4, 2, accent);
-drawRoundedBox(ctx, cx - hw / 3, topY - 6, (hw * 2) / 3, 4, 2, accent);
-drawRoundedBox(ctx, cx - hw / 6, topY - 9, hw / 3, 4, 1, accent);
-}
-case 2 -> drawRoundedBox(ctx, cx - hw / 2 + 2, topY - 7, hw - 4, 3, 1, accent);
-case 3 -> {
-drawRoundedBox(ctx, cx - 9, topY - 4, 18, 4, 1, accent);
-ctx.fill(cx - 8, topY - 7, cx - 6, topY - 4, accent);
-ctx.fill(cx - 1, topY - 8, cx + 1, topY - 4, accent);
-ctx.fill(cx + 6, topY - 7, cx + 8, topY - 4, accent);
-}
-case 4 -> {
-ctx.fill(cx - 11, topY - 5, cx - 8, topY + 1, accent);
-ctx.fill(cx + 8, topY - 5, cx + 11, topY + 1, accent);
-}
-case 5 -> {
-drawRoundedBox(ctx, cx - 15, topY - 4, 4, 4, 2, accent);
-drawRoundedBox(ctx, cx + 11, topY - 4, 4, 4, 2, accent);
-}
-}
+drawRoundedBox(ctx, cx - hw / 2, topY - 4, hw, 4, 2, cCol);
+drawRoundedBox(ctx, cx - hw / 4, topY - 8, hw / 2, 4, 2, cCol);
 }
 }
 private void renderCustomCrosshair(DrawContext ctx, MinecraftClient client) {
@@ -871,27 +1010,35 @@ int cx = client.getWindow().getScaledWidth() / 2;
 int cy = client.getWindow().getScaledHeight() / 2;
 int accent = getAccentColor();
 int len = cfg.crosshairSize;
-int gap = 3;
+int gap = cfg.crosshairGap;
 ctx.fill(cx - 1, cy - 1, cx + 1, cy + 1, 0xFFFFFFFF);
 ctx.fill(cx - gap - len, cy - 1, cx - gap, cy + 1, accent);
 ctx.fill(cx + gap, cy - 1, cx + gap + len, cy + 1, accent);
 ctx.fill(cx - 1, cy - gap - len, cx + 1, cy - gap, accent);
 ctx.fill(cx - 1, cy + gap, cx + 1, cy + gap + len, accent);
 }
+// ==================== ПЕРЕРАБОТАННЫЕ KEYSTROKES (С ПОЛНЫМ СКРУГЛЕНИЕМ И CPS) ====================
 private void renderKeystrokes(DrawContext ctx, MinecraftClient client) {
 int accent = getAccentColor();
-int bx = cfg.keysX, by = cfg.keysY, s = 22, g = 3;
+int bx = cfg.keysX, by = cfg.keysY, s = 23, g = 3;
 drawKeyCap(ctx, client, bx + s + g, by, s, s, "W", client.options.forwardKey.isPressed(), accent);
 drawKeyCap(ctx, client, bx, by + s + g, s, s, "A", client.options.leftKey.isPressed(), accent);
 drawKeyCap(ctx, client, bx + s + g, by + s + g, s, s, "S", client.options.backKey.isPressed(), accent);
 drawKeyCap(ctx, client, bx + (s + g) * 2, by + s + g, s, s, "D", client.options.rightKey.isPressed(), accent);
-drawKeyCap(ctx, client, bx, by + (s + g) * 2, s * 3 + g * 2, 16, "SPACE", client.options.jumpKey.isPressed(), accent);
+int fullW = s * 3 + g * 2;
+drawKeyCap(ctx, client, bx, by + (s + g) * 2, fullW, 17, "SPACE", client.options.jumpKey.isPressed(), accent);
+if (cfg.keystrokesShowCps) {
+int lmbW = (fullW - g) / 2;
+drawKeyCap(ctx, client, bx, by + (s + g) * 2 + 20, lmbW, 17, "LMB " + currentCps, client.options.attackKey.isPressed(), accent);
+drawKeyCap(ctx, client, bx + lmbW + g, by + (s + g) * 2 + 20, fullW - lmbW - g, 17, "RMB", client.options.useKey.isPressed(), accent);
+}
 }
 private void drawKeyCap(DrawContext ctx, MinecraftClient client, int x, int y, int w, int h, String label, boolean pressed, int accent) {
-drawRoundedBox(ctx, x, y, w, h, 5, pressed ? ((accent & 0x00FFFFFF) | 0x66000000) : 0xB80E0F15);
-if (pressed) ctx.fill(x + 4, y + h - 1, x + w - 4, y + h, accent);
-drawStyledText(ctx, client, label, x + w / 2, y + (h - 7) / 2, pressed ? accent : 0xFFE2E8F0, true);
+drawRoundedBox(ctx, x - 1, y - 1, w + 2, h + 2, 7, pressed ? ((accent & 0x00FFFFFF) | 0x88000000) : 0x44000000);
+drawRoundedBox(ctx, x, y, w, h, 6, pressed ? ((accent & 0x00FFFFFF) | 0x55000000) : 0xD8111218);
+drawStyledText(ctx, client, label, x + w / 2, y + (h - 7) / 2, pressed ? 0xFFFFFFFF : 0xFFCBD5E1, true);
 }
+// ==================== ПОЛНОСТЬЮ ПЕРЕРАБОТАННЫЙ DYNAMIC ISLAND (БЕЗ ЗНАКОВ ВОПРОСА) ====================
 private void renderDynamicIsland(DrawContext ctx, MinecraftClient client) {
 int accent = getAccentColor();
 int fps = client.getCurrentFps();
@@ -899,83 +1046,93 @@ int ping = 0;
 if (client.getNetworkHandler() != null && client.player != null && client.getNetworkHandler().getPlayerListEntry(client.player.getUuid()) != null) {
 ping = client.getNetworkHandler().getPlayerListEntry(client.player.getUuid()).getLatency();
 }
-boolean hasMusic = currentTrack != null && !currentTrack.isEmpty();
-String baseLabel = hasMusic ? currentTrack : "SunVisuals  §7|  §f" + fps + " FPS  §7|  §f" + ping + "ms";
-int maxTextArea = 180;
-int fullTextW = client.textRenderer.getWidth(baseLabel);
-int displayAreaW = hasMusic ? Math.min(maxTextArea, Math.max(120, fullTextW + 6)) : fullTextW;
-float targetWidth = Math.max(150, displayAreaW + 44);
-islandAnimWidth += (targetWidth - islandAnimWidth) * 0.15f;
-int w = (int) islandAnimWidth, h = 23;
-int x = (client.getWindow().getScaledWidth() - w) / 2, y = 8;
-drawRoundedBox(ctx, x - 1, y - 1, w + 2, h + 2, 11, (accent & 0x00FFFFFF) | 0x55000000);
-drawRoundedBox(ctx, x, y, w, h, 10, 0xDF0D0E14);
-ctx.fill(x + 12, y, x + w - 12, y + 1, accent);
-drawSunEmblem(ctx, x + 5, y + 3, 17, accent);
-int textStartX = x + 26, textClipW = w - 44;
+String cleanTrack = sanitizeDisplayString(currentTrack);
+boolean hasMusic = cfg.islandShowMedia && !cleanTrack.isEmpty();
+String infoText = hasMusic
+? cleanTrack
+: "SunVisuals  |  " + fps + " FPS  |  " + ping + " ms";
+int maxTextArea = 185;
+int fullTextW = client.textRenderer.getWidth(infoText);
+int displayAreaW = hasMusic ? Math.min(maxTextArea, Math.max(125, fullTextW + 6)) : fullTextW;
+float targetWidth = Math.max(165, displayAreaW + 48);
+islandAnimWidth += (targetWidth - islandAnimWidth) * 0.16f;
+int w = (int) islandAnimWidth;
+int h = 24;
+int x = (client.getWindow().getScaledWidth() - w) / 2;
+int y = 8;
+// Полное скругление (pill shape: radius = h / 2 = 12)
+drawRoundedBox(ctx, x - 1, y - 1, w + 2, h + 2, 12, (accent & 0x00FFFFFF) | 0x66000000);
+drawRoundedBox(ctx, x, y, w, h, 11, 0xEA0E0F15);
+drawSunEmblem(ctx, x + 4, y + 3, 18, accent);
+int textStartX = x + 27;
+int textClipW = w - 48;
 if (hasMusic) {
 ctx.enableScissor(textStartX, y, textStartX + textClipW, y + h);
 if (fullTextW > textClipW) {
-String scrollStr = baseLabel + "     •     " + baseLabel;
-int loopW = client.textRenderer.getWidth(baseLabel + "     •     ");
-int offset = (int) ((System.currentTimeMillis() / 30L) % Math.max(1, loopW));
-drawStyledText(ctx, client, scrollStr, textStartX - offset, y + 7, accent, false);
+String scrollStr = infoText + "   -   " + infoText;
+int loopW = client.textRenderer.getWidth(infoText + "   -   ");
+int offset = (int) ((System.currentTimeMillis() / 32L) % Math.max(1, loopW));
+drawStyledText(ctx, client, scrollStr, textStartX - offset, y + 8, accent, false);
 } else {
-drawStyledText(ctx, client, baseLabel, textStartX, y + 7, accent, false);
+drawStyledText(ctx, client, infoText, textStartX, y + 8, accent, false);
 }
 ctx.disableScissor();
-int eqX = x + w - 14;
+int eqX = x + w - 16;
 for (int b = 0; b < 3; b++) {
 int barH = 3 + (int) ((Math.sin(System.currentTimeMillis() / 130.0 + b * 1.7) + 1.0) * 4.5);
-ctx.fill(eqX + b * 3, y + 16 - barH, eqX + b * 3 + 2, y + 16, accent);
+drawRoundedBox(ctx, eqX + b * 3, y + 17 - barH, 2, barH, 1, accent);
 }
 } else {
-drawStyledText(ctx, client, baseLabel, textStartX, y + 7, 0xFFFFFFFF, false);
+drawStyledText(ctx, client, infoText, textStartX, y + 8, 0xFFF1F5F9, false);
 }
+}
+private static String sanitizeDisplayString(String s) {
+if (s == null) return "";
+StringBuilder sb = new StringBuilder();
+for (int i = 0; i < s.length(); i++) {
+char c = s.charAt(i);
+if (c >= 32 && c != 127 && c != '\uFFFD') {
+sb.append(c);
+}
+}
+return sb.toString().trim();
 }
 private void renderTargetHud(DrawContext ctx, MinecraftClient client, LivingEntity target) {
 int accent = getAccentColor();
-int width = 152, height = 46;
-drawRoundedBox(ctx, cfg.hudX - 1, cfg.hudY - 1, width + 2, height + 2, 10, (accent & 0x00FFFFFF) | 0x66000000);
-drawRoundedBox(ctx, cfg.hudX, cfg.hudY, width, height, 9, 0xDC101118);
-drawRoundedBox(ctx, cfg.hudX + 6, cfg.hudY + 6, 34, 34, 7, 0xFF1D1E2C);
+int width = cfg.targetHudStyle == 1 ? 132 : 156;
+int height = cfg.targetHudStyle == 1 ? 38 : 48;
+drawRoundedBox(ctx, cfg.hudX - 1, cfg.hudY - 1, width + 2, height + 2, 12, (accent & 0x00FFFFFF) | 0x66000000);
+drawRoundedBox(ctx, cfg.hudX, cfg.hudY, width, height, 11, 0xE6111218);
+int avSize = height - 12;
+drawRoundedBox(ctx, cfg.hudX + 6, cfg.hudY + 6, avSize, avSize, 9, 0xFF1C1D2A);
 String name = target.getName().getString();
 String initial = name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase();
-drawStyledText(ctx, client, initial, cfg.hudX + 23, cfg.hudY + 19, accent, true);
-String trimmedName = client.textRenderer.trimToWidth(name, 96);
-drawStyledText(ctx, client, trimmedName, cfg.hudX + 46, cfg.hudY + 8, 0xFFFFFFFF, false);
+drawStyledText(ctx, client, initial, cfg.hudX + 6 + avSize / 2, cfg.hudY + height / 2 - 4, accent, true);
+int textX = cfg.hudX + avSize + 12;
+String trimmedName = client.textRenderer.trimToWidth(name, width - avSize - 18);
+drawStyledText(ctx, client, trimmedName, textX, cfg.hudY + 8, 0xFFFFFFFF, false);
 float hp = Math.max(0, target.getHealth());
 float maxHp = Math.max(1, target.getMaxHealth());
 float ratio = Math.min(1.0f, hp / maxHp);
-int barX = cfg.hudX + 46, barY = cfg.hudY + 23, barWidth = 98, barHeight = 13;
-drawRoundedBox(ctx, barX, barY, barWidth, barHeight, 5, 0xFF232433);
-int fillW = Math.max(6, (int) (barWidth * ratio));
-if (hp > 0) drawRoundedBox(ctx, barX, barY, fillW, barHeight, 5, accent);
+int barY = cfg.hudY + height - 20;
+int barWidth = width - avSize - 18;
+int barHeight = 13;
+drawRoundedBox(ctx, textX, barY, barWidth, barHeight, 6, 0xFF222332);
+int fillW = Math.max(8, (int) (barWidth * ratio));
+if (hp > 0) drawRoundedBox(ctx, textX, barY, fillW, barHeight, 6, accent);
 String hpText = String.format("%.1f HP", hp);
-drawStyledText(ctx, client, hpText, barX + barWidth / 2, barY + 3, 0xFFFFFFFF, true);
+drawStyledText(ctx, client, hpText, textX + barWidth / 2, barY + 3, 0xFFFFFFFF, true);
 }
 private static String fetchAnyMediaTitle() {
 String os = System.getProperty("os.name", "").toLowerCase();
 if (!os.contains("win")) return "";
 try {
 String psScript =
-"[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " +
+"chcp 65001 > $null; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " +
 "$title = ''; " +
-"try { " +
-"  Add-Type -AssemblyName System.Runtime.WindowsRuntime; " +
-"  $mgr = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,Windows.Media.Control,ContentType=WindowsRuntime]::RequestAsync().GetAwaiter().GetResult(); " +
-"  sess = mgr.GetCurrentSession(); " +
-"  if (sess -ne null) { " +
-"    info = sess.TryGetMediaPropertiesAsync().GetAwaiter().GetResult(); " +
-"    if ($info.Title -ne '') { " +
-"      $title = if (info.Artist -ne '') info.Artist + ' - ' + info.Title else info.Title }; " +
-"    } " +
-"  } " +
-"} catch {}; " +
-"if ($title -eq '') { " +
-"  $apps = @('Spotify','YandexMusic','AIMP','foobar2000','vlc','Music','chrome','msedge','opera','yandex','firefox','brave'); $p = Get-Process | Where-Object { $apps -contains $_.ProcessName } | Where-Object { $_.MainWindowTitle -ne '' } | Select-Object -First 1; " +
-"  if (p -ne null) { title = p.MainWindowTitle; } " +
-"}; " +
+"$apps = @('Spotify','YandexMusic','AIMP','foobar2000','vlc','Music','chrome','msedge','opera','yandex','firefox','brave'); " +
+"p = Get-Process \vert{} Where-Object {apps -contains _.ProcessName } \vert{} Where-Object {_.MainWindowTitle -ne '' } | Select-Object -First 1; " +
+"if (\(p -ne\)null) { \(title =\)p.MainWindowTitle; } " +
 "Write-Output $title";
 ProcessBuilder pb = new ProcessBuilder("powershell", "-NoProfile", "-Command", psScript);
 pb.redirectErrorStream(true);
@@ -995,8 +1152,7 @@ if (!line.isEmpty()
 && !line.equalsIgnoreCase("Spotify Free")
 && !line.equalsIgnoreCase("Яндекс Музыка")
 && !line.equalsIgnoreCase("Новая вкладка")
-&& !line.contains("Exception")
-&& !line.contains("Add-Type")) {
+&& !line.contains("???")) {
 return line;
 }
 }
@@ -1004,23 +1160,24 @@ return line;
 } catch (Exception ignored) {}
 return "";
 }
-public static void saveConfig() {
-try (FileWriter writer = new FileWriter(CONFIG_FILE)) {
+public static void saveConfig(File file) {
+try (FileWriter writer = new FileWriter(file)) {
 GSON.toJson(cfg, writer);
 } catch (Exception ignored) {}
 }
-public static void loadConfig() {
-if (!CONFIG_FILE.exists()) return;
-try (FileReader reader = new FileReader(CONFIG_FILE)) {
+public static void loadConfig(File file) {
+if (!file.exists()) return;
+try (FileReader reader = new FileReader(file)) {
 ModConfig loaded = GSON.fromJson(reader, ModConfig.class);
 if (loaded != null) cfg = loaded;
 } catch (Exception ignored) {}
 }
+// ==================== КАСТОМНОЕ ГЛАВНОЕ МЕНЮ + ПРИВЕТСТВИЕ ЮЗЕРА И ЛОГОТИП ====================
 public static class ModernTitleScreen extends Screen {
 private final Random rand = new Random();
 private float[] pX, pY, pVX, pVY;
 public ModernTitleScreen() {
-super(Text.literal("SunVisuals 4.2"));
+super(Text.literal("SunVisuals 5.0"));
 }
 @Override
 public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
@@ -1028,39 +1185,38 @@ int w = this.width;
 int h = this.height;
 int accent = getAccentColor();
 renderAnimatedBackground(ctx, w, h, accent);
-long elapsed = System.currentTimeMillis() - bootTime;
-if (elapsed < 6000) {
+// Приветствие «Здравствуйте, юзер!» и логотип сверху при запуске
 String userName = (this.client != null && this.client.getSession() != null) ? this.client.getSession().getUsername() : "Юзер";
-String greet = "Здравствуйте, §l" + userName + "§r!  §7•  UID #" + String.format("%04d", cfg.uid);
-int gw = this.textRenderer.getWidth(greet) + 24;
+String greet = "Здравствуйте, " + userName + "!";
+int gw = this.textRenderer.getWidth(greet) + 38;
 int gx = (w - gw) / 2;
-int gy = 14;
-drawRoundedBox(ctx, gx - 1, gy - 1, gw + 2, 24, 11, (accent & 0x00FFFFFF) | 0x66000000);
-drawRoundedBox(ctx, gx, gy, gw, 22, 10, 0xE6101119);
-drawStyledText(ctx, this.client, greet, w / 2, gy + 7, 0xFFFFFFFF, true);
-}
+int gy = 16;
+drawRoundedBox(ctx, gx - 1, gy - 1, gw + 2, 26, 13, (accent & 0x00FFFFFF) | 0x66000000);
+drawRoundedBox(ctx, gx, gy, gw, 24, 12, 0xEA101118);
+drawSunEmblem(ctx, gx + 4, gy + 3, 18, accent);
+drawStyledText(ctx, this.client, greet, gx + 28, gy + 8, 0xFFFFFFFF, false);
 int centerX = w / 2;
-int topY = h / 2 - 95;
-drawSunEmblem(ctx, centerX - 20, topY - 44, 40, accent);
-drawStyledText(ctx, this.client, "§lSUN VISUALS", centerX, topY + 8, 0xFFFFFFFF, true);
-drawStyledText(ctx, this.client, "§7v4.2 • 1.21.11 Fabric", centerX, topY + 20, accent, true);
-int btnW = 185, btnH = 24;
+int topY = h / 2 - 96;
+drawSunEmblem(ctx, centerX - 22, topY - 48, 44, accent);
+drawStyledText(ctx, this.client, "SUN VISUALS", centerX, topY + 6, 0xFFFFFFFF, true);
+drawStyledText(ctx, this.client, "v5.0 Recode  |  1.21.11", centerX, topY + 19, accent, true);
+int btnW = 190, btnH = 25;
 int btnX = centerX - btnW / 2, btnY = topY + 42;
 drawMenuButton(ctx, btnX, btnY, btnW, btnH, "Одиночная игра", mouseX, mouseY, accent);
-drawMenuButton(ctx, btnX, btnY + 30, btnW, btnH, "Сетевая игра", mouseX, mouseY, accent);
-drawMenuButton(ctx, btnX, btnY + 60, btnW, btnH, "Настройки", mouseX, mouseY, accent);
-drawMenuButton(ctx, btnX, btnY + 90, btnW, btnH, "Выйти из игры", mouseX, mouseY, accent);
-drawMenuButton(ctx, 12, h - 32, 175, 22, "Фон: " + BG_NAMES[cfg.bgIndex], mouseX, mouseY, accent);
-drawMenuButton(ctx, w - 187, h - 32, 175, 22, "Цвет: " + (cfg.themeMode == 2 ? "Rainbow" : (cfg.themeMode == 1 ? "Custom" : PRESET_NAMES[cfg.presetIndex])), mouseX, mouseY, accent);
+drawMenuButton(ctx, btnX, btnY + 31, btnW, btnH, "Сетевая игра", mouseX, mouseY, accent);
+drawMenuButton(ctx, btnX, btnY + 62, btnW, btnH, "Настройки", mouseX, mouseY, accent);
+drawMenuButton(ctx, btnX, btnY + 93, btnW, btnH, "Выйти из игры", mouseX, mouseY, accent);
+drawMenuButton(ctx, 14, h - 34, 175, 24, "Фон: " + BG_NAMES[cfg.bgIndex], mouseX, mouseY, accent);
+drawMenuButton(ctx, w - 189, h - 34, 175, 24, "Цвет: " + (cfg.themeMode == 2 ? "Rainbow" : (cfg.themeMode == 1 ? "Custom" : PRESET_NAMES[cfg.presetIndex])), mouseX, mouseY, accent);
 }
 private void drawMenuButton(DrawContext ctx, int x, int y, int w, int h, String text, int mx, int my, int accent) {
 boolean hovered = mx >= x && mx <= x + w && my >= y && my <= y + h;
-drawRoundedBox(ctx, x, y, w, h, 8, hovered ? 0xE81C1D2A : 0xB80E0F15);
-if (hovered) ctx.fill(x + 8, y + h - 1, x + w - 8, y + h, accent);
-drawStyledText(ctx, this.client, text, x + w / 2, y + (h - 8) / 2, hovered ? accent : 0xFFE2E8F0, true);
+drawRoundedBox(ctx, x - 1, y - 1, w + 2, h + 2, 12, hovered ? ((accent & 0x00FFFFFF) | 0x77000000) : 0x33000000);
+drawRoundedBox(ctx, x, y, w, h, 11, hovered ? 0xEB1A1B26 : 0xC80F1017);
+drawStyledText(ctx, this.client, text, x + w / 2, y + (h - 7) / 2, hovered ? accent : 0xFFE2E8F0, true);
 }
 private void renderAnimatedBackground(DrawContext ctx, int w, int h, int accent) {
-ctx.fill(0, 0, w, h, 0xFF08080D);
+ctx.fill(0, 0, w, h, 0xFF09090E);
 long t = System.currentTimeMillis();
 switch (cfg.bgIndex) {
 case 0 -> {
@@ -1137,18 +1293,18 @@ public boolean mouseClicked(Click click, boolean doubled) {
 if (click.button() != 0) return super.mouseClicked(click, doubled);
 double mx = click.x(), my = click.y();
 int w = this.width, h = this.height;
-int btnW = 185, btnH = 24, btnX = w / 2 - btnW / 2, btnY = h / 2 - 95 + 42;
+int btnW = 190, btnH = 25, btnX = w / 2 - btnW / 2, btnY = h / 2 - 96 + 42;
 if (inBox(mx, my, btnX, btnY, btnW, btnH)) { this.client.setScreen(new SelectWorldScreen(this)); return true; }
-if (inBox(mx, my, btnX, btnY + 30, btnW, btnH)) { this.client.setScreen(new MultiplayerScreen(this)); return true; }
-if (inBox(mx, my, btnX, btnY + 60, btnW, btnH)) { this.client.setScreen(new OptionsScreen(this, this.client.options)); return true; }
-if (inBox(mx, my, btnX, btnY + 90, btnW, btnH)) { this.client.scheduleStop(); return true; }
-if (inBox(mx, my, 12, h - 32, 175, 22)) { cfg.bgIndex = (cfg.bgIndex + 1) % BG_NAMES.length; saveConfig(); return true; }
-if (inBox(mx, my, w - 187, h - 32, 175, 22)) {
+if (inBox(mx, my, btnX, btnY + 31, btnW, btnH)) { this.client.setScreen(new MultiplayerScreen(this)); return true; }
+if (inBox(mx, my, btnX, btnY + 62, btnW, btnH)) { this.client.setScreen(new OptionsScreen(this, this.client.options)); return true; }
+if (inBox(mx, my, btnX, btnY + 93, btnW, btnH)) { this.client.scheduleStop(); return true; }
+if (inBox(mx, my, 14, h - 34, 175, 24)) { cfg.bgIndex = (cfg.bgIndex + 1) % BG_NAMES.length; saveConfig(DEFAULT_CONFIG_FILE); return true; }
+if (inBox(mx, my, w - 189, h - 34, 175, 24)) {
 if (cfg.themeMode == 0) {
 cfg.presetIndex++;
 if (cfg.presetIndex >= PRESET_NAMES.length) { cfg.presetIndex = 0; cfg.themeMode = 2; }
 } else { cfg.themeMode = 0; }
-saveConfig();
+saveConfig(DEFAULT_CONFIG_FILE);
 return true;
 }
 return super.mouseClicked(click, doubled);
@@ -1157,368 +1313,263 @@ private boolean inBox(double mx, double my, int x, int y, int w, int h) {
 return mx >= x && mx <= x + w && my >= y && my <= y + h;
 }
 }
+// ==================== НОВОЕ ПОЛНОСТЬЮ СКРУГЛЁННОЕ CLICKGUI (СТИЛЬ FANTASY + НАСТРОЙКИ НА ПКМ) ====================
 public static class ClickGuiScreen extends Screen {
 private int activeTab = 0;
-private static final String[] TABS = {"Визуалы HUD", "Мир и Бой", "Косметика", "Звуки", "Misc", "Темы и UI"};
-private static final String[] TAB_GROUPS = {"ОСНОВНЫЕ", "ОСНОВНЫЕ", "ПЕРСОНАЖ", "ПЕРСОНАЖ", "ДОПОЛНИТЕЛЬНО", "СИСТЕМА"};
+private static final String[] TABS = {"Интерфейс", "Визуалы", "Косметика", "Звуки", "Хелперы", "Конфиги", "Оптимизация"};
+private static final String[] TAB_GROUPS = {"ОСНОВНЫЕ", "ОСНОВНЫЕ", "ПЕРСОНАЖ", "ПЕРСОНАЖ", "ОСТАЛЬНЫЕ", "ОСТАЛЬНЫЕ", "ОСТАЛЬНЫЕ"};
+private static final String[] TAB_BADGES = {"", "Updated", "New", "", "", "", ""};
 private String searchQuery = "";
 private boolean typingSearch = false;
 private boolean editingAutoGg = false;
+// Номер функции, открытой на ПКМ для детальной настройки (-1 = закрыто)
+private int rmbConfigIndex = -1;
 private boolean draggingHud = false;
 private boolean draggingKeys = false;
 private int dragOffsetX = 0;
 private int dragOffsetY = 0;
 public ClickGuiScreen() {
-super(Text.literal("SunVisuals 4.2 ClickGUI"));
+super(Text.literal("SunVisuals 5.0 ClickGUI"));
 }
 @Override
 public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
 int accent = getAccentColor();
-int w = 435;
-int h = 305;
+int w = 465;
+int h = 320;
 int x = (this.width - w) / 2;
 int y = (this.height - h) / 2;
-drawRoundedBox(ctx, x - 2, y - 2, w + 4, h + 4, 15, (accent & 0x00FFFFFF) | 0x44000000);
-drawRoundedBox(ctx, x, y, w, h, 13, 0xF0111218);
-int sideW = 118;
-drawRoundedBox(ctx, x + 5, y + 5, sideW, h - 10, 10, 0xFF16171F);
-drawSunEmblem(ctx, x + 13, y + 13, 18, accent);
-drawStyledText(ctx, this.client, "§lSunVisuals", x + 36, y + 17, 0xFFFFFFFF, false);
-int searchY = y + 38;
-drawRoundedBox(ctx, x + 11, searchY, sideW - 12, 19, 6, typingSearch ? 0xFF232533 : 0xFF1D1E28);
-String sText = searchQuery.isEmpty() ? (typingSearch ? "§f|" : "§7Поиск...") : "§f" + searchQuery + (typingSearch ? "|" : "");
-drawStyledText(ctx, this.client, sText, x + 17, searchY + 6, 0xFFCBD5E1, false);
-int curY = y + 65;
+// Внешнее полное скругление окна (radius = 18)
+drawRoundedBox(ctx, x - 1, y - 1, w + 2, h + 2, 18, 0xFF22222C);
+drawRoundedBox(ctx, x, y, w, h, 17, 0xF5111116);
+// Левая панель со скруглением (radius = 14)
+int sideW = 128;
+drawRoundedBox(ctx, x + 6, y + 6, sideW, h - 12, 14, 0xFF16161D);
+// Логотип + название
+drawSunEmblem(ctx, x + 14, y + 14, 18, accent);
+drawStyledText(ctx, this.client, "SunVisuals", x + 37, y + 18, 0xFFFFFFFF, false);
+// Поле поиска (полное скругление)
+int searchY = y + 39;
+drawRoundedBox(ctx, x + 12, searchY, sideW - 12, 20, 9, typingSearch ? 0xFF242530 : 0xFF1D1D26);
+String sText = searchQuery.isEmpty() ? (typingSearch ? "|" : "Поиск...") : searchQuery + (typingSearch ? "|" : "");
+drawStyledText(ctx, this.client, sText, x + 20, searchY + 6, typingSearch ? 0xFFFFFFFF : 0xFF64748B, false);
+// Вкладки по группам с бейджами Updated / New
+int curY = y + 66;
 String lastGroup = "";
 for (int i = 0; i < TABS.length; i++) {
 if (!TAB_GROUPS[i].equals(lastGroup)) {
 lastGroup = TAB_GROUPS[i];
-drawStyledText(ctx, this.client, "§8" + lastGroup, x + 14, curY, 0xFF64748B, false);
+drawStyledText(ctx, this.client, lastGroup, x + 15, curY, 0xFF475569, false);
 curY += 11;
 }
 boolean selected = (activeTab == i && searchQuery.isEmpty());
-boolean hovered = inBox(mouseX, mouseY, x + 10, curY, sideW - 10, 20);
+boolean hovered = inBox(mouseX, mouseY, x + 11, curY, sideW - 10, 20);
 if (selected || hovered) {
-drawRoundedBox(ctx, x + 10, curY, sideW - 10, 20, 6, selected ? 0xFF232533 : 0xFF1B1D27);
+drawRoundedBox(ctx, x + 11, curY, sideW - 10, 20, 8, selected ? 0xFF23242E : 0xFF1B1C24);
 }
-if (selected) ctx.fill(x + 10, curY + 4, x + 12, curY + 16, accent);
-drawStyledText(ctx, this.client, TABS[i], x + 18, curY + 6, selected ? accent : 0xFFCBD5E1, false);
-curY += 23;
+drawStyledText(ctx, this.client, TABS[i], x + 19, curY + 6, selected ? accent : 0xFFCBD5E1, false);
+if (!TAB_BADGES[i].isEmpty()) {
+int bw = this.textRenderer.getWidth(TAB_BADGES[i]) + 8;
+int bx = x + sideW - bw - 3;
+drawRoundedBox(ctx, bx, curY + 4, bw, 12, 6, 0xFF252632);
+drawStyledText(ctx, this.client, TAB_BADGES[i], bx + 4, curY + 6, 0xFF94A3B8, false);
 }
-int profY = y + h - 36;
-drawRoundedBox(ctx, x + 10, profY, sideW - 10, 26, 7, 0xFF1B1C26);
-drawSunEmblem(ctx, x + 14, profY + 4, 18, accent);
+curY += 22;
+}
+// Нижний блок профиля (БЕЗ UID, только ник, аватарка и шестерёнка тем)
+int profY = y + h - 38;
+drawRoundedBox(ctx, x + 11, profY, sideW - 10, 26, 10, 0xFF1B1C24);
+drawSunEmblem(ctx, x + 15, profY + 4, 18, accent);
 String pName = (this.client != null && this.client.player != null) ? this.client.player.getName().getString() : "Player";
-String trimName = this.textRenderer.trimToWidth(pName, 62);
-drawStyledText(ctx, this.client, "§f" + trimName, x + 36, profY + 5, 0xFFFFFFFF, false);
-drawStyledText(ctx, this.client, "§7UID: §f#" + String.format("%04d", cfg.uid), x + 36, profY + 15, accent, false);
+String trimName = this.textRenderer.trimToWidth(pName, 64);
+drawStyledText(ctx, this.client, trimName, x + 37, profY + 9, 0xFFF1F5F9, false);
+drawStyledText(ctx, this.client, "*", x + sideW - 10, profY + 9, 0xFF94A3B8, true);
+// Правая рабочая область
 int contentX = x + sideW + 16;
 int contentY = y + 14;
 int contentW = w - sideW - 26;
-String crumb = searchQuery.isEmpty() ? ("Главная  §8>  §f" + TABS[activeTab]) : ("Поиск  §8>  §f" + searchQuery);
-drawStyledText(ctx, this.client, crumb, contentX, contentY + 2, 0xFFCBD5E1, false);
-int pillW = 54;
+String crumb = searchQuery.isEmpty() ? ("Главная  >  " + TABS[activeTab]) : ("Поиск  >  " + searchQuery);
+drawStyledText(ctx, this.client, crumb, contentX, contentY + 3, 0xFFCBD5E1, false);
+// Верхняя правая таблетка с 4 цветовыми кружками (как на скрине)
+int pillW = 58;
 int pillX = contentX + contentW - pillW;
-drawRoundedBox(ctx, pillX, contentY - 2, pillW, 16, 8, 0xFF1D1E29);
-drawRoundedBox(ctx, pillX + 3, contentY + 1, 10, 10, 5, 0xFFFFAA00);
-drawRoundedBox(ctx, pillX + 16, contentY + 1, 10, 10, 5, 0xFFA855F7);
-drawRoundedBox(ctx, pillX + 29, contentY + 1, 10, 10, 5, 0xFF06B6D4);
-drawRoundedBox(ctx, pillX + 41, contentY + 1, 10, 10, 5, Color.HSBtoRGB((System.currentTimeMillis() % 3000L) / 3000f, 0.8f, 1f) | 0xFF000000);
-ctx.fill(contentX, contentY + 18, contentX + contentW, contentY + 19, 0xFF1E202B);
-int cardY = contentY + 26;
-int cardH = h - 48;
-drawRoundedBox(ctx, contentX, cardY, contentW, cardH, 9, 0xFF15161E);
+drawRoundedBox(ctx, pillX, contentY - 1, pillW, 17, 8, 0xFF1D1E28);
+drawRoundedBox(ctx, pillX + 3, contentY + 2, 11, 11, 5, 0xFFFBBF24);
+drawRoundedBox(ctx, pillX + 16, contentY + 2, 11, 11, 5, 0xFFB794F4);
+drawRoundedBox(ctx, pillX + 29, contentY + 2, 11, 11, 5, 0xFF38BDF8);
+drawRoundedBox(ctx, pillX + 42, contentY + 2, 11, 11, 5, Color.HSBtoRGB((System.currentTimeMillis() % 3000L) / 3000f, 0.8f, 1f) | 0xFF000000);
+// Капсула заголовка категории + подсказка про ПКМ
+int badgeY = contentY + 22;
+String titleBadge = TABS[activeTab];
+int tbW = this.textRenderer.getWidth(titleBadge) + 18;
+drawRoundedBox(ctx, contentX, badgeY, tbW, 18, 9, 0xFF1A1B23);
+drawStyledText(ctx, this.client, titleBadge, contentX + 9, badgeY + 5, 0xFFE2E8F0, false);
+drawStyledText(ctx, this.client, "ПКМ по функции = настройки", contentX + contentW - 135, badgeY + 5, 0xFF64748B, false);
+// Основная скруглённая карточка функций
+int cardY = badgeY + 24;
+int cardH = h - 70;
+drawRoundedBox(ctx, contentX, cardY, contentW, cardH, 13, 0xFF15161D);
 int innerX = contentX + 10;
 int innerW = contentW - 20;
-int rowY = cardY + 10;
+int rowY = cardY + 9;
 if (!searchQuery.isEmpty()) {
-drawStyledText(ctx, this.client, "§7Результаты поиска:", innerX, rowY, 0xFF94A3B8, false);
+drawStyledText(ctx, this.client, "Результаты поиска (ПКМ - настройки):", innerX, rowY, 0xFF94A3B8, false);
 rowY += 16;
 String q = searchQuery.toLowerCase();
-if ("target hud".contains(q)) { drawToggleRow(ctx, innerX, rowY, innerW, "Target HUD", cfg.targetHud, mouseX, mouseY, accent); rowY += 27; }
-if ("dynamic island".contains(q)) { drawToggleRow(ctx, innerX, rowY, innerW, "Dynamic Island (Плеер)", cfg.dynamicIsland, mouseX, mouseY, accent); rowY += 27; }
-if ("kill effect".contains(q)) { drawCycleRow(ctx, innerX, rowY, innerW, "Kill Effect (15 шт)", KILL_EFFECT_NAMES[cfg.killEffectType], mouseX, mouseY, accent); rowY += 27; }
-if ("autogg".contains(q)) { drawToggleRow(ctx, innerX, rowY, innerW, "AutoGG (ПКМ - текст)", cfg.autoGgEnabled, mouseX, mouseY, accent); rowY += 27; }
+if ("target hud".contains(q)) { drawToggleRow(ctx, innerX, rowY, innerW, "Target HUD", cfg.targetHud, mouseX, mouseY, accent); rowY += 25; }
+if ("dynamic island".contains(q)) { drawToggleRow(ctx, innerX, rowY, innerW, "Dynamic Island", cfg.dynamicIsland, mouseX, mouseY, accent); rowY += 25; }
+if ("kill effect".contains(q)) { drawCycleRow(ctx, innerX, rowY, innerW, "Kill Effects (15 шт)", KILL_EFFECT_NAMES[cfg.killEffectType], mouseX, mouseY, accent); rowY += 25; }
+if ("косметика".contains(q)) { drawToggleRow(ctx, innerX, rowY, innerW, "Косметика (15x3)", cfg.cosmeticsEnabled, mouseX, mouseY, accent); rowY += 25; }
+if ("autogg".contains(q)) { drawToggleRow(ctx, innerX, rowY, innerW, "AutoGG", cfg.autoGgEnabled, mouseX, mouseY, accent); rowY += 25; }
 } else {
 switch (activeTab) {
-case 0 -> {
-drawToggleRow(ctx, innerX, rowY, innerW, "Target HUD (Перетаскиваемый)", cfg.targetHud, mouseX, mouseY, accent);
-drawToggleRow(ctx, innerX, rowY + 27, innerW, "Dynamic Island (Универсальный плеер)", cfg.dynamicIsland, mouseX, mouseY, accent);
-drawToggleRow(ctx, innerX, rowY + 54, innerW, "Keystrokes (Клавиши WASD)", cfg.keystrokes, mouseX, mouseY, accent);
-drawToggleRow(ctx, innerX, rowY + 81, innerW, "Кастомный прицел", cfg.customCrosshair, mouseX, mouseY, accent);
-drawSliderRow(ctx, innerX, rowY + 108, innerW, "Размер прицела", cfg.crosshairSize + " px", (cfg.crosshairSize - 2) / 10.0f, accent);
+case 0 -> { // Интерфейс (HUD) + настройки на ПКМ
+drawToggleRow(ctx, innerX, rowY, innerW, "Target HUD (ПКМ - стиль)", cfg.targetHud, mouseX, mouseY, accent);
+if (rmbConfigIndex == 0) {
+drawCycleRow(ctx, innerX + 8, rowY + 23, innerW - 8, "  Стиль Target HUD", cfg.targetHudStyle == 1 ? "Compact" : "Modern", mouseX, mouseY, accent);
+rowY += 22;
 }
-case 1 -> {
-drawCycleRow(ctx, innerX, rowY, innerW, "Kill Effect (15 видов)", KILL_EFFECT_NAMES[cfg.killEffectType], mouseX, mouseY, accent);
-drawToggleRow(ctx, innerX, rowY + 26, innerW, "Jump Circles (3D-кольца прыжка)", cfg.jumpCircles, mouseX, mouseY, accent);
-drawToggleRow(ctx, innerX, rowY + 52, innerW, "Neon Trails (Шлейф за игроком)", cfg.playerTrails, mouseX, mouseY, accent);
-drawToggleRow(ctx, innerX, rowY + 78, innerW, "Entity ESP (Подсветка рамок)", cfg.entityEsp, mouseX, mouseY, accent);
-drawToggleRow(ctx, innerX, rowY + 104, innerW, "Hit Particles (Частицы удара)", cfg.hitParticles, mouseX, mouseY, accent);
-drawSliderRow(ctx, innerX, rowY + 130, innerW, "Количество частиц удара", String.valueOf(cfg.particleCount), (cfg.particleCount - 4) / 28.0f, accent);
-drawToggleRow(ctx, innerX, rowY + 160, innerW, "Fullbright (Максимальная яркость)", cfg.fullbright, mouseX, mouseY, accent);
+drawToggleRow(ctx, innerX, rowY + 25, innerW, "Dynamic Island (ПКМ - медиа)", cfg.dynamicIsland, mouseX, mouseY, accent);
+if (rmbConfigIndex == 1) {
+drawToggleRow(ctx, innerX + 8, rowY + 48, innerW - 8, "  Показывать трек с ПК", cfg.islandShowMedia, mouseX, mouseY, accent);
+rowY += 22;
 }
-case 2 -> {
-drawToggleRow(ctx, innerX, rowY, innerW, "Косметика на игроке (Вкл / Выкл)", cfg.cosmeticsEnabled, mouseX, mouseY, accent);
-drawCycleRow(ctx, innerX, rowY + 26, innerW, "Шляпы (5 видов)", HAT_NAMES[cfg.hatType], mouseX, mouseY, accent);
-drawCycleRow(ctx, innerX, rowY + 52, innerW, "Крылья (5 видов)", WING_NAMES[cfg.wingType], mouseX, mouseY, accent);
-drawCycleRow(ctx, innerX, rowY + 78, innerW, "Плащи с лого (5 видов)", CAPE_NAMES[cfg.capeType], mouseX, mouseY, accent);
-drawSliderRow(ctx, innerX, rowY + 104, innerW, "Масштаб косметики", String.format("%.1fx", cfg.cosmeticScale), (cfg.cosmeticScale - 0.6f) / 0.8f, accent);
-int prevY = rowY + 132;
-drawRoundedBox(ctx, innerX, prevY, innerW, 84, 8, 0xFF101118);
-drawStyledText(ctx, this.client, "§7Стив (Превью):", innerX + 8, prevY + 7, 0xFF94A3B8, false);
-drawStyledText(ctx, this.client, cfg.cosmeticsEnabled ? "§aАктивно" : "§cВыключено", innerX + 8, prevY + 19, accent, false);
-drawStyledText(ctx, this.client, "§8Жми F5 в игре", innerX + 8, prevY + 68, 0xFF64748B, false);
-drawStevePreview(ctx, innerX + innerW / 2 + 25, prevY + 14, accent);
+drawToggleRow(ctx, innerX, rowY + 50, innerW, "Keystrokes (ПКМ - CPS)", cfg.keystrokes, mouseX, mouseY, accent);
+if (rmbConfigIndex == 2) {
+drawToggleRow(ctx, innerX + 8, rowY + 73, innerW - 8, "  Счётчик LMB CPS / RMB", cfg.keystrokesShowCps, mouseX, mouseY, accent);
+rowY += 22;
 }
-case 3 -> {
-drawCycleRow(ctx, innerX, rowY, innerW, "Звук попадания", HIT_SOUNDS[cfg.hitSoundType], mouseX, mouseY, accent);
-drawCycleRow(ctx, innerX, rowY + 27, innerW, "Звук убийства", KILL_SOUNDS[cfg.killSoundType], mouseX, mouseY, accent);
-drawCycleRow(ctx, innerX, rowY + 54, innerW, "Проверить звук удара", "§e[Тест]", mouseX, mouseY, accent);
-drawCycleRow(ctx, innerX, rowY + 81, innerW, "Проверить звук килла", "§e[Тест]", mouseX, mouseY, accent);
-drawCycleRow(ctx, innerX, rowY + 108, innerW, "Папка для hit.wav / kill.wav", "§b[Открыть папку]", mouseX, mouseY, accent);
-drawStyledText(ctx, this.client, "§7Кинь hit.wav и kill.wav в папку звуков", innerX + 2, rowY + 140, 0xFF64748B, false);
-drawStyledText(ctx, this.client, "§7и выбери режим 'Custom WAV' сверху.", innerX + 2, rowY + 151, 0xFF64748B, false);
+drawToggleRow(ctx, innerX, rowY + 75, innerW, "Кастомный прицел (ПКМ - размер)", cfg.customCrosshair, mouseX, mouseY, accent);
+if (rmbConfigIndex == 3) {
+drawSliderRow(ctx, innerX + 8, rowY + 98, innerW - 8, "  Длина линий прицела", cfg.crosshairSize + " px", (cfg.crosshairSize - 2) / 10.0f, accent);
+rowY += 24;
 }
-case 4 -> {
-drawCycleRow(ctx, innerX, rowY, innerW, "AI-Питомец при киле", AI_PET_NAMES[cfg.aiPetType], mouseX, mouseY, accent);
-drawToggleRow(ctx, innerX, rowY + 27, innerW, "AutoGG (ЛКМ Вкл/Выкл, ПКМ Текст)", cfg.autoGgEnabled, mouseX, mouseY, accent);
-int ggBoxY = rowY + 54;
-drawRoundedBox(ctx, innerX, ggBoxY, innerW, 24, 6, editingAutoGg ? 0xFF232533 : 0xFF191B26);
-String ggDisplay = "§7Текст AutoGG: §f" + cfg.autoGgText + (editingAutoGg ? "§a|" : " §8(ПКМ сверху)");
+drawToggleRow(ctx, innerX, rowY + 100, innerW, "AutoSprint (Авто-бег)", cfg.autoSprint, mouseX, mouseY, accent);
+}
+case 1 -> { // Визуалы и Бой (+ПКМ настройки для каждой)
+drawCycleRow(ctx, innerX, rowY, innerW, "Kill Effects (15 видов / ПКМ)", KILL_EFFECT_NAMES[cfg.killEffectType], mouseX, mouseY, accent);
+if (rmbConfigIndex == 0) {
+drawSliderRow(ctx, innerX + 8, rowY + 23, innerW - 8, "  Масштаб эффекта убийства", String.format("%.1fx", cfg.killEffectScale), (cfg.killEffectScale - 0.5f) / 1.5f, accent);
+rowY += 24;
+}
+drawToggleRow(ctx, innerX, rowY + 25, innerW, "Jump Circles (ПКМ - радиус)", cfg.jumpCircles, mouseX, mouseY, accent);
+if (rmbConfigIndex == 1) {
+drawSliderRow(ctx, innerX + 8, rowY + 48, innerW - 8, "  Радиус кольца прыжка", String.format("%.1fm", cfg.jumpCircleRadius), (cfg.jumpCircleRadius - 0.6f) / 1.8f, accent);
+rowY += 24;
+}
+drawToggleRow(ctx, innerX, rowY + 50, innerW, "Neon Trails (ПКМ - длина)", cfg.playerTrails, mouseX, mouseY, accent);
+if (rmbConfigIndex == 2) {
+drawSliderRow(ctx, innerX + 8, rowY + 73, innerW - 8, "  Длина шлейфа (мс)", cfg.trailLength + " ms", (cfg.trailLength - 200) / 1300.0f, accent);
+rowY += 24;
+}
+drawToggleRow(ctx, innerX, rowY + 75, innerW, "Entity ESP (ПКМ - трейсеры)", cfg.entityEsp, mouseX, mouseY, accent);
+if (rmbConfigIndex == 3) {
+drawToggleRow(ctx, innerX + 8, rowY + 98, innerW - 8, "  Линии до целей (Tracers)", cfg.espTracers, mouseX, mouseY, accent);
+rowY += 22;
+}
+drawToggleRow(ctx, innerX, rowY + 100, innerW, "Hit Particles (ПКМ - вид и кол-во)", cfg.hitParticles, mouseX, mouseY, accent);
+if (rmbConfigIndex == 4) {
+String[] pNames = {"EndRod", "Flame", "Heart", "Spark"};
+drawCycleRow(ctx, innerX + 8, rowY + 123, innerW - 8, "  Тип частиц удара", pNames[cfg.hitParticleStyle], mouseX, mouseY, accent);
+rowY += 22;
+}
+drawToggleRow(ctx, innerX, rowY + 125, innerW, "Fullbright (Макс. яркость)", cfg.fullbright, mouseX, mouseY, accent);
+drawToggleRow(ctx, innerX, rowY + 150, innerW, "NoHurtCam (Без тряски урона)", cfg.noHurtCam, mouseX, mouseY, accent);
+}
+case 2 -> { // Косметика (15x3 + цвет + оптимизация + Стив)
+drawToggleRow(ctx, innerX, rowY, innerW, "Косметика на игроке (ПКМ - высота)", cfg.cosmeticsEnabled, mouseX, mouseY, accent);
+drawCycleRow(ctx, innerX, rowY + 24, innerW, "Шляпы (15 видов)", HAT_NAMES[cfg.hatType], mouseX, mouseY, accent);
+drawCycleRow(ctx, innerX, rowY + 48, innerW, "Крылья (15 видов)", WING_NAMES[cfg.wingType], mouseX, mouseY, accent);
+drawCycleRow(ctx, innerX, rowY + 72, innerW, "Плащи (15 видов)", CAPE_NAMES[cfg.capeType], mouseX, mouseY, accent);
+drawCycleRow(ctx, innerX, rowY + 96, innerW, "Цвет косметики (ПКМ - оттенок)", COSM_COLOR_NAMES[cfg.cosmeticColorMode], mouseX, mouseY, getCosmeticColor());
+if (rmbConfigIndex == 4) {
+drawSliderRow(ctx, innerX + 8, rowY + 118, innerW - 8, "  Свой оттенок косметики", (int) (cfg.cosmeticHue * 360) + " deg", cfg.cosmeticHue, getCosmeticColor());
+} else {
+drawSliderRow(ctx, innerX, rowY + 118, innerW, "Размер косметики", String.format("%.1fx", cfg.cosmeticScale), (cfg.cosmeticScale - 0.6f) / 0.8f, getCosmeticColor());
+}
+// Стив-превью с косметикой внизу
+int prevY = rowY + 144;
+drawRoundedBox(ctx, innerX, prevY, innerW, 74, 10, 0xFF101117);
+drawStyledText(ctx, this.client, "Стив (Превью):", innerX + 10, prevY + 8, 0xFF94A3B8, false);
+drawStyledText(ctx, this.client, cfg.cosmeticsEnabled ? "Надето (жми F5)" : "Выключено", innerX + 10, prevY + 21, getCosmeticColor(), false);
+drawStevePreview(ctx, innerX + innerW / 2 + 30, prevY + 10, accent);
+}
+case 3 -> { // Звуки (Фикс WAV + Pitch на ПКМ)
+drawCycleRow(ctx, innerX, rowY, innerW, "Звук удара (ПКМ - тон)", HIT_SOUNDS[cfg.hitSoundType], mouseX, mouseY, accent);
+if (rmbConfigIndex == 0) {
+drawSliderRow(ctx, innerX + 8, rowY + 23, innerW - 8, "  Тон звука удара", String.format("%.2fx", cfg.hitSoundPitch), (cfg.hitSoundPitch - 0.5f) / 1.5f, accent);
+rowY += 24;
+}
+drawCycleRow(ctx, innerX, rowY + 25, innerW, "Звук убийства (ПКМ - тон)", KILL_SOUNDS[cfg.killSoundType], mouseX, mouseY, accent);
+if (rmbConfigIndex == 1) {
+drawSliderRow(ctx, innerX + 8, rowY + 48, innerW - 8, "  Тон звука килла", String.format("%.2fx", cfg.killSoundPitch), (cfg.killSoundPitch - 0.5f) / 1.5f, accent);
+rowY += 24;
+}
+drawCycleRow(ctx, innerX, rowY + 50, innerW, "Проверить звук удара", "[Тест]", mouseX, mouseY, accent);
+drawCycleRow(ctx, innerX, rowY + 75, innerW, "Проверить звук убийства", "[Тест]", mouseX, mouseY, accent);
+drawCycleRow(ctx, innerX, rowY + 100, innerW, "Папка для hit.wav / kill.wav", "[Открыть]", mouseX, mouseY, accent);
+drawStyledText(ctx, this.client, "Поддержка любых 16/24/32-bit WAV файлов!", innerX + 2, rowY + 132, 0xFF64748B, false);
+}
+case 4 -> { // Хелперы / Misc (AI Pets с маскотами + AutoGG на ПКМ)
+drawCycleRow(ctx, innerX, rowY, innerW, "AI-Питомец (Маскот)", AI_PET_NAMES[cfg.aiPetType], mouseX, mouseY, accent);
+if (cfg.aiPetType > 0) {
+drawAiMascot(ctx, innerX + innerW - 95, rowY - 3, cfg.aiPetType);
+}
+drawToggleRow(ctx, innerX, rowY + 30, innerW, "AutoGG (ЛКМ Вкл, ПКМ Текст)", cfg.autoGgEnabled, mouseX, mouseY, accent);
+int ggBoxY = rowY + 56;
+drawRoundedBox(ctx, innerX, ggBoxY, innerW, 24, 8, editingAutoGg ? 0xFF242532 : 0xFF191A23);
+String ggDisplay = "Текст AutoGG: " + cfg.autoGgText + (editingAutoGg ? "|" : " (ПКМ сверху)");
 drawStyledText(ctx, this.client, ggDisplay, innerX + 8, ggBoxY + 8, 0xFFE2E8F0, false);
-drawToggleRow(ctx, innerX, rowY + 85, innerW, "Оптимизация частиц (FPS Boost)", cfg.optimizeParticles, mouseX, mouseY, accent);
-drawCycleRow(ctx, innerX, rowY + 112, innerW, "Очистить память JVM", "§b[GC Clean]", mouseX, mouseY, accent);
-drawCycleRow(ctx, innerX, rowY + 139, innerW, "Сохранить все настройки", "§a[Save JSON]", mouseX, mouseY, accent);
+drawToggleRow(ctx, innerX, rowY + 86, innerW, "Кастомный сглаженный шрифт", cfg.sleekFont, mouseX, mouseY, accent);
+drawToggleRow(ctx, innerX, rowY + 111, innerW, "Кастомное главное меню", cfg.customMenu, mouseX, mouseY, accent);
+drawCycleRow(ctx, innerX, rowY + 136, innerW, "Фон главного меню", BG_NAMES[cfg.bgIndex], mouseX, mouseY, accent);
 }
-case 5 -> {
-String modeLabel = cfg.themeMode == 2 ? "Rainbow RGB" : (cfg.themeMode == 1 ? "Свой цвет (Hue)" : PRESET_NAMES[cfg.presetIndex]);
-drawCycleRow(ctx, innerX, rowY, innerW, "Режим цвета", modeLabel, mouseX, mouseY, accent);
-drawSliderRow(ctx, innerX, rowY + 27, innerW, "Свой оттенок цвета (Hue)", (int) (cfg.customHue * 360) + "°", cfg.customHue, accent);
-drawCycleRow(ctx, innerX, rowY + 60, innerW, "Фон главного меню", BG_NAMES[cfg.bgIndex], mouseX, mouseY, accent);
-drawToggleRow(ctx, innerX, rowY + 87, innerW, "Кастомный сглаженный шрифт", cfg.sleekFont, mouseX, mouseY, accent);
-drawToggleRow(ctx, innerX, rowY + 114, innerW, "Кастомное главное меню", cfg.customMenu, mouseX, mouseY, accent);
-drawCycleRow(ctx, innerX, rowY + 141, innerW, "Сменить UID профиля", "#" + String.format("%04d", cfg.uid), mouseX, mouseY, accent);
+case 5 -> { // Система Конфигов
+drawStyledText(ctx, this.client, "Активный профиль: " + activeProfileName + ".json", innerX + 2, rowY + 4, accent, false);
+drawCycleRow(ctx, innerX, rowY + 24, innerW, "Сохранить текущий конфиг", "[Save]", mouseX, mouseY, accent);
+drawCycleRow(ctx, innerX, rowY + 49, innerW, "Загрузить PvP Пресет (Max FPS)", "[Load PvP]", mouseX, mouseY, accent);
+drawCycleRow(ctx, innerX, rowY + 74, innerW, "Загрузить Beauty Пресет (Ultra)", "[Load Ultra]", mouseX, mouseY, accent);
+drawCycleRow(ctx, innerX, rowY + 99, innerW, "Сбросить настройки по умолчанию", "[Reset]", mouseX, mouseY, 0xFFEF4444);
+drawCycleRow(ctx, innerX, rowY + 124, innerW, "Открыть папку с конфигами", "[Открыть]", mouseX, mouseY, accent);
+}
+case 6 -> { // Оптимизация
+drawToggleRow(ctx, innerX, rowY, innerW, "Оптимизация 3D-косметики (FPS+)", cfg.optimizeCosmetics, mouseX, mouseY, accent);
+drawToggleRow(ctx, innerX, rowY + 25, innerW, "Уменьшить количество частиц", cfg.optimizeParticles, mouseX, mouseY, accent);
+drawToggleRow(ctx, innerX, rowY + 50, innerW, "Fullbright Boost", cfg.fullbright, mouseX, mouseY, accent);
+drawCycleRow(ctx, innerX, rowY + 75, innerW, "Очистить оперативную память", "[GC Clean]", mouseX, mouseY, accent);
+String modeLabel = cfg.themeMode == 2 ? "Rainbow RGB" : (cfg.themeMode == 1 ? "Custom Hue" : PRESET_NAMES[cfg.presetIndex]);
+drawCycleRow(ctx, innerX, rowY + 100, innerW, "Тема интерфейса", modeLabel, mouseX, mouseY, accent);
+drawSliderRow(ctx, innerX, rowY + 125, innerW, "Свой оттенок темы", (int) (cfg.customHue * 360) + " deg", cfg.customHue, accent);
 }
 }
 }
 super.render(ctx, mouseX, mouseY, delta);
 }
 private void drawToggleRow(DrawContext ctx, int x, int y, int w, String label, boolean state, int mx, int my, int accent) {
-boolean hovered = inBox(mx, my, x, y, w, 22);
-if (hovered) drawRoundedBox(ctx, x - 4, y - 1, w + 8, 24, 6, 0xFF1C1E29);
-drawStyledText(ctx, this.client, label, x + 2, y + 7, 0xFFE2E8F0, false);
+boolean hovered = inBox(mx, my, x, y, w, 21);
+if (hovered) drawRoundedBox(ctx, x - 4, y - 1, w + 8, 23, 8, 0xFF1C1D27);
+drawStyledText(ctx, this.client, label, x + 2, y + 6, 0xFFE2E8F0, false);
 int boxSize = 13;
 int bx = x + w - boxSize - 2;
 int by = y + 4;
-drawRoundedBox(ctx, bx, by, boxSize, boxSize, 4, state ? accent : 0xFF262837);
-if (state) drawStyledText(ctx, this.client, "§0✓", bx + 6, by + 2, 0xFF000000, true);
+drawRoundedBox(ctx, bx, by, boxSize, boxSize, 4, state ? accent : 0xFF262734);
+if (state) drawStyledText(ctx, this.client, "v", bx + 6, by + 2, 0xFF0E0F14, true);
 }
 private void drawCycleRow(DrawContext ctx, int x, int y, int w, String label, String val, int mx, int my, int accent) {
-boolean hovered = inBox(mx, my, x, y, w, 22);
-if (hovered) drawRoundedBox(ctx, x - 4, y - 1, w + 8, 24, 6, 0xFF1C1E29);
-drawStyledText(ctx, this.client, label, x + 2, y + 7, 0xFFE2E8F0, false);
+boolean hovered = inBox(mx, my, x, y, w, 21);
+if (hovered) drawRoundedBox(ctx, x - 4, y - 1, w + 8, 23, 8, 0xFF1C1D27);
+drawStyledText(ctx, this.client, label, x + 2, y + 6, 0xFFE2E8F0, false);
 int vw = this.textRenderer.getWidth(val);
-drawStyledText(ctx, this.client, val, x + w - vw - 2, y + 7, accent, false);
+drawStyledText(ctx, this.client, val, x + w - vw - 2, y + 6, accent, false);
 }
 private void drawSliderRow(DrawContext ctx, int x, int y, int w, String label, String valText, float ratio, int accent) {
 ratio = MathHelper.clamp(ratio, 0.0f, 1.0f);
-drawStyledText(ctx, this.client, label, x + 2, y + 3, 0xFFE2E8F0, false);
+drawStyledText(ctx, this.client, label, x + 2, y + 2, 0xFFE2E8F0, false);
 int vw = this.textRenderer.getWidth(valText);
-drawStyledText(ctx, this.client, valText, x + w - vw - 2, y + 3, 0xFFCBD5E1, false);
-int barY = y + 17;
+drawStyledText(ctx, this.client, valText, x + w - vw - 2, y + 2, 0xFF94A3B8, false);
+int barY = y + 15;
 int barW = w - 4;
-drawRoundedBox(ctx, x + 2, barY, barW, 4, 2, 0xFF262837);
+drawRoundedBox(ctx, x + 2, barY, barW, 4, 2, 0xFF262734);
 int fillW = Math.max(4, (int) (barW * ratio));
 drawRoundedBox(ctx, x + 2, barY, fillW, 4, 2, accent);
 drawRoundedBox(ctx, x + 2 + fillW - 4, barY - 2, 8, 8, 4, 0xFFFFFFFF);
-}
-@Override
-public boolean mouseClicked(Click click, boolean doubled) {
-double mx = click.x(), my = click.y();
-int btn = click.button();
-int w = 435, h = 305;
-int x = (this.width - w) / 2, y = (this.height - h) / 2;
-int sideW = 118;
-int contentX = x + sideW + 16;
-int contentY = y + 14;
-int contentW = w - sideW - 26;
-int innerX = contentX + 10;
-int innerW = contentW - 20;
-int rowY = contentY + 26 + 10;
-if (btn == 1 && activeTab == 4 && searchQuery.isEmpty()) {
-if (inBox(mx, my, innerX, rowY + 27, innerW, 24) || inBox(mx, my, innerX, rowY + 54, innerW, 24)) {
-editingAutoGg = true;
-typingSearch = false;
-return true;
-}
-}
-if (btn == 0) {
-editingAutoGg = false;
-if (cfg.targetHud && inBox(mx, my, cfg.hudX, cfg.hudY, 152, 46)) {
-draggingHud = true; dragOffsetX = (int) mx - cfg.hudX; dragOffsetY = (int) my - cfg.hudY; return true;
-}
-if (cfg.keystrokes && inBox(mx, my, cfg.keysX, cfg.keysY, 72, 66)) {
-draggingKeys = true; dragOffsetX = (int) mx - cfg.keysX; dragOffsetY = (int) my - cfg.keysY; return true;
-}
-if (inBox(mx, my, x + 11, y + 38, sideW - 12, 19)) {
-typingSearch = true; return true;
-} else {
-typingSearch = false;
-}
-int curY = y + 65;
-String lastGroup = "";
-for (int i = 0; i < TABS.length; i++) {
-if (!TAB_GROUPS[i].equals(lastGroup)) { lastGroup = TAB_GROUPS[i]; curY += 11; }
-if (inBox(mx, my, x + 10, curY, sideW - 10, 20)) {
-activeTab = i; searchQuery = ""; return true;
-}
-curY += 23;
-}
-if (inBox(mx, my, x + 10, y + h - 36, sideW - 10, 26)) {
-cfg.uid = (cfg.uid % 9999) + 1; saveConfig(); return true;
-}
-int pillX = contentX + contentW - 54;
-if (inBox(mx, my, pillX, contentY - 2, 54, 16)) {
-if (mx < pillX + 14) { cfg.themeMode = 0; cfg.presetIndex = 0; }
-else if (mx < pillX + 27) { cfg.themeMode = 0; cfg.presetIndex = 1; }
-else if (mx < pillX + 40) { cfg.themeMode = 0; cfg.presetIndex = 2; }
-else { cfg.themeMode = 2; }
-saveConfig(); return true;
-}
-if (searchQuery.isEmpty()) {
-switch (activeTab) {
-case 0 -> {
-if (inBox(mx, my, innerX, rowY, innerW, 22)) { cfg.targetHud = !cfg.targetHud; saveConfig(); return true; }
-if (inBox(mx, my, innerX, rowY + 27, innerW, 22)) { cfg.dynamicIsland = !cfg.dynamicIsland; saveConfig(); return true; }
-if (inBox(mx, my, innerX, rowY + 54, innerW, 22)) { cfg.keystrokes = !cfg.keystrokes; saveConfig(); return true; }
-if (inBox(mx, my, innerX, rowY + 81, innerW, 22)) { cfg.customCrosshair = !cfg.customCrosshair; saveConfig(); return true; }
-if (inBox(mx, my, innerX, rowY + 108, innerW, 24)) {
-float r = MathHelper.clamp((float) (mx - innerX) / innerW, 0f, 1f);
-cfg.crosshairSize = 2 + Math.round(r * 10); saveConfig(); return true;
-}
-}
-case 1 -> {
-if (inBox(mx, my, innerX, rowY, innerW, 22)) { cfg.killEffectType = (cfg.killEffectType + 1) % KILL_EFFECT_NAMES.length; saveConfig(); return true; }
-if (inBox(mx, my, innerX, rowY + 26, innerW, 22)) { cfg.jumpCircles = !cfg.jumpCircles; saveConfig(); return true; }
-if (inBox(mx, my, innerX, rowY + 52, innerW, 22)) { cfg.playerTrails = !cfg.playerTrails; saveConfig(); return true; }
-if (inBox(mx, my, innerX, rowY + 78, innerW, 22)) { cfg.entityEsp = !cfg.entityEsp; saveConfig(); return true; }
-if (inBox(mx, my, innerX, rowY + 104, innerW, 22)) { cfg.hitParticles = !cfg.hitParticles; saveConfig(); return true; }
-if (inBox(mx, my, innerX, rowY + 130, innerW, 24)) {
-float r = MathHelper.clamp((float) (mx - innerX) / innerW, 0f, 1f);
-cfg.particleCount = 4 + Math.round(r * 28); saveConfig(); return true;
-}
-if (inBox(mx, my, innerX, rowY + 160, innerW, 22)) { cfg.fullbright = !cfg.fullbright; saveConfig(); return true; }
-}
-case 2 -> {
-if (inBox(mx, my, innerX, rowY, innerW, 22)) { cfg.cosmeticsEnabled = !cfg.cosmeticsEnabled; saveConfig(); return true; }
-if (inBox(mx, my, innerX, rowY + 26, innerW, 22)) { cfg.hatType = (cfg.hatType + 1) % HAT_NAMES.length; saveConfig(); return true; }
-if (inBox(mx, my, innerX, rowY + 52, innerW, 22)) { cfg.wingType = (cfg.wingType + 1) % WING_NAMES.length; saveConfig(); return true; }
-if (inBox(mx, my, innerX, rowY + 78, innerW, 22)) { cfg.capeType = (cfg.capeType + 1) % CAPE_NAMES.length; saveConfig(); return true; }
-if (inBox(mx, my, innerX, rowY + 104, innerW, 24)) {
-float r = MathHelper.clamp((float) (mx - innerX) / innerW, 0f, 1f);
-cfg.cosmeticScale = 0.6f + r * 0.8f; saveConfig(); return true;
-}
-}
-case 3 -> {
-if (inBox(mx, my, innerX, rowY, innerW, 22)) { cfg.hitSoundType = (cfg.hitSoundType + 1) % HIT_SOUNDS.length; playHitSound(this.client); saveConfig(); return true; }
-if (inBox(mx, my, innerX, rowY + 27, innerW, 22)) { cfg.killSoundType = (cfg.killSoundType + 1) % KILL_SOUNDS.length; playKillSound(this.client); saveConfig(); return true; }
-if (inBox(mx, my, innerX, rowY + 54, innerW, 22)) { playHitSound(this.client); return true; }
-if (inBox(mx, my, innerX, rowY + 81, innerW, 22)) { playKillSound(this.client); return true; }
-if (inBox(mx, my, innerX, rowY + 108, innerW, 22)) { Util.getOperatingSystem().open(SOUNDS_DIR); return true; }
-}
-case 4 -> {
-if (inBox(mx, my, innerX, rowY, innerW, 22)) { cfg.aiPetType = (cfg.aiPetType + 1) % AI_PET_NAMES.length; saveConfig(); return true; }
-if (inBox(mx, my, innerX, rowY + 27, innerW, 22)) { cfg.autoGgEnabled = !cfg.autoGgEnabled; saveConfig(); return true; }
-if (inBox(mx, my, innerX, rowY + 54, innerW, 24)) { editingAutoGg = true; return true; }
-if (inBox(mx, my, innerX, rowY + 85, innerW, 22)) { cfg.optimizeParticles = !cfg.optimizeParticles; saveConfig(); return true; }
-if (inBox(mx, my, innerX, rowY + 112, innerW, 22)) { System.gc(); return true; }
-if (inBox(mx, my, innerX, rowY + 139, innerW, 22)) { saveConfig(); return true; }
-}
-case 5 -> {
-if (inBox(mx, my, innerX, rowY, innerW, 22)) {
-if (cfg.themeMode == 0) {
-cfg.presetIndex++;
-if (cfg.presetIndex >= PRESET_NAMES.length) { cfg.presetIndex = 0; cfg.themeMode = 1; }
-} else if (cfg.themeMode == 1) { cfg.themeMode = 2; }
-else { cfg.themeMode = 0; }
-saveConfig(); return true;
-}
-if (inBox(mx, my, innerX, rowY + 27, innerW, 24)) {
-cfg.themeMode = 1;
-cfg.customHue = MathHelper.clamp((float) (mx - innerX) / innerW, 0f, 1f);
-saveConfig(); return true;
-}
-if (inBox(mx, my, innerX, rowY + 60, innerW, 22)) { cfg.bgIndex = (cfg.bgIndex + 1) % BG_NAMES.length; saveConfig(); return true; }
-if (inBox(mx, my, innerX, rowY + 87, innerW, 22)) { cfg.sleekFont = !cfg.sleekFont; saveConfig(); return true; }
-if (inBox(mx, my, innerX, rowY + 114, innerW, 22)) { cfg.customMenu = !cfg.customMenu; saveConfig(); return true; }
-if (inBox(mx, my, innerX, rowY + 141, innerW, 22)) { cfg.uid = (cfg.uid % 9999) + 1; saveConfig(); return true; }
-}
-}
-}
-}
-return super.mouseClicked(click, doubled);
-}
-@Override
-public boolean charTyped(CharInput input) {
-char chr = (char) input.codepoint();
-if (typingSearch && !Character.isISOControl(chr) && searchQuery.length() < 16) {
-searchQuery += chr;
-return true;
-}
-if (editingAutoGg && !Character.isISOControl(chr) && cfg.autoGgText.length() < 48) {
-cfg.autoGgText += chr;
-saveConfig();
-return true;
-}
-return super.charTyped(input);
-}
-@Override
-public boolean keyPressed(KeyInput input) {
-int keyCode = input.key();
-if (typingSearch) {
-if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !searchQuery.isEmpty()) {
-searchQuery = searchQuery.substring(0, searchQuery.length() - 1);
-return true;
-}
-if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_ENTER) {
-typingSearch = false;
-return true;
-}
-}
-if (editingAutoGg) {
-if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !cfg.autoGgText.isEmpty()) {
-cfg.autoGgText = cfg.autoGgText.substring(0, cfg.autoGgText.length() - 1);
-saveConfig();
-return true;
-}
-if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_ENTER) {
-editingAutoGg = false;
-saveConfig();
-return true;
-}
-}
-return super.keyPressed(input);
-}
-private boolean inBox(double mx, double my, int x, int y, int w, int h) {
-return mx >= x && mx <= x + w && my >= y && my <= y + h;
-}
-@Override
-public boolean mouseDragged(Click click, double deltaX, double deltaY) {
-if (draggingHud) { cfg.hudX = (int) click.x() - dragOffsetX; cfg.hudY = (int) click.y() - dragOffsetY; return true; }
-if (draggingKeys) { cfg.keysX = (int) click.x() - dragOffsetX; cfg.keysY = (int) click.y() - dragOffsetY; return true; }
-return super.mouseDragged(click, deltaX, deltaY);
-}
-@Override
-public boolean mouseReleased(Click click) {
-if (draggingHud || draggingKeys) { draggingHud = false; draggingKeys = false; saveConfig(); }
-return super.mouseReleased(click);
-}
-@Override
-public boolean shouldPause() {
-return false;
-}
-}
-private record JumpCircle(double x, double y, double z, long time) {}
-private record TrailPoint(double x, double y, double z, long time) {}
-private record ActiveKillEffect(double x, double y, double z, float height, int type, long time) {}
 }
