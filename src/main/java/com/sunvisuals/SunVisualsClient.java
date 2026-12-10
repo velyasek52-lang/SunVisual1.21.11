@@ -1601,3 +1601,146 @@ else if (mx < pillX + 40) { cfg.themeMode = 0; cfg.presetIndex = 2; }
 else { cfg.themeMode = 2; }
 saveConfig(); return true;
 }
+                if (searchQuery.isEmpty()) {
+                    switch (activeTab) {
+                        case 0 -> {
+                            if (inBox(mx, my, innerX, rowY, innerW, 22)) { cfg.targetHud = !cfg.targetHud; saveConfig(); return true; }
+                            if (inBox(mx, my, innerX, rowY + 27, innerW, 22)) { cfg.dynamicIsland = !cfg.dynamicIsland; saveConfig(); return true; }
+                            if (inBox(mx, my, innerX, rowY + 54, innerW, 22)) { cfg.keystrokes = !cfg.keystrokes; saveConfig(); return true; }
+                            if (inBox(mx, my, innerX, rowY + 81, innerW, 22)) { cfg.customCrosshair = !cfg.customCrosshair; saveConfig(); return true; }
+                            if (inBox(mx, my, innerX, rowY + 108, innerW, 24)) {
+                                float r = MathHelper.clamp((float) (mx - innerX) / innerW, 0f, 1f);
+                                cfg.crosshairSize = 2 + Math.round(r * 10); saveConfig(); return true;
+                            }
+                        }
+                        case 1 -> {
+                            if (inBox(mx, my, innerX, rowY, innerW, 22)) { cfg.killEffectType = (cfg.killEffectType + 1) % KILL_EFFECT_NAMES.length; saveConfig(); return true; }
+                            if (inBox(mx, my, innerX, rowY + 26, innerW, 22)) { cfg.jumpCircles = !cfg.jumpCircles; saveConfig(); return true; }
+                            if (inBox(mx, my, innerX, rowY + 52, innerW, 22)) { cfg.playerTrails = !cfg.playerTrails; saveConfig(); return true; }
+                            if (inBox(mx, my, innerX, rowY + 78, innerW, 22)) { cfg.entityEsp = !cfg.entityEsp; saveConfig(); return true; }
+                            if (inBox(mx, my, innerX, rowY + 104, innerW, 22)) { cfg.hitParticles = !cfg.hitParticles; saveConfig(); return true; }
+                            if (inBox(mx, my, innerX, rowY + 130, innerW, 24)) {
+                                float r = MathHelper.clamp((float) (mx - innerX) / innerW, 0f, 1f);
+                                cfg.particleCount = 4 + Math.round(r * 28); saveConfig(); return true;
+                            }
+                            if (inBox(mx, my, innerX, rowY + 160, innerW, 22)) { cfg.fullbright = !cfg.fullbright; saveConfig(); return true; }
+                        }
+                        case 2 -> {
+                            if (inBox(mx, my, innerX, rowY, innerW, 22)) { cfg.cosmeticsEnabled = !cfg.cosmeticsEnabled; saveConfig(); return true; }
+                            if (inBox(mx, my, innerX, rowY + 26, innerW, 22)) { cfg.hatType = (cfg.hatType + 1) % HAT_NAMES.length; saveConfig(); return true; }
+                            if (inBox(mx, my, innerX, rowY + 52, innerW, 22)) { cfg.wingType = (cfg.wingType + 1) % WING_NAMES.length; saveConfig(); return true; }
+                            if (inBox(mx, my, innerX, rowY + 78, innerW, 22)) { cfg.capeType = (cfg.capeType + 1) % CAPE_NAMES.length; saveConfig(); return true; }
+                            if (inBox(mx, my, innerX, rowY + 104, innerW, 24)) {
+                                float r = MathHelper.clamp((float) (mx - innerX) / innerW, 0f, 1f);
+                                cfg.cosmeticScale = 0.6f + r * 0.8f; saveConfig(); return true;
+                            }
+                        }
+                        case 3 -> {
+                            if (inBox(mx, my, innerX, rowY, innerW, 22)) { cfg.hitSoundType = (cfg.hitSoundType + 1) % HIT_SOUNDS.length; playHitSound(this.client); saveConfig(); return true; }
+                            if (inBox(mx, my, innerX, rowY + 27, innerW, 22)) { cfg.killSoundType = (cfg.killSoundType + 1) % KILL_SOUNDS.length; playKillSound(this.client); saveConfig(); return true; }
+                            if (inBox(mx, my, innerX, rowY + 54, innerW, 22)) { playHitSound(this.client); return true; }
+                            if (inBox(mx, my, innerX, rowY + 81, innerW, 22)) { playKillSound(this.client); return true; }
+                            if (inBox(mx, my, innerX, rowY + 108, innerW, 22)) { Util.getOperatingSystem().open(SOUNDS_DIR); return true; }
+                        }
+                        case 4 -> {
+                            if (inBox(mx, my, innerX, rowY, innerW, 22)) { cfg.aiPetType = (cfg.aiPetType + 1) % AI_PET_NAMES.length; saveConfig(); return true; }
+                            if (inBox(mx, my, innerX, rowY + 27, innerW, 22)) { cfg.autoGgEnabled = !cfg.autoGgEnabled; saveConfig(); return true; }
+                            if (inBox(mx, my, innerX, rowY + 54, innerW, 24)) { editingAutoGg = true; return true; }
+                            if (inBox(mx, my, innerX, rowY + 85, innerW, 22)) { cfg.optimizeParticles = !cfg.optimizeParticles; saveConfig(); return true; }
+                            if (inBox(mx, my, innerX, rowY + 112, innerW, 22)) { System.gc(); return true; }
+                            if (inBox(mx, my, innerX, rowY + 139, innerW, 22)) { saveConfig(); return true; }
+                        }
+                        case 5 -> {
+                            if (inBox(mx, my, innerX, rowY, innerW, 22)) {
+                                if (cfg.themeMode == 0) {
+                                    cfg.presetIndex++;
+                                    if (cfg.presetIndex >= PRESET_NAMES.length) { cfg.presetIndex = 0; cfg.themeMode = 1; }
+                                } else if (cfg.themeMode == 1) { cfg.themeMode = 2; }
+                                else { cfg.themeMode = 0; }
+                                saveConfig(); return true;
+                            }
+                            if (inBox(mx, my, innerX, rowY + 27, innerW, 24)) {
+                                cfg.themeMode = 1;
+                                cfg.customHue = MathHelper.clamp((float) (mx - innerX) / innerW, 0f, 1f);
+                                saveConfig(); return true;
+                            }
+                            if (inBox(mx, my, innerX, rowY + 60, innerW, 22)) { cfg.bgIndex = (cfg.bgIndex + 1) % BG_NAMES.length; saveConfig(); return true; }
+                            if (inBox(mx, my, innerX, rowY + 87, innerW, 22)) { cfg.sleekFont = !cfg.sleekFont; saveConfig(); return true; }
+                            if (inBox(mx, my, innerX, rowY + 114, innerW, 22)) { cfg.customMenu = !cfg.customMenu; saveConfig(); return true; }
+                        }
+                    }
+                }
+            }
+            return super.mouseClicked(click, doubled);
+        }
+
+        @Override
+        public boolean charTyped(CharInput input) {
+            char chr = (char) input.codepoint();
+            if (typingSearch && !Character.isISOControl(chr) && searchQuery.length() < 16) {
+                searchQuery += chr;
+                return true;
+            }
+            if (editingAutoGg && !Character.isISOControl(chr) && cfg.autoGgText.length() < 48) {
+                cfg.autoGgText += chr;
+                saveConfig();
+                return true;
+            }
+            return super.charTyped(input);
+        }
+
+        @Override
+        public boolean keyPressed(KeyInput input) {
+            int keyCode = input.key();
+            if (typingSearch) {
+                if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !searchQuery.isEmpty()) {
+                    searchQuery = searchQuery.substring(0, searchQuery.length() - 1);
+                    return true;
+                }
+                if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_ENTER) {
+                    typingSearch = false;
+                    return true;
+                }
+            }
+            if (editingAutoGg) {
+                if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !cfg.autoGgText.isEmpty()) {
+                    cfg.autoGgText = cfg.autoGgText.substring(0, cfg.autoGgText.length() - 1);
+                    saveConfig();
+                    return true;
+                }
+                if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_ENTER) {
+                    editingAutoGg = false;
+                    saveConfig();
+                    return true;
+                }
+            }
+            return super.keyPressed(input);
+        }
+
+        private boolean inBox(double mx, double my, int x, int y, int w, int h) {
+            return mx >= x && mx <= x + w && my >= y && my <= y + h;
+        }
+
+        @Override
+        public boolean mouseDragged(Click click, double deltaX, double deltaY) {
+            if (draggingHud) { cfg.hudX = (int) click.x() - dragOffsetX; cfg.hudY = (int) click.y() - dragOffsetY; return true; }
+            if (draggingKeys) { cfg.keysX = (int) click.x() - dragOffsetX; cfg.keysY = (int) click.y() - dragOffsetY; return true; }
+            return super.mouseDragged(click, deltaX, deltaY);
+        }
+
+        @Override
+        public boolean mouseReleased(Click click) {
+            if (draggingHud || draggingKeys) { draggingHud = false; draggingKeys = false; saveConfig(); }
+            return super.mouseReleased(click);
+        }
+
+        @Override
+        public boolean shouldPause() {
+            return false;
+        }
+    }
+
+    private record JumpCircle(double x, double y, double z, long time) {}
+    private record TrailPoint(double x, double y, double z, long time) {}
+    private record ActiveKillEffect(double x, double y, double z, float height, int type, long time) {}
+}
