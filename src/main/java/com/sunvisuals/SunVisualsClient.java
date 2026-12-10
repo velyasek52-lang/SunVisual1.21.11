@@ -18,6 +18,8 @@ import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
 import net.minecraft.client.gui.screen.option.OptionsScreen;
 import net.minecraft.client.gui.screen.world.SelectWorldScreen;
+import net.minecraft.client.input.CharInput;
+import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.util.InputUtil;
@@ -143,14 +145,18 @@ public class SunVisualsClient implements ClientModInitializer {
     private static long aiPetMsgTime = 0;
     private static long lastAutoGgTime = 0;
 
-    private static final List<JumpCircle> jumpCirclesList = new ArrayList<>();
-    private static final List<TrailPoint> trailPoints = new ArrayList<>();
-    private static final List<ActiveKillEffect> activeKillEffects = new ArrayList<>();
+    @SuppressWarnings("rawtypes")
+    private static final List jumpCirclesList = new ArrayList();
+    @SuppressWarnings("rawtypes")
+    private static final List trailPoints = new ArrayList();
+    @SuppressWarnings("rawtypes")
+    private static final List activeKillEffects = new ArrayList();
 
     private static KeyBinding openGuiKey;
     private static boolean rightShiftWasDown = false;
 
     @Override
+    @SuppressWarnings("unchecked")
     public void onInitializeClient() {
         CONFIG_DIR.mkdirs();
         SOUNDS_DIR.mkdirs();
@@ -226,12 +232,11 @@ public class SunVisualsClient implements ClientModInitializer {
                     onEntityKilled(client, currentTarget);
                     currentTarget = null;
                 } else if (System.currentTimeMillis() - lastHitTime > 4500) {
-                    currentTarget = null;
-                }
-            }
-        });
-
-        AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
+currentTarget = null;
+}
+}
+});
+AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
 if (world.isClient() && entity instanceof LivingEntity living) {
 currentTarget = living;
 lastHitTime = System.currentTimeMillis();
@@ -279,6 +284,7 @@ renderTargetHud(drawContext, client, targetToRender);
 }
 });
 }
+@SuppressWarnings("unchecked")
 private static void onEntityKilled(MinecraftClient client, LivingEntity dead) {
 playKillSound(client);
 if (cfg.killEffectType > 0) {
@@ -387,7 +393,7 @@ drawStyledText(ctx, client, aiPetMessage, bx + 8, by + 6, 0xFFFFFFFF, false);
 }
 private int[] worldToScreen(MinecraftClient client, Vec3d worldPos) {
 Camera camera = client.gameRenderer.getCamera();
-Vec3d camPos = camera.getPos();
+Vec3d camPos = camera.getCameraPos();
 Vector3f rel = new Vector3f(
 (float) (worldPos.x - camPos.x),
 (float) (worldPos.y - camPos.y),
@@ -438,13 +444,14 @@ double cos = Math.cos(rad);
 double sin = Math.sin(rad);
 return new Vec3d(ox * cos - oz * sin, oy, ox * sin + oz * cos);
 }
+@SuppressWarnings("rawtypes")
 private void renderProjected3DVisuals(DrawContext ctx, MinecraftClient client) {
 int accent = getAccentColor();
 int rgbOnly = accent & 0x00FFFFFF;
 long now = System.currentTimeMillis();
 Iterator keIt = activeKillEffects.iterator();
 while (keIt.hasNext()) {
-ActiveKillEffect ke = keIt.next();
+ActiveKillEffect ke = (ActiveKillEffect) keIt.next();
 float age = (now - ke.time) / 1400.0f;
 if (age >= 1.0f) { keIt.remove(); continue; }
 int alpha = (int) ((1.0f - age) * 245);
@@ -557,7 +564,7 @@ drawProjectedLine(ctx, client, base, base.add(0, (1.0 - age) * 1.8, 0), (alpha <
 }
 Iterator jcIt = jumpCirclesList.iterator();
 while (jcIt.hasNext()) {
-JumpCircle jc = jcIt.next();
+JumpCircle jc = (JumpCircle) jcIt.next();
 float age = (now - jc.time) / 950.0f;
 if (age >= 1.0f) { jcIt.remove(); continue; }
 int alpha = (int) ((1.0f - age) * 235);
@@ -566,7 +573,7 @@ drawProjectedCircle(ctx, client, new Vec3d(jc.x, jc.y, jc.z), 0.25 + age * 1.25,
 Iterator trIt = trailPoints.iterator();
 TrailPoint prev = null;
 while (trIt.hasNext()) {
-TrailPoint tp = trIt.next();
+TrailPoint tp = (TrailPoint) trIt.next();
 float age = (now - tp.time) / 700.0f;
 if (age >= 1.0f) { trIt.remove(); continue; }
 if (prev != null) {
@@ -966,7 +973,7 @@ String psScript =
 "  } " +
 "} catch {}; " +
 "if ($title -eq '') { " +
-"  $p = Get-Process | Where-Object { $_.ProcessName -match 'Spotify|YandexMusic|AIMP|foobar2000|vlc|Music|chrome|msedge|opera|yandex|firefox|brave' -and $_.MainWindowTitle -ne '' } | Select-Object -First 1; " +
+"  $p = Get-Process | Where-Object { \(_.ProcessName -match 'Spotify\vert{}YandexMusic\vert{}AIMP\vert{}foobar2000\vert{}vlc\vert{}Music\vert{}chrome\vert{}msedge\vert{}opera\vert{}yandex\vert{}firefox\vert{}brave' -and\)_.MainWindowTitle -ne '' } | Select-Object -First 1; " +
 "  if (p -ne null) { title = p.MainWindowTitle; } " +
 "}; " +
 "Write-Output $title";
@@ -1452,7 +1459,8 @@ if (inBox(mx, my, innerX, rowY + 141, innerW, 22)) { cfg.uid = (cfg.uid % 9999) 
 return super.mouseClicked(click, doubled);
 }
 @Override
-public boolean charTyped(char chr, int modifiers) {
+public boolean charTyped(CharInput input) {
+char chr = (char) input.codepoint();
 if (typingSearch && !Character.isISOControl(chr) && searchQuery.length() < 16) {
 searchQuery += chr;
 return true;
@@ -1462,10 +1470,11 @@ cfg.autoGgText += chr;
 saveConfig();
 return true;
 }
-return super.charTyped(chr, modifiers);
+return super.charTyped(input);
 }
 @Override
-public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+public boolean keyPressed(KeyInput input) {
+int keyCode = input.key();
 if (typingSearch) {
 if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !searchQuery.isEmpty()) {
 searchQuery = searchQuery.substring(0, searchQuery.length() - 1);
@@ -1488,7 +1497,7 @@ saveConfig();
 return true;
 }
 }
-return super.keyPressed(keyCode, scanCode, modifiers);
+return super.keyPressed(input);
 }
 private boolean inBox(double mx, double my, int x, int y, int w, int h) {
 return mx >= x && mx <= x + w && my >= y && my <= y + h;
