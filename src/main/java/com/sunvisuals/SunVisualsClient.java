@@ -23,7 +23,6 @@ import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.util.InputUtil;
-import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.particle.ParticleTypes;
@@ -47,7 +46,6 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -71,20 +69,18 @@ public class SunVisualsClient implements ClientModInitializer {
         public boolean hitParticles = true;
         public int particleCount = 14;
         public boolean entityEsp = false;
-        public boolean chinaHatFirstPerson = false;
 
         public boolean atmosphereEnabled = true;
         public boolean skyTint = true;
         public float skyHue = 0.88f;
         public float skyAlpha = 0.22f;
-        public int worldParticlesType = 1; // 0=Выкл, 1=Сакура, 2=Снег, 3=Искры, 4=Звёзды, 5=Матрица
+        public int worldParticlesType = 1;
         public boolean fullbright = true;
-        public boolean customTime = false;
-        public int timePreset = 0; // 0=Закат, 1=Ночь, 2=День, 3=Рассвет
+        public int timePreset = 0;
 
         public boolean cosmeticsEnabled = true;
         public int wingType = 2;
-        public int wingColorMode = 0; // 0=Стиль модели, 1=Свой цвет, 2=Rainbow
+        public int wingColorMode = 0;
         public int wingCustomColor = 0xFFF59E0B;
 
         public int hatType = 1;
@@ -109,7 +105,7 @@ public class SunVisualsClient implements ClientModInitializer {
         public int killSoundType = 1;
         public float soundVolume = 0.9f;
 
-        public int aiPetType = 2; // 0=Выкл, 1=Claude, 2=Gemini, 3=DeepSeek, 4=GPT
+        public int aiPetType = 2;
         public boolean autoGgEnabled = true;
         public String autoGgText = "GG";
 
@@ -118,7 +114,7 @@ public class SunVisualsClient implements ClientModInitializer {
 
         public boolean customMenu = true;
         public int bgIndex = 0;
-        public int themeMode = 0; // 0=Пресет, 1=Custom Hue, 2=Rainbow
+        public int themeMode = 0;
         public int presetIndex = 0;
         public float customHue = 0.09f;
 
@@ -232,13 +228,14 @@ public class SunVisualsClient implements ClientModInitializer {
 
             boolean curLmb = client.options.attackKey.isPressed();
             boolean curRmb = client.options.useKey.isPressed();
-if (curLmb && !lmbDown) lmbClicks.add(now);
-if (curRmb && !rmbDown) rmbClicks.add(now);
-lmbDown = curLmb;
-rmbDown = curRmb;
-lmbClicks.removeIf(t -> now - t > 1000L);
-rmbClicks.removeIf(t -> now - t > 1000L);
-if (cfg.atmosphereEnabled && cfg.fullbright && client.options.getGamma().getValue() < 12.0) {
+            if (curLmb && !lmbDown) lmbClicks.add(now);
+            if (curRmb && !rmbDown) rmbClicks.add(now);
+            lmbDown = curLmb;
+            rmbDown = curRmb;
+            lmbClicks.removeIf(t -> now - t > 1000L);
+            rmbClicks.removeIf(t -> now - t > 1000L);
+
+            if (cfg.atmosphereEnabled && cfg.fullbright && client.options.getGamma().getValue() < 12.0) {
 client.options.getGamma().setValue(12.0);
 }
 if (cfg.atmosphereEnabled && cfg.worldParticlesType > 0) {
@@ -487,34 +484,33 @@ int bob = (int) (Math.sin(System.currentTimeMillis() / 220.0) * 3);
 int px = sw - 48;
 int py = sh - 54 + bob;
 int mascotPrimary = switch (cfg.aiPetType) {
-case 1 -> 0xFFD97757; // Claude terracotta
-case 2 -> 0xFF3B82F6; // Gemini blue-violet
-case 3 -> 0xFF06B6D4; // DeepSeek cyan
-default -> 0xFF10B981; // GPT emerald
+case 1 -> 0xFFD97757;
+case 2 -> 0xFF3B82F6;
+case 3 -> 0xFF06B6D4;
+default -> 0xFF10B981;
 };
 drawSmoothRect(ctx, px - 2, py - 2, 36, 36, 10, (mascotPrimary & 0x00FFFFFF) | 0x55000000);
 drawSmoothRect(ctx, px, py, 32, 32, 9, 0xEA11121A);
-// Индивидуальный маскот каждой нейросети
 switch (cfg.aiPetType) {
-case 1 -> { // Claude: солнечный звёздный маскот
+case 1 -> {
 drawSmoothRect(ctx, px + 7, py + 7, 18, 18, 6, mascotPrimary);
 ctx.fill(px + 11, py + 12, px + 13, py + 16, 0xFF11121A);
 ctx.fill(px + 19, py + 12, px + 21, py + 16, 0xFF11121A);
 ctx.fill(px + 13, py + 19, px + 19, py + 21, 0xFF11121A);
 }
-case 2 -> { // Gemini: четырёхлучевая звезда-маскот
+case 2 -> {
 drawSmoothRect(ctx, px + 9, py + 6, 14, 20, 6, mascotPrimary);
 drawSmoothRect(ctx, px + 6, py + 9, 20, 14, 6, 0xFF8B5CF6);
 ctx.fill(px + 11, py + 13, px + 13, py + 16, 0xFFFFFFFF);
 ctx.fill(px + 19, py + 13, px + 21, py + 16, 0xFFFFFFFF);
 }
-case 3 -> { // DeepSeek: синий кит-маскот
+case 3 -> {
 drawSmoothRect(ctx, px + 6, py + 10, 20, 14, 6, mascotPrimary);
 drawSmoothRect(ctx, px + 13, py + 5, 4, 5, 2, 0xFFBAE6FD);
 ctx.fill(px + 10, py + 14, px + 12, py + 17, 0xFFFFFFFF);
 ctx.fill(px + 18, py + 14, px + 20, py + 17, 0xFFFFFFFF);
 }
-default -> { // GPT: кибер-бот
+default -> {
 drawSmoothRect(ctx, px + 7, py + 8, 18, 16, 5, mascotPrimary);
 ctx.fill(px + 10, py + 13, px + 13, py + 16, 0xFFFFFFFF);
 ctx.fill(px + 19, py + 13, px + 22, py + 16, 0xFFFFFFFF);
@@ -540,7 +536,7 @@ if (cfg.aiPetType > 0) {
 String targetName = dead.getName().getString();
 aiPetMessage = switch (cfg.aiPetType) {
 case 1 -> "Claude: Блестящий килл по " + targetName + "!";
-case 2 -> "Gemini: Отлично! " + targetName + " повержен ✨";
+case 2 -> "Gemini: Отлично! " + targetName + " повержен";
 case 3 -> "DeepSeek: Цель " + targetName + " устранена.";
 default -> "GPT: Молодец! Чистый фраг по " + targetName + "!";
 };
@@ -610,7 +606,11 @@ String low = line.toLowerCase();
 if (low.contains("spotify.exe") || low.contains("yandexmusic.exe") || low.contains("aimp.exe") || low.contains("chrome.exe") || low.contains("yandex.exe") || low.contains("msedge.exe")) {
 int lastComma = line.lastIndexOf(',');
 if (lastComma > 0 && lastComma < line.length() - 2) {
-String title = line.substring(lastComma + 1).replace(""", "").trim();
+String rawSub = line.substring(lastComma + 1).trim();
+if (rawSub.startsWith(""") && rawSub.endsWith(""") && rawSub.length() >= 2) {
+rawSub = rawSub.substring(1, rawSub.length() - 1);
+}
+String title = rawSub.trim();
 if (!title.isEmpty()
 && !title.equalsIgnoreCase("N/A")
 && !title.equalsIgnoreCase("Н/Д")
@@ -639,12 +639,12 @@ if (cfg.themeMode == 1) {
 return Color.HSBtoRGB(cfg.customHue, 0.80f, 1.0f) | 0xFF000000;
 }
 return switch (cfg.presetIndex) {
-case 1 -> 0xFFF43F5E; // Aura Rose
-case 2 -> 0xFFA855F7; // Pulse Violet
-case 3 -> 0xFF06B6D4; // Cyber Cyan
-case 4 -> 0xFF10B981; // Emerald
-case 5 -> 0xFFF8FAFC; // Snow White
-default -> 0xFFFFAA00; // Sun Gold
+case 1 -> 0xFFF43F5E;
+case 2 -> 0xFFA855F7;
+case 3 -> 0xFF06B6D4;
+case 4 -> 0xFF10B981;
+case 5 -> 0xFFF8FAFC;
+default -> 0xFFFFAA00;
 };
 }
 public static void drawCleanText(DrawContext ctx, MinecraftClient client, String text, int x, int y, int color, boolean centered) {
