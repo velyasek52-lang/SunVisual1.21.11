@@ -222,7 +222,6 @@ public class SunModels3D {
                         double rIn = radius * 0.86;
                         drawLine3D(ctx, proj,
                                 jr.x + Math.cos(a1) * rIn, jr.y, jr.z + Math.sin(a1) * rIn,
-Используйте код с осторожностью.
 jr.x + Math.cos(a2) * rIn, jr.y, jr.z + Math.sin(a2) * rIn,
 1, withAlpha(alpha / 2, 0xFFFFFFFF), 0);
 }
