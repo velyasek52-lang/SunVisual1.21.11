@@ -73,7 +73,6 @@ public class SunModels3D {
     public static final List<TrailNode> trailNodes = new ArrayList<>();
     public static final List<KillAnim> killAnims = new ArrayList<>();
 
-    private record VoxelBox(double x, double y, double z, double sx, double sy, double sz, int color) {}
     private record ProjectedQuad(int x1, int y1, int x2, int y2, float depth, int color, int borderColor) {}
 
     private static final List<ProjectedQuad> renderQueue = new ArrayList<>(512);
@@ -143,7 +142,10 @@ public class SunModels3D {
         while (jrIt.hasNext()) {
             JumpRing jr = jrIt.next();
             float age = (now - jr.time) / 900.0f;
-            if (age >= 1.0f) { jrIt.remove(); continue; }
+            if (age >= 1.0f) {
+                jrIt.remove();
+                continue;
+            }
             int alpha = (int) ((1.0f - age) * 230);
             int c = (alpha << 24) | (jr.color & 0x00FFFFFF);
             double rad = 0.25 + age * 1.25;
@@ -160,7 +162,10 @@ public class SunModels3D {
         while (trIt.hasNext()) {
             TrailNode tn = trIt.next();
             float age = (now - tn.time) / 650.0f;
-            if (age >= 1.0f) { trIt.remove(); continue; }
+            if (age >= 1.0f) {
+                trIt.remove();
+                continue;
+            }
             int alpha = (int) ((1.0f - age) * 210);
             int c = (alpha  1400) continue;
                 Box b = e.getBoundingBox();
@@ -195,7 +200,8 @@ public class SunModels3D {
                 int wAccent = resolvePartColor(cfg.wingColorMode, cfg.wingCustomColor, themeAccent, 0.0f);
                 int[] pal = getPalette(cfg.wingColorMode == 0 ? cfg.wingType : 0, wAccent);
                 double flap = Math.sin(now / 190.0) * 0.24;
-double backY = sneak ? 1.12 : 1.34;
+                double backY = sneak ? 1.12 : 1.34;
+
 int[][] wingGrid = getWingGrid(cfg.wingType);
 for (int side = -1; side <= 1; side += 2) {
 for (int row = 0; row < wingGrid.length; row++) {
@@ -293,14 +299,14 @@ private static int getCapePixelColor(int type, int r, int c, int rows, int cols,
 boolean border = (r == 0 || r == rows - 1 || c == 0 || c == cols - 1);
 if (border) return pal[3];
 return switch (type) {
-case 1 -> ((r >= 3 && r <= 5 && c >= 2 && c <= 3) ? pal[3] : pal[0]);
+case 1 -> ((r >= 3 && r <= 5 && c >= 2 && c <= 3) ? pal[3] : pal[1]);
 case 2 -> (r > 5 ? pal[3] : (r > 3 ? pal[2] : pal[0]));
 case 3 -> (((r + c) % 3 == 0) ? pal[3] : pal[1]);
 case 4 -> ((c % 2 == 0 && r % 2 == 1) ? 0xFF10B981 : 0xFF064E3B);
 case 6 -> (((r * 7 + c * 13) % 5 == 0) ? 0xFFFFFFFF : pal[0]);
 case 9 -> ((c == 2 || c == 3 || r == 4) ? 0xFFEF4444 : 0xFF18181B);
 case 10 -> (((r == 2 && c == 3) || (r == 4 && c == 2) || (r == 4 && c == 3) || (r == 6 && c == 2)) ? 0xFFFACC15 : pal[0]);
-default -> ((r + c) % 2 == 0 ? pal[1] : pal[0]);
+default -> ((r + c) % 2 == 0 ? pal[1] : pal[2]);
 };
 }
 private static void renderHatModel(Vec3d camPos, Quaternionf invRot, float halfW, float halfH, float projScale,
@@ -393,13 +399,13 @@ queueVoxel(camPos, invRot, halfW, halfH, projScale, p.x, p.y, p.z, 0.11 * sc, 0.
 }
 private static void renderShoulderPetModel(Vec3d camPos, Quaternionf invRot, float halfW, float halfH, float projScale,
 Vec3d center, float yaw, double sc, int type, int[] pal) {
-int bodyCol = (type == 1) ? 0xFFDC2626 : pal[2];
-int headCol = (type == 1) ? 0xFFEF4444 : pal[3];
+int bodyCol = (type == 1) ? 0xFFDC2626 : pal[1];
+int headCol = (type == 1) ? 0xFFEF4444 : pal[2];
 queueVoxel(camPos, invRot, halfW, halfH, projScale, center.x, center.y, center.z, 0.16 * sc, 0.18 * sc, 0.14 * sc, bodyCol, true);
 queueVoxel(camPos, invRot, halfW, halfH, projScale, center.x, center.y + 0.16 * sc, center.z, 0.18 * sc, 0.16 * sc, 0.18 * sc, headCol, true);
 for (int side = -1; side <= 1; side += 2) {
 Vec3d wing = center.add(rotateYaw(side * 0.16 * sc, 0.04 * sc, -0.06 * sc, yaw));
-queueVoxel(camPos, invRot, halfW, halfH, projScale, wing.x, wing.y, wing.z, 0.14 * sc, 0.12 * sc, 0.04 * sc, pal[1], true);
+queueVoxel(camPos, invRot, halfW, halfH, projScale, wing.x, wing.y, wing.z, 0.14 * sc, 0.12 * sc, 0.04 * sc, pal[3], true);
 Vec3d horn = center.add(rotateYaw(side * 0.07 * sc, 0.26 * sc, 0.02 * sc, yaw));
 queueVoxel(camPos, invRot, halfW, halfH, projScale, horn.x, horn.y, horn.z, 0.04 * sc, 0.07 * sc, 0.04 * sc, 0xFFFACC15, false);
 }
@@ -409,7 +415,10 @@ Iterator it = killAnims.iterator();
 while (it.hasNext()) {
 KillAnim ka = it.next();
 float age = (now - ka.time) / 1500.0f;
-if (age >= 1.0f) { it.remove(); continue; }
+if (age >= 1.0f) {
+it.remove();
+continue;
+}
 int alpha = (int) ((1.0f - age) * 245);
 int accent = (alpha << 24) | (ka.color & 0x00FFFFFF);
 int dark = (alpha << 24) | 0x09090D;
