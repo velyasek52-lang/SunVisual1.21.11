@@ -305,7 +305,7 @@ int skyRgb = Color.HSBtoRGB(cfg.skyHue, 0.75f, 0.95f) & 0x00FFFFFF;
 int topAlpha = (int) (cfg.skyAlpha * 140);
 for (int y = 0; y < sh / 2; y += 6) {
 int a = (int) (topAlpha * (1.0f - (y / (float) (sh / 2))));
-if (a > 1) ctx.fill(0, y, sw, y + 6, (a << 24) | skyRgb);
+if (a > 1) ctx.fill(0, y, sw, y + 6, SunModels3D.withAlpha(a, skyRgb));
 }
 }
 SunModels3D.renderAll3D(ctx, client, cfg, accent);
@@ -385,7 +385,7 @@ int w = (int) wmAnimWidth;
 int h = 22;
 int x = 12;
 int y = 10;
-drawSmoothRect(ctx, x - 1, y - 1, w + 2, h + 2, 8, (accent & 0x00FFFFFF) | 0x44000000);
+drawSmoothRect(ctx, x - 1, y - 1, w + 2, h + 2, 8, SunModels3D.withAlpha(68, accent));
 drawSmoothRect(ctx, x, y, w, h, 7, 0xE20E0F16);
 SunModels3D.drawPlayerBadge2D(ctx, x + 4, y + 4, 14, accent);
 int clipX = x + 22;
@@ -443,7 +443,7 @@ nextY += 18 + g;
 drawCsKey(ctx, client, bx, nextY, s * 3 + g * 2, 16, "SPACE", client.options.jumpKey.isPressed(), accent);
 }
 private void drawCsKey(DrawContext ctx, MinecraftClient client, int x, int y, int w, int h, String text, boolean pressed, int accent) {
-int bg = pressed ? ((accent & 0x00FFFFFF) | 0x55000000) : 0xD20E0F16;
+int bg = pressed ? SunModels3D.withAlpha(85, accent) : 0xD20E0F16;
 drawSmoothRect(ctx, x, y, w, h, 5, bg);
 if (pressed) ctx.fill(x + 4, y + h - 1, x + w - 4, y + h, accent);
 drawCleanText(ctx, client, text, x + w / 2, y + (h - 7) / 2, pressed ? accent : 0xFFCBD5E1, true);
@@ -462,7 +462,7 @@ ctx.fill(cx - 1, cy + gap, cx + 1, cy + gap + len, accent);
 private void renderCsTargetHud(DrawContext ctx, MinecraftClient client, LivingEntity target, int accent) {
 int w = 156;
 int h = 44;
-drawSmoothRect(ctx, cfg.hudX - 1, cfg.hudY - 1, w + 2, h + 2, 8, (accent & 0x00FFFFFF) | 0x44000000);
+drawSmoothRect(ctx, cfg.hudX - 1, cfg.hudY - 1, w + 2, h + 2, 8, SunModels3D.withAlpha(68, accent));
 drawSmoothRect(ctx, cfg.hudX, cfg.hudY, w, h, 7, 0xE20E0F16);
 drawSmoothRect(ctx, cfg.hudX + 6, cfg.hudY + 6, 32, 32, 6, 0xFF181924);
 String name = target.getName().getString();
@@ -489,7 +489,7 @@ case 2 -> 0xFF3B82F6;
 case 3 -> 0xFF06B6D4;
 default -> 0xFF10B981;
 };
-drawSmoothRect(ctx, px - 2, py - 2, 36, 36, 10, (mascotPrimary & 0x00FFFFFF) | 0x55000000);
+drawSmoothRect(ctx, px - 2, py - 2, 36, 36, 10, SunModels3D.withAlpha(85, mascotPrimary));
 drawSmoothRect(ctx, px, py, 32, 32, 9, 0xEA11121A);
 switch (cfg.aiPetType) {
 case 1 -> {
@@ -599,6 +599,7 @@ try {
 ProcessBuilder pb = new ProcessBuilder("tasklist", "/V", "/FO", "CSV", "/NH");
 pb.redirectErrorStream(true);
 Process p = pb.start();
+String quote = String.valueOf((char) 34);
 try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream(), "CP866"))) {
 String line;
 while ((line = br.readLine()) != null) {
@@ -606,11 +607,7 @@ String low = line.toLowerCase();
 if (low.contains("spotify.exe") || low.contains("yandexmusic.exe") || low.contains("aimp.exe") || low.contains("chrome.exe") || low.contains("yandex.exe") || low.contains("msedge.exe")) {
 int lastComma = line.lastIndexOf(',');
 if (lastComma > 0 && lastComma < line.length() - 2) {
-String rawSub = line.substring(lastComma + 1).trim();
-if (rawSub.startsWith(""") && rawSub.endsWith(""") && rawSub.length() >= 2) {
-rawSub = rawSub.substring(1, rawSub.length() - 1);
-}
-String title = rawSub.trim();
+String title = line.substring(lastComma + 1).replace(quote, "").trim();
 if (!title.isEmpty()
 && !title.equalsIgnoreCase("N/A")
 && !title.equalsIgnoreCase("Н/Д")
@@ -707,7 +704,7 @@ String greet = "Здравствуйте, " + userName + "!  •  SunVisuals 5.0
 int gw = (int) (this.textRenderer.getWidth(greet) * 0.88f) + 32;
 int gx = (w - gw) / 2;
 int gy = 14;
-drawSmoothRect(ctx, gx - 1, gy - 1, gw + 2, 24, 9, (accent & 0x00FFFFFF) | 0x55000000);
+drawSmoothRect(ctx, gx - 1, gy - 1, gw + 2, 24, 9, SunModels3D.withAlpha(85, accent));
 drawSmoothRect(ctx, gx, gy, gw, 22, 8, 0xE6101119);
 SunModels3D.drawPlayerBadge2D(ctx, gx + 6, gy + 5, 12, accent);
 drawCleanText(ctx, this.client, greet, gx + 23, gy + 7, 0xFFFFFFFF, false);
@@ -761,7 +758,7 @@ int steps = Math.max(Math.abs((int) pX[j] - x1), Math.abs((int) pY[j] - y1)) / 4
 for (int s = 0; s <= steps; s++) {
 int lx = x1 + ((int) pX[j] - x1) * s / Math.max(1, steps);
 int ly = y1 + ((int) pY[j] - y1) * s / Math.max(1, steps);
-ctx.fill(lx, ly, lx + 1, ly + 1, (accent & 0x00FFFFFF) | 0x35000000);
+ctx.fill(lx, ly, lx + 1, ly + 1, SunModels3D.withAlpha(53, accent));
 }
 }
 }
@@ -770,13 +767,13 @@ ctx.fill(lx, ly, lx + 1, ly + 1, (accent & 0x00FFFFFF) | 0x35000000);
 case 1 -> {
 for (int y = 0; y < h; y += 4) {
 int alpha = (int) (((float) y / Math.max(1, h)) * 75);
-ctx.fill(0, y, w, y + 4, (alpha << 24) | (accent & 0x00FFFFFF));
+ctx.fill(0, y, w, y + 4, SunModels3D.withAlpha(alpha, accent));
 }
 }
 case 2 -> {
 for (int x = 0; x < w; x += 6) {
 int yBase = (int) (h * 0.55 + Math.sin(x * 0.012 + t * 0.002) * 35);
-ctx.fill(x, yBase, x + 6, h, (accent & 0x00FFFFFF) | 0x22000000);
+ctx.fill(x, yBase, x + 6, h, SunModels3D.withAlpha(34, accent));
 }
 }
 case 3 -> {
@@ -790,7 +787,7 @@ ctx.fill(sx, sy, sx + 2, sy + 2, (i % 4 == 0) ? accent : 0xAAFFFFFF);
 }
 }
 default -> {
-int gridColor = (accent & 0x00FFFFFF) | 0x22000000;
+int gridColor = SunModels3D.withAlpha(34, accent);
 int offset = (int) ((t / 35) % 28);
 for (int x = offset; x < w; x += 28) ctx.fill(x, 0, x + 1, h, gridColor);
 for (int y = offset; y < h; y += 28) ctx.fill(0, y, w, y + 1, gridColor);
@@ -852,7 +849,7 @@ int w = 480;
 int h = 330;
 int x = (this.width - w) / 2;
 int y = (this.height - h) / 2;
-drawSmoothRect(ctx, x - 2, y - 2, w + 4, h + 4, 14, (accent & 0x00FFFFFF) | 0x3A000000);
+drawSmoothRect(ctx, x - 2, y - 2, w + 4, h + 4, 14, SunModels3D.withAlpha(58, accent));
 drawSmoothRect(ctx, x, y, w, h, 12, 0xF2101116);
 int sideW = 122;
 drawSmoothRect(ctx, x + 6, y + 6, sideW, h - 12, 9, 0xFF15161E);
