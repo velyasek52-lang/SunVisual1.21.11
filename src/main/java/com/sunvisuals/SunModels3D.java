@@ -77,6 +77,11 @@ public class SunModels3D {
 
     private static final List<ProjectedQuad> renderQueue = new ArrayList<>(512);
 
+    public static int withAlpha(int alpha, int rgb) {
+        int a = MathHelper.clamp(alpha, 0, 255);
+        return (a * 0x1000000) | (rgb & 0x00FFFFFF);
+    }
+
     public static int resolvePartColor(int mode, int customColor, int themeAccent, float offset) {
         if (mode == 1) return customColor | 0xFF000000;
         if (mode == 2) {
@@ -112,17 +117,20 @@ public class SunModels3D {
     }
 
     public static int darken(int col, float factor) {
-        int r = (int) (((col >> 16) & 0xFF) * factor);
-        int g = (int) (((col >> 8) & 0xFF) * factor);
-        int b = (int) ((col & 0xFF) * factor);
-        return (0xFF << 24) | (MathHelper.clamp(r, 0, 255) << 16) | (MathHelper.clamp(g, 0, 255) << 8) | MathHelper.clamp(b, 0, 255);
+        int r = MathHelper.clamp((int) (((col >> 16) & 0xFF) * factor), 0, 255);
+        int g = MathHelper.clamp((int) (((col >> 8) & 0xFF) * factor), 0, 255);
+        int b = MathHelper.clamp((int) ((col & 0xFF) * factor), 0, 255);
+        return 0xFF000000 | (r * 0x10000) | (g * 0x100) | b;
     }
 
     public static int lighten(int col, float amount) {
-        int r = (int) (((col >> 16) & 0xFF) + (255 - ((col >> 16) & 0xFF)) * amount);
-        int g = (int) (((col >> 8) & 0xFF) + (255 - ((col >> 8) & 0xFF)) * amount);
-        int b = (int) ((col & 0xFF) + (255 - (col & 0xFF)) * amount);
-        return (0xFF << 24) | (MathHelper.clamp(r, 0, 255) << 16) | (MathHelper.clamp(g, 0, 255) << 8) | MathHelper.clamp(b, 0, 255);
+        int r0 = (col >> 16) & 0xFF;
+        int g0 = (col >> 8) & 0xFF;
+        int b0 = col & 0xFF;
+        int r = MathHelper.clamp((int) (r0 + (255 - r0) * amount), 0, 255);
+        int g = MathHelper.clamp((int) (g0 + (255 - g0) * amount), 0, 255);
+        int b = MathHelper.clamp((int) (b0 + (255 - b0) * amount), 0, 255);
+        return 0xFF000000 | (r * 0x10000) | (g * 0x100) | b;
     }
 
     public static void renderAll3D(DrawContext ctx, MinecraftClient client, SunVisualsClient.ModConfig cfg, int themeAccent) {
@@ -147,7 +155,7 @@ public class SunModels3D {
                 continue;
             }
             int alpha = (int) ((1.0f - age) * 230);
-            int c = (alpha << 24) | (jr.color & 0x00FFFFFF);
+            int c = withAlpha(alpha, jr.color);
             double rad = 0.25 + age * 1.25;
             int segs = cfg.optimizeVisuals ? 18 : 28;
             for (int i = 0; i < segs; i++) {
@@ -167,7 +175,16 @@ public class SunModels3D {
                 continue;
             }
             int alpha = (int) ((1.0f - age) * 210);
-            int c = (alpha  1400) continue;
+            int c = withAlpha(alpha, tn.color);
+            double s = 0.06 * (1.0 - age * 0.5);
+            queueVoxel(camPos, invRot, halfW, halfH, projScale, tn.x, tn.y, tn.z, s, s, s, c, false);
+        }
+
+        if (cfg.entityEsp) {
+            int espCol = withAlpha(204, themeAccent);
+            for (Entity e : client.world.getEntities()) {
+                if (e == client.player || !(e instanceof LivingEntity) || !e.isAlive()) continue;
+                if (e.squaredDistanceTo(client.player) > 1400) continue;
                 Box b = e.getBoundingBox();
                 double[] xs = {b.minX, b.maxX};
                 double[] ys = {b.minY, b.maxY};
@@ -198,10 +215,9 @@ public class SunModels3D {
 
             if (cfg.wingType > 0) {
                 int wAccent = resolvePartColor(cfg.wingColorMode, cfg.wingCustomColor, themeAccent, 0.0f);
-                int[] pal = getPalette(cfg.wingColorMode == 0 ? cfg.wingType : 0, wAccent);
-                double flap = Math.sin(now / 190.0) * 0.24;
-                double backY = sneak ? 1.12 : 1.34;
-
+int[] pal = getPalette(cfg.wingColorMode == 0 ? cfg.wingType : 0, wAccent);
+double flap = Math.sin(now / 190.0) * 0.24;
+double backY = sneak ? 1.12 : 1.34;
 int[][] wingGrid = getWingGrid(cfg.wingType);
 for (int side = -1; side <= 1; side += 2) {
 for (int row = 0; row < wingGrid.length; row++) {
@@ -420,10 +436,10 @@ it.remove();
 continue;
 }
 int alpha = (int) ((1.0f - age) * 245);
-int accent = (alpha << 24) | (ka.color & 0x00FFFFFF);
-int dark = (alpha << 24) | 0x09090D;
-int red = (alpha << 24) | 0xDC2626;
-int white = (alpha << 24) | 0xFFFFFF;
+int accent = withAlpha(alpha, ka.color);
+int dark = withAlpha(alpha, 0x09090D);
+int red = withAlpha(alpha, 0xDC2626);
+int white = withAlpha(alpha, 0xFFFFFF);
 Vec3d base = new Vec3d(ka.x, ka.y, ka.z);
 Vec3d mid = base.add(0, ka.height * 0.5, 0);
 switch (ka.type) {
@@ -434,7 +450,7 @@ Vec3d tipPos = start.lerp(mid, travel);
 Vec3d dir = mid.subtract(start).normalize();
 for (int s = 0; s < 14; s++) {
 Vec3d seg = tipPos.subtract(dir.multiply(s * 0.14));
-int segCol = (s < 3) ? white : 0xFF78350F | (alpha << 24);
+int segCol = (s < 3) ? white : withAlpha(alpha, 0x78350F);
 double w = (s < 3) ? 0.11 : 0.06;
 queueVoxel(camPos, invRot, halfW, halfH, projScale, seg.x, seg.y, seg.z, w, w, w, segCol, true);
 }
@@ -457,7 +473,7 @@ for (int i = 0; i < count; i++) {
 double ang = age * 9.0 + i * (Math.PI * 2 / count);
 double dist = (1.0 - age) * 1.65;
 double vy = Math.sin(ang * 2.0) * 0.35 * (1.0 - age);
-int c = (i % 2 == 0) ? accent : (alpha << 24) | 0x9333EA;
+int c = (i % 2 == 0) ? accent : withAlpha(alpha, 0x9333EA);
 queueVoxel(camPos, invRot, halfW, halfH, projScale,
 mid.x + Math.cos(ang) * dist, mid.y + vy, mid.z + Math.sin(ang) * dist,
 0.11, 0.07, 0.11, c, false);
@@ -469,7 +485,7 @@ for (int i = 0; i < count; i++) {
 double a1 = i * 2.39996;
 double a2 = (i % 5) * 0.6 - 1.0;
 double r = age * 2.3;
-int c = (i % 3 == 0) ? white : ((i % 2 == 0) ? accent : (alpha << 24) | 0xEA580C);
+int c = (i % 3 == 0) ? white : ((i % 2 == 0) ? accent : withAlpha(alpha, 0xEA580C));
 queueVoxel(camPos, invRot, halfW, halfH, projScale,
 mid.x + Math.cos(a1) * r, mid.y + a2 * r, mid.z + Math.sin(a1) * r,
 0.14, 0.14, 0.14, c, true);
@@ -496,7 +512,7 @@ base.x + zigX, base.y + ly, base.z + zigZ,
 }
 }
 case 6 -> {
-int ice = (alpha << 24) | 0x38BDF8;
+int ice = withAlpha(alpha, 0x38BDF8);
 for (int i = 0; i < 12; i++) {
 double a = (Math.PI * 2 * i) / 12.0;
 double r = 0.55 + age * 0.4;
@@ -542,7 +558,7 @@ int bCol = border ? darken(color, 0.45f) : 0;
 renderQueue.add(new ProjectedQuad(x1, y1, x2, y2, dist, color, bCol));
 }
 public static void drawPlayerBadge2D(DrawContext ctx, int x, int y, int size, int accent) {
-SunVisualsClient.drawSmoothRect(ctx, x, y, size, size, 3, (accent & 0x00FFFFFF) | 0x44000000);
+SunVisualsClient.drawSmoothRect(ctx, x, y, size, size, 3, withAlpha(68, accent));
 int p = Math.max(2, size / 4);
 SunVisualsClient.drawSmoothRect(ctx, x + p, y + p, size - p * 2, size - p * 2, 2, accent | 0xFF000000);
 }
