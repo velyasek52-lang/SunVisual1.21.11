@@ -1233,7 +1233,8 @@ case 3 -> {
 if (inBox(mx, my, innerX, rowY, innerW, 20)) { cfg.killEffectType = (cfg.killEffectType + 1) % SunModels3D.KILL_EFFECT_NAMES.length; saveConfig(MAIN_CONFIG_FILE); return true; }
 if (handleColorPickerClick(mx, my, innerX + 8, rowY + 24, innerW - 8, 5)) { saveConfig(MAIN_CONFIG_FILE); return true; }
 if (inBox(mx, my, innerX, rowY + 50, innerW, 20) && this.client != null && this.client.player != null) {
-Vec3d pos = this.client.player.getPos().add(this.client.player.getRotationVector().multiply(2.5));
+Vec3d playerPos = new Vec3d(this.client.player.getX(), this.client.player.getY(), this.client.player.getZ());
+Vec3d pos = playerPos.add(this.client.player.getRotationVector().multiply(2.5));
 int keCol = SunModels3D.resolvePartColor(cfg.killEffectColorMode, cfg.killEffectCustomColor, getAccentColor(), 0.0f);
 SunModels3D.killAnims.add(new SunModels3D.KillAnim(pos.x, this.client.player.getY(), pos.z, 1.8f, Math.max(1, cfg.killEffectType), System.currentTimeMillis(), keCol));
 return true;
