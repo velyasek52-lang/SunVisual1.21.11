@@ -814,7 +814,6 @@ if (loaded != null) cfg = loaded;
             int w = 510;
             int h = 340;
             int x = (this.width - w) / 2;
-Используйте код с осторожностью.
 int y = (this.height - h) / 2;
 drawSmoothRect(ctx, x - 2, y - 2, w + 4, h + 4, 14, SunModels3D.withAlpha(65, accent));
 drawSmoothRect(ctx, x, y, w, h, 12, 0xF4101117);
