@@ -110,8 +110,8 @@ public class SunVisualsClient implements ClientModInitializer {
 
         public float cosmeticScale = 1.0f;
 
-        public int killEffectType = 1;
-        public float killEffectScale = 1.2f;
+        public int killEffectType = 10;
+        public float killEffectScale = 1.25f;
         public int killEffectColorMode = 0;
         public int killEffectCustomColor = 0xFFEF4444;
 
@@ -782,17 +782,24 @@ if (loaded != null) cfg = loaded;
             int cx = w / 2;
             int cy = h / 2;
 
-            if (elapsed < 3800) {
-                float fade = elapsed > 3200 ? (1.0f - (elapsed - 3200) / 600.0f) : 1.0f;
-                int textA = (int) (fade * 255);
-                renderRisingHandWithLogo(ctx, cx, cy + 28, elapsed, accent, fade);
-                drawCleanText(ctx, this.client, "Здравствуйте, юзер!", cx, cy - 78, SunModels3D.withAlpha(textA, 0xFFFFFFFF), true);
+            if (elapsed < 4000) {
+                float fadeIn = Math.min(1.0f, elapsed / 450.0f);
+                float fadeOut = elapsed > 3350 ? (1.0f - (elapsed - 3350) / 650.0f) : 1.0f;
+                float alphaMul = Math.max(0.0f, Math.min(fadeIn, fadeOut));
+                int textA = (int) (alphaMul * 255);
 
-                int barW = 180, barH = 5;
-                int bx = cx - barW / 2, by = cy + 78;
+                renderRisingHandWithLogo(ctx, cx, cy + 28, elapsed, accent, alphaMul);
+
+                int titleY = cy - 82 + (int) ((1.0f - fadeIn) * 14);
+                drawCleanText(ctx, this.client, "Здравствуйте, юзер!", cx, titleY, SunModels3D.withAlpha(textA, 0xFFFFFFFF), true);
+
+                int barW = 190, barH = 5;
+                int bx = cx - barW / 2, by = cy + 82;
                 drawSmoothRect(ctx, bx, by, barW, barH, 3, SunModels3D.withAlpha(textA, 0x1A1B26));
-                float prog = Math.min(1.0f, elapsed / 3200.0f);
-                drawSmoothRect(ctx, bx, by, Math.max(8, (int) (barW * prog)), barH, 3, SunModels3D.withAlpha(textA, accent));
+                float prog = Math.min(1.0f, elapsed / 3350.0f);
+                int fillW = Math.max(8, (int) (barW * prog));
+                drawSmoothRect(ctx, bx, by, fillW, barH, 3, SunModels3D.withAlpha(textA, accent));
+                drawSmoothRect(ctx, bx + fillW - 4, by - 1, 8, barH + 2, 3, SunModels3D.withAlpha(textA, 0xFFFFFFFF));
                 return;
             }
 
@@ -935,14 +942,14 @@ if (loaded != null) cfg = loaded;
         @Override
         public boolean mouseClicked(Click click, boolean doubled) {
             if (click.button() != 0) return super.mouseClicked(click, doubled);
-            if (System.currentTimeMillis() - bootTime < 3400) return true;
+            if (System.currentTimeMillis() - bootTime < 3500) return true;
             double mx = click.x(), my = click.y();
             int w = this.width, h = this.height;
             int btnW = 186, btnH = 24, btnX = w / 2 - btnW / 2, btnY = h / 2 - 96 + 24;
 
-            if (inBox(mx, my, btnX, btnY, btnW, btnH)) { this.client.setScreen(new SelectWorldScreen(this)); return true; }
-            if (inBox(mx, my, btnX, btnY + 28, btnW, btnH)) { this.client.setScreen(new MultiplayerScreen(this)); return true; }
-            if (inBox(mx, my, btnX, btnY + 56, btnW, btnH)) { this.client.setScreen(new OptionsScreen(this, this.client.options)); return true; }
+if (inBox(mx, my, btnX, btnY, btnW, btnH)) { this.client.setScreen(new SelectWorldScreen(this)); return true; }
+if (inBox(mx, my, btnX, btnY + 28, btnW, btnH)) { this.client.setScreen(new MultiplayerScreen(this)); return true; }
+if (inBox(mx, my, btnX, btnY + 56, btnW, btnH)) { this.client.setScreen(new OptionsScreen(this, this.client.options)); return true; }
 if (inBox(mx, my, btnX, btnY + 84, btnW, btnH)) { this.client.scheduleStop(); return true; }
 if (inBox(mx, my, 14, h - 32, 182, 22)) { cfg.bgIndex = (cfg.bgIndex + 1) % BG_NAMES.length; saveConfig(MAIN_CONFIG_FILE); return true; }
 if (inBox(mx, my, w - 196, h - 32, 182, 22)) {
@@ -1141,6 +1148,9 @@ String desc = switch (cfg.killEffectType) {
 case 1 -> "В силуэт противника летят 3 объёмных 3D-копья, пробивают его и выбивают кровь.";
 case 2 -> "Открывается чёрная дыра с двойным диском, затягивающая частицы внутрь.";
 case 3 -> "С неба бьют 4 молнии, и тело рассыпается в хлопья тлеющего пепла.";
+case 7 -> "Лазер наведения и мощный орбитальный плазменный столб с неба.";
+case 10 -> "Из разлома в полу вырываются 6 цепей бездны и утаскивают убитого под пол.";
+case 11 -> "Противник уходит под пол, и на его месте вырастает цветущая сакура.";
 default -> "Крупная 3D-анимация частиц и лучей на месте убийства противника.";
 };
 drawCleanText(ctx, this.client, this.textRenderer.trimToWidth(desc, w - 36), x + 18, y + 156, 0xFFE2E8F0, false);
@@ -1382,16 +1392,16 @@ cfg.cosmeticScale = 0.6f + r * 0.8f; saveConfig(MAIN_CONFIG_FILE); return true;
 }
 }
 case 4 -> {
-if (inBox(mx, my, contentX + 8, areaY + 8, contentW - 16, 20)) { cfg.killEffectType = cfg.killEffectType > 0 ? 0 : 1; saveConfig(MAIN_CONFIG_FILE); return true; }
+if (inBox(mx, my, contentX + 8, areaY + 8, contentW - 16, 20)) { cfg.killEffectType = cfg.killEffectType > 0 ? 0 : 10; saveConfig(MAIN_CONFIG_FILE); return true; }
 if (inBox(mx, my, contentX + 10, areaY + 36, contentW - 20, 20)) { cfg.killEffectType = (cfg.killEffectType + 1) % SunModels3D.KILL_EFFECT_NAMES.length; saveConfig(MAIN_CONFIG_FILE); return true; }
-if (handleTexAndColorClick(mx, my, contentX + 14, areaY + 58, contentW - 28, 5)) { saveConfig(MAIN_CONFIG_FILE); return true; }
+if (handleTexAndColorClick(mx, my, contentX + 14, areaY + 58, contentW - 28
+, 5)) { saveConfig(MAIN_CONFIG_FILE); return true; }
 if (inBox(mx, my, contentX + 10, areaY + 80, contentW - 20, 20)) {
 float r = MathHelper.clamp((float) (mx - (contentX + 10)) / (contentW - 20), 0f, 1f);
 cfg.killEffectScale = 0.7f + r * 1.1f; saveConfig(MAIN_CONFIG_FILE); return true;
 }
 if (inBox(mx, my, contentX + 10, areaY + 106, contentW - 20, 20) && this.client != null && this.client.player != null) {
-Vec3d pPos = new Vec3d(this.client.player.getX(), this.client.player.
-getY(), this.client.player.getZ());
+Vec3d pPos = new Vec3d(this.client.player.getX(), this.client.player.getY(), this.client.player.getZ());
 Vec3d pos = pPos.add(this.client.player.getRotationVector().multiply(3.2));
 int keCol = SunModels3D.resolvePartColor(cfg.killEffectColorMode, cfg.killEffectCustomColor, getAccentColor(), 0.0f);
 SunModels3D.killAnims.add(new SunModels3D.KillAnim(
@@ -1531,4 +1541,3 @@ return false;
 }
 }
 }
-  
