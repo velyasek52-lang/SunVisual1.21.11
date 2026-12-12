@@ -621,7 +621,6 @@ drawVoxel3D(ctx, proj, sx + rightX * horn * 0.09 * sc, sy + 0.26 * sc, sz + righ
                         double ang = t * Math.PI * 8 + age * 10.0;
                         double rad = (0.25 + t * 1.75) * kScale;
                         double py = y + t * 3.2 * kScale;
-Используйте код с осторожностью.
 drawVoxel3D(ctx, proj, x + Math.cos(ang) * rad, py, z + Math.sin(ang) * rad, 0.95f * kScale, (i % 2 == 0) ? 0xFFDC2626 : col, 0, alpha);
 }
 }
