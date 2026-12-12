@@ -57,11 +57,11 @@ public class SunModels3D {
             "4. Взрыв Сверхновой",
             "5. Вознесение Души",
             "6. Ледяная Клетка и Шипы",
-            "7. Орбитальный Луч",
+            "7. Орбитальный Удар (Плазма)",
             "8. Кровавый Торнадо",
             "9. Метеоритный Удар",
-            "10. Цепи Бездны",
-            "11. Цветение Сакуры",
+            "10. Цепи Бездны (Утаскивают под пол)",
+            "11. Цветение Сакуры (Рост дерева)",
             "12. Разлом Измерения",
             "13. Пирамида Света",
             "14. Кибер-Дезинтеграция"
@@ -243,13 +243,13 @@ if (client.player == null || client.world == null) return;
 Projector proj = new Projector(client);
 long now = System.currentTimeMillis();
 if (cfg.jumpCircles) {
-Iterator<JumpRing> it = jumpRings.iterator();
+Iterator it = jumpRings.iterator();
 while (it.hasNext()) {
 JumpRing jr = it.next();
 float age = (now - jr.time) / 1000.0f;
 if (age >= 1.0f) { it.remove(); continue; }
 double radius = 0.25 + age * cfg.jumpCircleRadius;
-int alpha = (int) ((1.0f - age) * 230);
+int alpha = (int) ((1.0f - age) * 235);
 int segs = cfg.optimizeVisuals ? 24 : 44;
 for (int i = 0; i < segs; i++) {
 double a1 = (Math.PI * 2 * i) / segs;
@@ -260,7 +260,7 @@ jr.x + Math.cos(a1) * radius, jr.y, jr.z + Math.sin(a1) * radius,
 jr.x + Math.cos(a2) * radius, jr.y, jr.z + Math.sin(a2) * radius,
 1, col, 1);
 if (!cfg.optimizeVisuals) {
-double rIn = radius * 0.84;
+double rIn = radius * 0.82;
 drawLine3D(ctx, proj,
 jr.x + Math.cos(a1) * rIn, jr.y, jr.z + Math.sin(a1) * rIn,
 jr.x + Math.cos(a2) * rIn, jr.y, jr.z + Math.sin(a2) * rIn,
@@ -271,14 +271,24 @@ jr.x + Math.cos(a2) * rIn, jr.y, jr.z + Math.sin(a2) * rIn,
 }
 if (cfg.playerTrails && trailNodes.size() > 1) {
 trailNodes.removeIf(n -> now - n.time > (long) (cfg.trailLength * 1000L));
+int ribbonLayers = cfg.optimizeVisuals ? 3 : 6;
 for (int i = 1; i < trailNodes.size(); i++) {
 TrailNode n1 = trailNodes.get(i - 1);
 TrailNode n2 = trailNodes.get(i);
 float ratio = i / (float) trailNodes.size();
-int alpha = (int) (ratio * 220);
-drawLine3D(ctx, proj, n1.x, n1.y, n1.z, n2.x, n2.y, n2.z, 2, withAlpha(alpha, n2.color), 1);
-if (!cfg.optimizeVisuals) {
-drawLine3D(ctx, proj, n1.x, n1.y + 0.42, n1.z, n2.x, n2.y + 0.42, n2.z, 1, withAlpha(alpha / 2, 0xFFFFFFFF), 0);
+int baseAlpha = (int) (ratio * 235);
+for (int layer = 0; layer < ribbonLayers; layer++) {
+double hOff = layer * 0.14;
+float layerFade = 1.0f - (layer / (float) ribbonLayers) * 0.55f;
+int a = (int) (baseAlpha * layerFade);
+int col = (layer == 0 || layer == ribbonLayers - 1)
+? withAlpha(a, 0xFFFFFFFF)
+: withAlpha(a, blendColor(n2.color, 0xFFFFFFFF, layer * 0.12f));
+drawLine3D(ctx, proj, n1.x, n1.y + hOff, n1.z, n2.x, n2.y + hOff, n2.z, 2, col, layer == 1 ? 2 : 1);
+}
+if (!cfg.optimizeVisuals && i % 2 == 0) {
+double sparkY = n2.y + 0.15 + Math.sin(now * 0.01 + i) * 0.35;
+drawVoxel3D(ctx, proj, n2.x, sparkY, n2.z, 0.55f * ratio, n2.color, 0, baseAlpha);
 }
 }
 }
@@ -298,6 +308,26 @@ renderBox3D(ctx, proj, living.getBoundingBox(), withAlpha(195, accent));
 }
 if (cfg.cosmeticsEnabled && !client.options.getPerspective().isFirstPerson()) {
 renderPlayerCosmetics3D(ctx, proj, client.player, cfg, now, accent);
+}
+if (SunVisualsClient.currentTarget != null && SunVisualsClient.currentTarget.isAlive()) {
+LivingEntity t = SunVisualsClient.currentTarget;
+double tx = MathHelper.lerp(0.5, t.lastRenderX, t.getX());
+double ty = MathHelper.lerp(0.5, t.lastRenderY, t.getY()) + 0.06;
+double tz = MathHelper.lerp(0.5, t.lastRenderZ, t.getZ());
+double rad = Math.max(0.55, t.getWidth() * 0.85);
+double rot = now / 450.0;
+int segs = cfg.optimizeVisuals ? 20 : 36;
+for (int i = 0; i < segs; i++) {
+double a1 = rot + (Math.PI * 2 * i) / segs;
+double a2 = rot + (Math.PI * 2 * (i + 1)) / segs;
+drawLine3D(ctx, proj,
+tx + Math.cos(a1) * rad, ty, tz + Math.sin(a1) * rad,
+tx + Math.cos(a2) * rad, ty, tz + Math.sin(a2) * rad,
+1, withAlpha(220, accent), 1);
+if (i % 3 == 0) {
+drawVoxel3D(ctx, proj, tx + Math.cos(a1) * (rad * 1.15), ty + 0.04, tz + Math.sin(a1) * (rad * 1.15), 0.6f, 0xFFFFFFFF, 0, 210);
+}
+}
 }
 renderKillEffects3D(ctx, proj, now, cfg.optimizeVisuals, cfg.killEffectScale);
 }
@@ -353,351 +383,391 @@ drawLine3D(ctx, proj, b.maxX, b.minY, b.minZ, b.maxX, b.maxY, b.minZ, 1, col, 0)
 drawLine3D(ctx, proj, b.maxX, b.minY, b.maxZ, b.maxX, b.maxY, b.maxZ, 1, col, 0);
 drawLine3D(ctx, proj, b.minX, b.minY, b.maxZ, b.minX, b.maxY, b.maxZ, 1, col, 0);
 }
-private static void renderPlayerCosmetics3D(DrawContext ctx, Projector proj, PlayerEntity p, SunVisualsClient.ModConfig cfg, long now, int accent) {
-double px = MathHelper.lerp(0.5, p.lastRenderX, p.getX());
-double py = MathHelper.lerp(0.5, p.lastRenderY, p.getY());
-double pz = MathHelper.lerp(0.5, p.lastRenderZ, p.getZ());
-boolean gliding = p.isGliding() || p.isSwimming();
-float yawDeg = gliding ? p.getYaw() : p.bodyYaw;
-float bodyYawRad = (float) Math.toRadians(yawDeg);
-double fwdX = -Math.sin(bodyYawRad);
-double fwdZ = Math.cos(bodyYawRad);
-double backX = -fwdX;
-double backZ = -fwdZ;
-double rightX = Math.cos(bodyYawRad);
-double rightZ = Math.sin(bodyYawRad);
-float sc = cfg.cosmeticScale;
-double sneakOff = (!gliding && p.isSneaking()) ? -0.22 : 0.0;
-double torsoX = gliding ? (px + fwdX * 0.12) : px;
-double torsoY = gliding ? (py + 0.34) : (py + 1.32 + sneakOff);
-double torsoZ = gliding ? (pz + fwdZ * 0.12) : pz;
-double headX = gliding ? (px + fwdX * 0.62) : px;
-double headY = gliding ? (py + 0.42) : (py + p.getHeight() + 0.05 + sneakOff);
-double headZ = gliding ? (pz + fwdZ * 0.62) : pz;
-if (cfg.capeType > 0) {
-int baseCol = resolvePartColor(cfg.capeColorMode, cfg.capeCustomColor, getCapePresetColor(cfg.capeType, accent), 0.1f);
-int secCol = blendColor(baseCol, 0xFF0F172A, 0.5f);
-double speed = Math.sqrt(p.getVelocity().lengthSquared());
-double swing = 0.18 + Math.min(0.68, speed * 2.4) + Math.sin(now / 260.0) * 0.04;
-int rows = cfg.optimizeVisuals ? 7 : 10;
-int cols = cfg.optimizeVisuals ? 4 : 6;
-for (int r = 0; r < rows; r++) {
-double t = r / (double) rows;
-double cy = gliding ? (torsoY + 0.14 + Math.sin(now / 160.0 + t * 2) * 0.04) : (torsoY + 0.06 - t * 0.92 * sc);
-double distBack = gliding ? ((0.18 + t * 0.95) * sc) : ((0.18 + t * swing) * sc);
-for (int c = -cols / 2; c <= cols / 2; c++) {
-double side = (c / (double) (cols / 2)) * 0.25 * sc;
-double wx = torsoX + backX * distBack + rightX * side;
-double wz = torsoZ + backZ * distBack + rightZ * side;
-if (isOccludedByPlayer(proj, wx, cy, wz, px, py, pz, sc, gliding)) continue;
-int vCol = (r == rows - 1 || Math.abs(c) == cols / 2) ? secCol : blendColor(baseCol, secCol, (float) t * 0.6f);
-if (cfg.capeType == 3 && (r + c) % 3 == 0) vCol = 0xFFFFFFFF;
-if (cfg.capeType == 12) vCol = Color.HSBtoRGB(((now % 3000L) / 3000f + (float) t * 0.5f) % 1f, 0.85f, 1f);
-drawVoxel3D(ctx, proj, wx, cy, wz, 0.95f * sc, vCol, cfg.capeTexture, 240);
-}
-}
-}
-if (cfg.wingType > 0) {
-int primary = resolvePartColor(cfg.wingColorMode, cfg.wingCustomColor, getWingPresetPrimary(cfg.wingType, accent), 0.0f);
-int secondary = resolvePartColor(cfg.wingColorMode, blendColor(cfg.wingCustomColor, 0xFFFFFFFF, 0.45f), getWingPresetSecondary(cfg.wingType, accent), 0.25f);
-double flap = Math.sin(now / (gliding ? 140.0 : 210.0)) * (gliding ? 0.18 : 0.34);
-int cols = cfg.optimizeVisuals ? 8 : 12;
-int rows = cfg.optimizeVisuals ? 5 : 7;
-for (int sideSign : new int[]{-1, 1}) {
-for (int c = 1; c <= cols; c++) {
-double u = c / (double) cols;
-double span = (0.16 + u * (gliding ? 1.35 : 1.18)) * sc;
-double archMod = (cfg.wingType % 3 == 0) ? 0.54 : (cfg.wingType % 2 == 0 ? 0.32 : 0.44);
-double archY = gliding ? (Math.sin(flap + u * 0.6) * 0.22 * sc) : (Math.sin(u * Math.PI * 0.82) * archMod * sc);
-double sweepBack = gliding ? ((0.12 + u * 0.55) * sc) : ((0.20 + Math.sin(flap + u * 0.7) * 0.25 + u * 0.22) * sc);
-int featherLen = (int) (rows * (1.0 - u * 0.45));
-for (int r = 0; r < Math.max(2, featherLen); r++) {
-double v = r / (double) rows;
-double wx = torsoX + backX * (sweepBack + (gliding ? v * 0.48 * sc : 0)) + rightX * (sideSign * span);
-double wy = gliding ? (torsoY + 0.16 + archY) : (torsoY - 0.04 + archY - v * 0.58 * sc);
-double wz = torsoZ + backZ * (sweepBack + (gliding ? v * 0.48 * sc : 0)) + rightZ * (sideSign * span);
-if (isOccludedByPlayer(proj, wx, wy, wz, px, py, pz, sc, gliding)) continue;
-int col = (r <= 1) ? secondary : blendColor(primary, secondary, (float) (1.0 - v));
-if ((c + r) % 3 == 0) col = blendColor(col, 0xFFFFFFFF, 0.25f);
-drawVoxel3D(ctx, proj, wx, wy, wz, 1.05f * sc, col, cfg.wingTexture, 245);
-}
-}
-}
-}
-if (cfg.hatType > 0) {
-int hCol = resolvePartColor(cfg.hatColorMode, cfg.hatCustomColor, getHatPresetColor(cfg.hatType, accent), 0.15f);
-if (cfg.hatType == 1) {
-for (int gx = -2; gx <= 2; gx++) {
-for (int gz = -2; gz <= 2; gz++) {
-drawVoxel3D(ctx, proj, headX + rightX * gx * 0.11 * sc + backX * gz * 0.11 * sc,
-headY, headZ + rightZ * gx * 0.11 * sc + backZ * gz * 0.11 * sc,
-1.15f * sc, hCol, cfg.hatTexture, 250);
-}
-}
-for (int eyeSide : new int[]{-1, 1}) {
-double ex = headX + rightX * eyeSide * 0.16 * sc - backX * 0.14 * sc;
-double ez = headZ + rightZ * eyeSide * 0.16 * sc - backZ * 0.14 * sc;
-drawVoxel3D(ctx, proj, ex, headY + 0.11 * sc, ez, 1.1f * sc, hCol, cfg.hatTexture, 255);
-drawVoxel3D(ctx, proj, ex - backX * 0.05 * sc, headY + 0.11 * sc, ez - backZ * 0.05 * sc, 0.65f * sc, 0xFFFFFFFF, 1, 255);
-drawVoxel3D(ctx, proj, ex - backX * 0.07 * sc, headY + 0.11 * sc, ez - backZ * 0.07 * sc, 0.35f * sc, 0xFF000000, 1, 255);
-}
-} else if (cfg.hatType == 4 || cfg.hatType == 6 || cfg.hatType == 10) {
-for (int side : new int[]{-1, 1}) {
-for (int h = 0; h < 4; h++) {
-double hx = headX + rightX * side * (0.16 + h * 0.03) * sc;
-double hy = headY + h * 0.08 * sc;
-double hz = headZ + rightZ * side * (0.16 + h * 0.03) * sc;
-drawVoxel3D(ctx, proj, hx, hy, hz, (1.0f - h * 0.15f) * sc, hCol, cfg.hatTexture, 250);
-}
-}
-} else if (cfg.hatType == 7) {
-for (int layer = 0; layer < 5; layer++) {
-double rad = (0.38 - layer * 0.07) * sc;
-int pts = 14 - layer * 2;
-for (int i = 0; i < pts; i++) {
-double ang = (Math.PI * 2 * i) / pts;
-drawVoxel3D(ctx, proj, headX + Math.cos(ang) * rad, headY + layer * 0.11 * sc, headZ + Math.sin(ang) * rad,
-1.0f * sc, layer == 1 ? 0xFFFACC15 : hCol, cfg.hatTexture, 250);
-}
-}
-} else {
-int pts = cfg.optimizeVisuals ? 14 : 22;
-double rad = (cfg.hatType == 3 || cfg.hatType == 13 ? 0.38 : 0.30) * sc;
-double yOff = (cfg.hatType == 3 || cfg.hatType == 13) ? 0.24 : 0.06;
-for (int i = 0; i < pts; i++) {
-double ang = (Math.PI * 2 * i) / pts + (now / 900.0);
-double spike = ((cfg.hatType == 2 || cfg.hatType == 14) && i % 3 == 0) ? 0.14 * sc : 0.0;
-drawVoxel3D(ctx, proj, headX + Math.cos(ang) * rad, headY + yOff + spike, headZ + Math.sin(ang) * rad,
-0.9f * sc, hCol, cfg.hatTexture, 250);
-}
-}
-}
-if (cfg.petType > 0) {
-int pCol = resolvePartColor(cfg.petColorMode, cfg.petCustomColor, getPetPresetColor(cfg.petType, accent), 0.35f);
-double bob = Math.sin(now / 190.0) * 0.06;
-double sx = torsoX + rightX * 0.48 * sc + (gliding ? fwdX * 0.22 : backX * 0.04) * sc;
-double sy = torsoY + (gliding ? 0.18 : 0.16) + bob;
-double sz = torsoZ + rightZ * 0.48 * sc + (gliding ? fwdZ * 0.22 : backZ * 0.04) * sc;
-drawVoxel3D(ctx, proj, sx, sy, sz, 1.55f * sc, pCol, cfg.petTexture, 250);
-drawVoxel3D(ctx, proj, sx, sy + 0.14 * sc, sz, 1.35f * sc, blendColor(pCol, 0xFFFFFFFF, 0.2f), cfg.petTexture, 250);
-drawVoxel3D(ctx, proj, sx - backX * 0.11 * sc + rightX * 0.05 * sc, sy + 0.15 * sc, sz - backZ * 0.11 * sc + rightZ * 0.05 * sc, 0.4f * sc, 0xFFFFFFFF, 1, 255);
-drawVoxel3D(ctx, proj, sx - backX * 0.11 * sc - rightX * 0.05 * sc, sy + 0.15 * sc, sz - backZ * 0.11 * sc - rightZ * 0.05 * sc, 0.4f * sc, 0xFFFFFFFF, 1, 255);
-for (int horn : new int[]{-1, 1}) {
-drawVoxel3D(ctx, proj, sx + rightX * horn * 0.09 * sc, sy + 0.26 * sc, sz + rightZ * horn * 0.09 * sc, 0.55f * sc, 0xFFFDE047, 1, 255);
-}
-}
-}
-   private static void renderKillEffects3D(DrawContext ctx, Projector proj, long now, boolean opt, float kScale) {
+ private static void renderPlayerCosmetics3D(DrawContext ctx, Projector proj, PlayerEntity p, SunVisualsClient.ModConfig cfg, long now, int accent) {
+        double px = MathHelper.lerp(0.5, p.lastRenderX, p.getX());
+        double py = MathHelper.lerp(0.5, p.lastRenderY, p.getY());
+        double pz = MathHelper.lerp(0.5, p.lastRenderZ, p.getZ());
+
+        boolean gliding = p.isGliding() || p.isSwimming();
+        float yawDeg = gliding ? p.getYaw() : p.bodyYaw;
+        float bodyYawRad = (float) Math.toRadians(yawDeg);
+
+        double fwdX = -Math.sin(bodyYawRad);
+        double fwdZ = Math.cos(bodyYawRad);
+        double backX = -fwdX;
+        double backZ = -fwdZ;
+        double rightX = Math.cos(bodyYawRad);
+        double rightZ = Math.sin(bodyYawRad);
+
+        float sc = cfg.cosmeticScale;
+        double sneakOff = (!gliding && p.isSneaking()) ? -0.22 : 0.0;
+
+        double torsoX = gliding ? (px + fwdX * 0.12) : px;
+        double torsoY = gliding ? (py + 0.34) : (py + 1.32 + sneakOff);
+        double torsoZ = gliding ? (pz + fwdZ * 0.12) : pz;
+
+        double headX = gliding ? (px + fwdX * 0.62) : px;
+        double headY = gliding ? (py + 0.42) : (py + p.getHeight() + 0.05 + sneakOff);
+        double headZ = gliding ? (pz + fwdZ * 0.62) : pz;
+
+        if (cfg.capeType > 0) {
+            int baseCol = resolvePartColor(cfg.capeColorMode, cfg.capeCustomColor, getCapePresetColor(cfg.capeType, accent), 0.1f);
+            int secCol = blendColor(baseCol, 0xFF0F172A, 0.5f);
+            double speed = Math.sqrt(p.getVelocity().lengthSquared());
+            double swing = 0.18 + Math.min(0.68, speed * 2.4) + Math.sin(now / 260.0) * 0.04;
+            int rows = cfg.optimizeVisuals ? 7 : 10;
+            int cols = cfg.optimizeVisuals ? 4 : 6;
+            for (int r = 0; r < rows; r++) {
+                double t = r / (double) rows;
+                double cy = gliding ? (torsoY + 0.14 + Math.sin(now / 160.0 + t * 2) * 0.04) : (torsoY + 0.06 - t * 0.92 * sc);
+                double distBack = gliding ? ((0.18 + t * 0.95) * sc) : ((0.18 + t * swing) * sc);
+                for (int c = -cols / 2; c <= cols / 2; c++) {
+                    double side = (c / (double) (cols / 2)) * 0.25 * sc;
+                    double wx = torsoX + backX * distBack + rightX * side;
+                    double wz = torsoZ + backZ * distBack + rightZ * side;
+                    if (isOccludedByPlayer(proj, wx, cy, wz, px, py, pz, sc, gliding)) continue;
+
+                    int vCol = (r == rows - 1 || Math.abs(c) == cols / 2) ? secCol : blendColor(baseCol, secCol, (float) t * 0.6f);
+                    if (cfg.capeType == 3 && (r + c) % 3 == 0) vCol = 0xFFFFFFFF;
+                    if (cfg.capeType == 12) vCol = Color.HSBtoRGB(((now % 3000L) / 3000f + (float) t * 0.5f) % 1f, 0.85f, 1f);
+                    drawVoxel3D(ctx, proj, wx, cy, wz, 0.95f * sc, vCol, cfg.capeTexture, 240);
+                }
+            }
+        }
+
+        if (cfg.wingType > 0) {
+            int primary = resolvePartColor(cfg.wingColorMode, cfg.wingCustomColor, getWingPresetPrimary(cfg.wingType, accent), 0.0f);
+            int secondary = resolvePartColor(cfg.wingColorMode, blendColor(cfg.wingCustomColor, 0xFFFFFFFF, 0.45f), getWingPresetSecondary(cfg.wingType, accent), 0.25f);
+            double flap = Math.sin(now / (gliding ? 140.0 : 210.0)) * (gliding ? 0.18 : 0.34);
+            int cols = cfg.optimizeVisuals ? 8 : 12;
+            int rows = cfg.optimizeVisuals ? 5 : 7;
+
+            for (int sideSign : new int[]{-1, 1}) {
+                for (int c = 1; c <= cols; c++) {
+                    double u = c / (double) cols;
+                    double span = (0.16 + u * (gliding ? 1.35 : 1.18)) * sc;
+                    double archMod = (cfg.wingType % 3 == 0) ? 0.54 : (cfg.wingType % 2 == 0 ? 0.32 : 0.44);
+                    double archY = gliding ? (Math.sin(flap + u * 0.6) * 0.22 * sc) : (Math.sin(u * Math.PI * 0.82) * archMod * sc);
+                    double sweepBack = gliding ? ((0.12 + u * 0.55) * sc) : ((0.20 + Math.sin(flap + u * 0.7) * 0.25 + u * 0.22) * sc);
+
+                    int featherLen = (int) (rows * (1.0 - u * 0.45));
+                    for (int r = 0; r < Math.max(2, featherLen); r++) {
+                        double v = r / (double) rows;
+                        double wx = torsoX + backX * (sweepBack + (gliding ? v * 0.48 * sc : 0)) + rightX * (sideSign * span);
+                        double wy = gliding ? (torsoY + 0.16 + archY) : (torsoY - 0.04 + archY - v * 0.58 * sc);
+                        double wz = torsoZ + backZ * (sweepBack + (gliding ? v * 0.48 * sc : 0)) + rightZ * (sideSign * span);
+                        if (isOccludedByPlayer(proj, wx, wy, wz, px, py, pz, sc, gliding)) continue;
+
+                        int col = (r <= 1) ? secondary : blendColor(primary, secondary, (float) (1.0 - v));
+                        if ((c + r) % 3 == 0) col = blendColor(col, 0xFFFFFFFF, 0.25f);
+                        drawVoxel3D(ctx, proj, wx, wy, wz, 1.05f * sc, col, cfg.wingTexture, 245);
+                    }
+                }
+            }
+        }
+
+        if (cfg.hatType > 0) {
+            int hCol = resolvePartColor(cfg.hatColorMode, cfg.hatCustomColor, getHatPresetColor(cfg.hatType, accent), 0.15f);
+            if (cfg.hatType == 1) {
+                for (int gx = -2; gx <= 2; gx++) {
+                    for (int gz = -2; gz <= 2; gz++) {
+                        drawVoxel3D(ctx, proj, headX + rightX * gx * 0.11 * sc + backX * gz * 0.11 * sc,
+                                headY, headZ + rightZ * gx * 0.11 * sc + backZ * gz * 0.11 * sc,
+                                1.15f * sc, hCol, cfg.hatTexture, 250);
+                    }
+                }
+                for (int eyeSide : new int[]{-1, 1}) {
+                    double ex = headX + rightX * eyeSide * 0.16 * sc - backX * 0.14 * sc;
+                    double ez = headZ + rightZ * eyeSide * 0.16 * sc - backZ * 0.14 * sc;
+                    drawVoxel3D(ctx, proj, ex, headY + 0.11 * sc, ez, 1.1f * sc, hCol, cfg.hatTexture, 255);
+                    drawVoxel3D(ctx, proj, ex - backX * 0.05 * sc, headY + 0.11 * sc, ez - backZ * 0.05 * sc, 0.65f * sc, 0xFFFFFFFF, 1, 255);
+                    drawVoxel3D(ctx, proj, ex - backX * 0.07 * sc, headY + 0.11 * sc, ez - backZ * 0.07 * sc, 0.35f * sc, 0xFF000000, 1, 255);
+                }
+            } else if (cfg.hatType == 4 || cfg.hatType == 6 || cfg.hatType == 10) {
+                for (int side : new int[]{-1, 1}) {
+                    for (int h = 0; h < 4; h++) {
+                        double hx = headX + rightX * side * (0.16 + h * 0.03) * sc;
+                        double hy = headY + h * 0.08 * sc;
+                        double hz = headZ + rightZ * side * (0.16 + h * 0.03) * sc;
+                        drawVoxel3D(ctx, proj, hx, hy, hz, (1.0f - h * 0.15f) * sc, hCol, cfg.hatTexture, 250);
+                    }
+                }
+            } else if (cfg.hatType == 7) {
+                for (int layer = 0; layer < 5; layer++) {
+                    double rad = (0.38 - layer * 0.07) * sc;
+                    int pts = 14 - layer * 2;
+                    for (int i = 0; i < pts; i++) {
+                        double ang = (Math.PI * 2 * i) / pts;
+                        drawVoxel3D(ctx, proj, headX + Math.cos(ang) * rad, headY + layer * 0.11 * sc, headZ + Math.sin(ang) * rad,
+                                1.0f * sc, layer == 1 ? 0xFFFACC15 : hCol, cfg.hatTexture, 250);
+                    }
+                }
+            } else {
+                int pts = cfg.optimizeVisuals ? 14 : 22;
+                double rad = (cfg.hatType == 3 || cfg.hatType == 13 ? 0.38 : 0.30) * sc;
+                double yOff = (cfg.hatType == 3 || cfg.hatType == 13) ? 0.24 : 0.06;
+                for (int i = 0; i < pts; i++) {
+                    double ang = (Math.PI * 2 * i) / pts + (now / 900.0);
+                    double spike = ((cfg.hatType == 2 || cfg.hatType == 14) && i % 3 == 0) ? 0.14 * sc : 0.0;
+                    drawVoxel3D(ctx, proj, headX + Math.cos(ang) * rad, headY + yOff + spike, headZ + Math.sin(ang) * rad,
+                            0.9f * sc, hCol, cfg.hatTexture, 250);
+                }
+            }
+        }
+
+        if (cfg.petType > 0) {
+            int pCol = resolvePartColor(cfg.petColorMode, cfg.petCustomColor, getPetPresetColor(cfg.petType, accent), 0.35f);
+            double bob = Math.sin(now / 190.0) * 0.06;
+            double sx = torsoX + rightX * 0.48 * sc + (gliding ? fwdX * 0.22 : backX * 0.04) * sc;
+            double sy = torsoY + (gliding ? 0.18 : 0.16) + bob;
+            double sz = torsoZ + rightZ * 0.48 * sc + (gliding ? fwdZ * 0.22 : backZ * 0.04) * sc;
+
+            drawVoxel3D(ctx, proj, sx, sy, sz, 1.55f * sc, pCol, cfg.petTexture, 250);
+            drawVoxel3D(ctx, proj, sx, sy + 0.14 * sc, sz, 1.35f * sc, blendColor(pCol, 0xFFFFFFFF, 0.2f), cfg.petTexture, 250);
+            drawVoxel3D(ctx, proj, sx - backX * 0.11 * sc + rightX * 0.05 * sc, sy + 0.15 * sc, sz - backZ * 0.11 * sc + rightZ * 0.05 * sc, 0.4f * sc, 0xFFFFFFFF, 1, 255);
+            drawVoxel3D(ctx, proj, sx - backX * 0.11 * sc - rightX * 0.05 * sc, sy + 0.15 * sc, sz - backZ * 0.11 * sc - rightZ * 0.05 * sc, 0.4f * sc, 0xFFFFFFFF, 1, 255);
+            for (int horn : new int[]{-1, 1}) {
+                drawVoxel3D(ctx, proj, sx + rightX * horn * 0.09 * sc, sy + 0.26 * sc, sz + rightZ * horn * 0.09 * sc, 0.55f * sc, 0xFFFDE047, 1, 255);
+            }
+        }
+    }
+
+    private static void renderKillEffects3D(DrawContext ctx, Projector proj, long now, boolean opt, float kScale) {
         Iterator<KillAnim> it = killAnims.iterator();
         while (it.hasNext()) {
             KillAnim ka = it.next();
-            float age = (now - ka.time) / 2600.0f;
+            float age = (now - ka.time) / 2800.0f;
             if (age >= 1.0f) { it.remove(); continue; }
 
             double x = ka.x, y = ka.y, z = ka.z;
             float h = Math.max(1.5f, ka.height) * kScale;
-            int col = ka.color;
-            int alpha = (int) ((1.0f - age) * 255);
-
-            switch (ka.type) {
-                case 1 -> {
-                    int bodyA = (int) ((1.0f - age) * 210);
-                    for (double by = 0.1; by < h; by += 0.14) {
-                        drawVoxel3D(ctx, proj, x, y + by, z, 2.0f * kScale, 0xFFF1F5F9, 2, bodyA);
-                    }
-                    double targetY = y + h * 0.62;
-                    double flight = Math.min(1.0, age / 0.22);
-                    double startX = ka.srcX, startY = ka.srcY + 1.45, startZ = ka.srcZ;
-
-                    double dx = x - startX, dy = targetY - startY, dz = z - startZ;
-                    double len = Math.max(0.01, Math.sqrt(dx * dx + dy * dy + dz * dz));
-                    double nx = dx / len, ny = dy / len, nz = dz / len;
-                    double rx = -nz, rz = nx;
-                    double ux = -nx * ny, uy = nx * nx + nz * nz, uz = -nz * ny;
-                    double uLen = Math.max(0.01, Math.sqrt(ux * ux + uy * uy + uz * uz));
-                    ux /= uLen; uy /= uLen; uz /= uLen;
-
-                    for (int sp = -1; sp <= 1; sp++) {
-                        double offS = sp * 0.32 * kScale;
-                        double offY = Math.abs(sp) * 0.20 * kScale;
-                        double tipX = MathHelper.lerp(flight, startX + rx * offS, x + rx * (offS * 0.4));
-                        double tipY = MathHelper.lerp(flight, startY + offY, targetY + offY) + Math.sin(flight * Math.PI) * 0.5;
-                        double tipZ = MathHelper.lerp(flight, startZ + rz * offS, z + rz * (offS * 0.4));
-
-                        if (flight >= 1.0) {
-                            tipX += nx * 0.85 * kScale;
-                            tipY += ny * 0.85 * kScale;
-                            tipZ += nz * 0.85 * kScale;
-                        }
-
-                        double shaftLen = 2.6 * kScale;
-                        int segs = opt ? 14 : 22;
-                        for (int s = 0; s <= segs; s++) {
-                            double t = s / (double) segs;
-                            double sx = tipX - nx * (t * shaftLen);
-                            double sy = tipY - ny * (t * shaftLen);
-                            double sz = tipZ - nz * (t * shaftLen);
-
-                            if (t < 0.22) {
-                                float headScale = (float) (0.7 + (t / 0.22) * 1.35) * kScale;
-                                drawVoxel3D(ctx, proj, sx, sy, sz, headScale, sp == 0 ? 0xFFFFFFFF : col, 0, alpha);
-                            } else if (t >= 0.22 && t <= 0.27) {
-                                for (int g = -2; g <= 2; g++) {
-                                    double gOff = g * 0.08 * kScale;
-                                    drawVoxel3D(ctx, proj, sx + rx * gOff, sy, sz + rz * gOff, 0.95f * kScale, 0xFFFACC15, 0, alpha);
-                                    drawVoxel3D(ctx, proj, sx + ux * gOff, sy + uy * gOff, sz + uz * gOff, 0.95f * kScale, 0xFFFACC15, 0, alpha);
-                                }
-                            } else {
-                                int shaftCol = (s % 2 == 0) ? 0xFFE2E8F0 : blendColor(col, 0xFF1E293B, 0.45f);
-                                drawVoxel3D(ctx, proj, sx, sy, sz, 0.82f * kScale, shaftCol, 1, alpha);
-                            }
-                        }
-                    }
-
-                    if (flight >= 1.0) {
-                        float bAge = (age - 0.22f) / 0.78f;
-                        for (int w = 0; w < 2; w++) {
-                            double waveR = Math.max(0.1, (bAge - w * 0.12) * 2.8 * kScale);
-                            int segs = opt ? 18 : 32;
-                            for (int s = 0; s < segs; s++) {
-                                double a1 = (Math.PI * 2 * s) / segs;
-                                double a2 = (Math.PI * 2 * (s + 1)) / segs;
-                                drawLine3D(ctx, proj, x + Math.cos(a1) * waveR, y + 0.05, z + Math.sin(a1) * waveR,
-                                        x + Math.cos(a2) * waveR, y + 0.05, z + Math.sin(a2) * waveR, 1, withAlpha(alpha, 0xFFDC2626), 1);
-                            }
-                        }
-                        int drops = opt ? 32 : 64;
-                        for (int i = 0; i < drops; i++) {
-                            double spreadA = i * 2.39996;
-                            double spreadR = bAge * (0.4 + (i % 7) * 0.30) * kScale;
-                            double bx = x + nx * (bAge * 2.6 * kScale) + Math.cos(spreadA) * spreadR;
-                            double by = targetY + Math.sin(spreadA) * spreadR - bAge * bAge * 1.35 * kScale;
-                            double bz = z + nz * (bAge * 2.6 * kScale) + Math.sin(spreadA) * spreadR;
-                            drawVoxel3D(ctx, proj, bx, Math.max(y + 0.04, by), bz,
-                                    1.15f * kScale, (i % 3 == 0) ? 0xFF7F1D1D : 0xFFEF4444, 0, alpha);
-                        }
-                    }
-                }
-                case 2 -> {
-                    double bhY = y + h * 0.68;
-                    float scale = (age < 0.82f ? Math.min(1.0f, age * 2.8f) : (1.0f - (age - 0.82f) * 5.5f)) * kScale;
-                    drawVoxel3D(ctx, proj, x, bhY, z, 4.2f * scale, 0xFF020204, 0, 255);
-                    drawVoxel3D(ctx, proj, x, bhY, z, 5.2f * scale, col, 2, 190);
-                    drawLine3D(ctx, proj, x, bhY - 2.2 * scale, z, x, bhY + 2.4 * scale, z, 16, withAlpha(alpha, 0xFFFFFFFF), 1);
-
-                    for (int d = 0; d < 2; d++) {
-                        int diskSegs = opt ? 22 : 40;
-                        double r = (1.55 + d * 0.55) * scale;
-                        for (int s = 0; s < diskSegs; s++) {
-                            double a1 = (Math.PI * 2 * s) / diskSegs + now * (d == 0 ? 0.006 : -0.004);
-                            double a2 = (Math.PI * 2 * (s + 1)) / diskSegs + now * (d == 0 ? 0.006 : -0.004);
-                            drawLine3D(ctx, proj, x + Math.cos(a1) * r, bhY + (d * 0.08), z + Math.sin(a1) * r,
-                                    x + Math.cos(a2) * r, bhY + (d * 0.08), z + Math.sin(a2) * r, 1, withAlpha(alpha, d == 0 ? col : 0xFFFFFFFF), 1);
-                        }
-                    }
-
-                    int pts = opt ? 40 : 80;
-                    for (int i = 0; i < pts; i++) {
-                        double pull = 1.0 - ((age * 1.55 + (i % 11) * 0.085) % 1.0);
-                        double rad = pull * 3.4 * scale;
-                        double ang = i * 1.7 + now * 0.011 + (1.0 - pull) * 7.5;
-                        double py = bhY + (pull - 0.5) * 1.45 * Math.sin(i);
-                        drawVoxel3D(ctx, proj, x + Math.cos(ang) * rad, py, z + Math.sin(ang) * rad,
-                                0.95f * kScale, (i % 3 == 0) ? 0xFFFFFFFF : ((i % 2 == 0) ? col : 0xFFA855F7), 0, alpha);
-                    }
-                }
-                case 3 -> {
-                    if (age < 0.30f) {
-                        double topY = y + 12.5 * kScale;
-                        for (int bolt = 0; bolt < 4; bolt++) {
-                            double curX = x + Math.cos(bolt * 1.57) * 0.4, curZ = z + Math.sin(bolt * 1.57) * 0.4;
-                            int segs = 10;
-                            for (int s = 0; s < segs; s++) {
-                                double ny = MathHelper.lerp((s + 1) / (double) segs, topY, y + h * 0.45);
-                                double nx = x + Math.sin(s * 2.7 + ka.time + bolt * 1.3) * 0.85 * kScale;
-                                double nz = z + Math.cos(s * 2.3 + ka.time + bolt * 1.3) * 0.85 * kScale;
-                                drawLine3D(ctx, proj, curX, MathHelper.lerp(s / (double) segs, topY, y + h * 0.45), curZ,
-                                        nx, ny, nz, 3, bolt % 2 == 0 ? 0xFFFFFFFF : 0xFFFEF08A, bolt == 0 ? 2 : 1);
-                                curX = nx; curZ = nz;
-                            }
-                        }
-                    }
-                    int ashCount = opt ? 36 : 70;
-                    for (int i = 0; i < ashCount; i++) {
-                        double baseH = (i / (double) ashCount) * h;
-                        double drift = age * (0.75 + (i % 6) * 0.48) * kScale;
-                        double swirl = age * 3.8 + i;
-                        double ax = x + Math.cos(swirl) * (0.25 + drift);
-                        double ay = y + baseH + age * 1.85 * kScale;
-                        double az = z + Math.sin(swirl) * (0.25 + drift);
-                        int ashCol = age < 0.25f ? ((i % 2 == 0) ? 0xFFF97316 : 0xFFFACC15) : ((i % 3 == 0) ? 0xFF0F172A : 0xFF475569);
-                        drawVoxel3D(ctx, proj, ax, ay, az, 1.0f * kScale, ashCol, 0, alpha);
-                    }
-                }
-                case 4 -> {
-                    int pts = opt ? 36 : 68;
-                    double rad = age * 3.8 * kScale;
-                    for (int i = 0; i < pts; i++) {
-                        double phi = Math.acos(1 - 2 * ((i + 0.5) / pts));
-                        double theta = Math.PI * (1 + Math.sqrt(5)) * i + age * 3.5;
-                        double vx = Math.sin(phi) * Math.cos(theta) * rad;
-                        double vy = Math.cos(phi) * rad + h * 0.55;
-                        double vz = Math.sin(phi) * Math.sin(theta) * rad;
-                        drawVoxel3D(ctx, proj, x + vx, y + Math.max(0.05, vy), z + vz, 1.15f * kScale, (i % 3 == 0) ? 0xFFFFFFFF : col, 0, alpha);
+int col = ka.color;
+int alpha = (int) ((1.0f - age) * 255);
+switch (ka.type) {
+case 1 -> {
+int bodyA = (int) ((1.0f - age) * 210);
+for (double by = 0.1; by < h; by += 0.14) {
+drawVoxel3D(ctx, proj, x, y + by, z, 2.0f * kScale, 0xFFF1F5F9, 2, bodyA);
+}
+double targetY = y + h * 0.62;
+double flight = Math.min(1.0, age / 0.22);
+double startX = ka.srcX, startY = ka.srcY + 1.45, startZ = ka.srcZ;
+double dx = x - startX, dy = targetY - startY, dz = z - startZ;
+double len = Math.max(0.01, Math.sqrt(dx * dx + dy * dy + dz * dz));
+double nx = dx / len, ny = dy / len, nz = dz / len;
+double rx = -nz, rz = nx;
+double ux = -nx * ny, uy = nx * nx + nz * nz, uz = -nz * ny;
+double uLen = Math.max(0.01, Math.sqrt(ux * ux + uy * uy + uz * uz));
+ux /= uLen; uy /= uLen; uz /= uLen;
+for (int sp = -1; sp <= 1; sp++) {
+double offS = sp * 0.32 * kScale;
+double offY = Math.abs(sp) * 0.20 * kScale;
+double tipX = MathHelper.lerp(flight, startX + rx * offS, x + rx * (offS * 0.4));
+double tipY = MathHelper.lerp(flight, startY + offY, targetY + offY) + Math.sin(flight * Math.PI) * 0.5;
+double tipZ = MathHelper.lerp(flight, startZ + rz * offS, z + rz * (offS * 0.4));
+if (flight >= 1.0) {
+tipX += nx * 0.85 * kScale;
+tipY += ny * 0.85 * kScale;
+tipZ += nz * 0.85 * kScale;
+}
+double shaftLen = 2.6 * kScale;
+int segs = opt ? 14 : 22;
+for (int s = 0; s <= segs; s++) {
+double t = s / (double) segs;
+double sx = tipX - nx * (t * shaftLen);
+double sy = tipY - ny * (t * shaftLen);
+double sz = tipZ - nz * (t * shaftLen);
+if (t < 0.22) {
+float headScale = (float) (0.7 + (t / 0.22) * 1.35) * kScale;
+drawVoxel3D(ctx, proj, sx, sy, sz, headScale, sp == 0 ? 0xFFFFFFFF : col, 0, alpha);
+} else if (t >= 0.22 && t <= 0.27) {
+for (int g = -2; g <= 2; g++) {
+double gOff = g * 0.08 * kScale;
+drawVoxel3D(ctx, proj, sx + rx * gOff, sy, sz + rz * gOff, 0.95f * kScale, 0xFFFACC15, 0, alpha);
+drawVoxel3D(ctx, proj, sx + ux * gOff, sy + uy * gOff, sz + uz * gOff, 0.95f * kScale, 0xFFFACC15, 0, alpha);
+}
+} else {
+int shaftCol = (s % 2 == 0) ? 0xFFE2E8F0 : blendColor(col, 0xFF1E293B, 0.45f);
+drawVoxel3D(ctx, proj, sx, sy, sz, 0.82f * kScale, shaftCol, 1, alpha);
 }
 }
-case 5 -> {
-int pts = opt ? 30 : 56;
+}
+if (flight >= 1.0) {
+float bAge = (age - 0.22f) / 0.78f;
+int drops = opt ? 32 : 64;
+for (int i = 0; i < drops; i++) {
+double spreadA = i * 2.39996;
+double spreadR = bAge * (0.4 + (i % 7) * 0.30) * kScale;
+double bx = x + nx * (bAge * 2.6 * kScale) + Math.cos(spreadA) * spreadR;
+double by = targetY + Math.sin(spreadA) * spreadR - bAge * bAge * 1.35 * kScale;
+double bz = z + nz * (bAge * 2.6 * kScale) + Math.sin(spreadA) * spreadR;
+drawVoxel3D(ctx, proj, bx, Math.max(y + 0.04, by), bz,
+1.15f * kScale, (i % 3 == 0) ? 0xFF7F1D1D : 0xFFEF4444, 0, alpha);
+}
+}
+}
+case 2 -> {
+double bhY = y + h * 0.68;
+float scale = (age < 0.82f ? Math.min(1.0f, age * 2.8f) : (1.0f - (age - 0.82f) * 5.5f)) * kScale;
+drawVoxel3D(ctx, proj, x, bhY, z, 4.2f * scale, 0xFF020204, 0, 255);
+drawVoxel3D(ctx, proj, x, bhY, z, 5.2f * scale, col, 2, 190);
+drawLine3D(ctx, proj, x, bhY - 2.2 * scale, z, x, bhY + 2.4 * scale, z, 16, withAlpha(alpha, 0xFFFFFFFF), 1);
+int pts = opt ? 40 : 80;
 for (int i = 0; i < pts; i++) {
-double t = i / (double) pts;
-double ang = t * Math.PI * 8 + age * 8.0;
-double rad = (0.35 + Math.sin(t * Math.PI) * 0.85) * kScale;
-double py = y + age * 4.5 * kScale + t * 2.1 * kScale;
-drawVoxel3D(ctx, proj, x + Math.cos(ang) * rad, py, z + Math.sin(ang) * rad, 1.05f * kScale, (i % 2 == 0) ? 0xFF38BDF8 : col, 0, alpha);
+double pull = 1.0 - ((age * 1.55 + (i % 11) * 0.085) % 1.0);
+double rad = pull * 3.4 * scale;
+double ang = i * 1.7 + now * 0.011 + (1.0 - pull) * 7.5;
+double py = bhY + (pull - 0.5) * 1.45 * Math.sin(i);
+drawVoxel3D(ctx, proj, x + Math.cos(ang) * rad, py, z + Math.sin(ang) * rad,
+0.95f * kScale, (i % 3 == 0) ? 0xFFFFFFFF : ((i % 2 == 0) ? col : 0xFFA855F7), 0, alpha);
 }
 }
-case 6 -> {
-int spikes = 14;
-for (int i = 0; i < spikes; i++) {
-double ang = (Math.PI * 2 * i) / spikes;
-double r = 1.45 * kScale;
-double sx = x + Math.cos(ang) * r, sz = z + Math.sin(ang) * r;
-double topH = Math.min(1.0f, age * 4.2f) * h * 1.3;
-drawLine3D(ctx, proj, sx, y, sz, x + Math.cos(ang) * 0.4 * kScale, y + topH, z + Math.sin(ang) * 0.4 * kScale, 8, withAlpha(alpha, 0xFF7DD3FC), 2);
-drawVoxel3D(ctx, proj, x + Math.cos(ang) * 0.4 * kScale, y + topH, z + Math.sin(ang) * 0.4 * kScale, 1.1f * kScale, 0xFFFFFFFF, 1, alpha);
+case 3 -> {
+if (age < 0.30f) {
+double topY = y + 12.5 * kScale;
+for (int bolt = 0; bolt < 4; bolt++) {
+double curX = x + Math.cos(bolt * 1.57) * 0.4, curZ = z + Math.sin(bolt * 1.57) * 0.4;
+int segs = 10;
+for (int s = 0; s < segs; s++) {
+double ny = MathHelper.lerp((s + 1) / (double) segs, topY, y + h * 0.45);
+double nx = x + Math.sin(s * 2.7 + ka.time + bolt * 1.3) * 0.85 * kScale;
+double nz = z + Math.cos(s * 2.3 + ka.time + bolt * 1.3) * 0.85 * kScale;
+drawLine3D(ctx, proj, curX, MathHelper.lerp(s / (double) segs, topY, y + h * 0.45), curZ,
+nx, ny, nz, 3, bolt % 2 == 0 ? 0xFFFFFFFF : 0xFFFEF08A, bolt == 0 ? 2 : 1);
+curX = nx; curZ = nz;
+}
+}
+}
+int ashCount = opt ? 36 : 70;
+for (int i = 0; i < ashCount; i++) {
+double baseH = (i / (double) ashCount) * h;
+double drift = age * (0.75 + (i % 6) * 0.48) * kScale;
+double swirl = age * 3.8 + i;
+double ax = x + Math.cos(swirl) * (0.25 + drift);
+double ay = y + baseH + age * 1.85 * kScale;
+double az = z + Math.sin(swirl) * (0.25 + drift);
+int ashCol = age < 0.25f ? ((i % 2 == 0) ? 0xFFF97316 : 0xFFFACC15) : ((i % 3 == 0) ? 0xFF0F172A : 0xFF475569);
+drawVoxel3D(ctx, proj, ax, ay, az, 1.0f * kScale, ashCol, 0, alpha);
 }
 }
 case 7 -> {
-double beamH = 14.0 * kScale;
-float width = (1.0f - age) * 1.8f * kScale;
-drawLine3D(ctx, proj, x, y, z, x, y + beamH, z, 28, withAlpha(alpha, 0xFFFFFFFF), 3);
-drawLine3D(ctx, proj, x + 0.15, y, z, x + 0.15, y + beamH, z, 20, withAlpha(alpha, col), 1);
-for (int ring = 0; ring < 7; ring++) {
-double ry = y + ((age * 10.0 + ring * 1.8) % beamH);
-drawVoxel3D(ctx, proj, x, ry, z, 2.9f * width, col, 2, alpha);
-}
-}
-case 8 -> {
-int pts = opt ? 36 : 68;
-for (int i = 0; i < pts; i++) {
-double t = i / (double) pts;
-double ang = t * Math.PI * 10 + age * 12.0;
-double rad = (0.25 + t * 2.1) * kScale;
-double py = y + t * 3.8 * kScale;
-drawVoxel3D(ctx, proj, x + Math.cos(ang) * rad, py, z + Math.sin(ang) * rad, 1.05f * kScale, (i % 2 == 0) ? 0xFFDC2626 : col, 0, alpha);
-}
-}
-case 9 -> {
-double mY = age < 0.32f ? (y + 11.0 * kScale * (1.0f - age / 0.32f)) : y + 0.25;
-double mX = age < 0.32f ? (x + 4.0 * kScale * (1.0f - age / 0.32f)) : x;
-drawVoxel3D(ctx, proj, mX, mY, z, 4.0f * kScale, 0xFFEA580C, 0, alpha);
-drawVoxel3D(ctx, proj, mX, mY + 0.35, z, 4.8f * kScale, 0xFFFACC15, 2, alpha / 2);
-if (age >= 0.32f) {
-double wave = (age - 0.32f) * 4.5 * kScale;
+double beamH = 16.0 * kScale;
+if (age < 0.20f) {
+drawLine3D(ctx, proj, x, y, z, x, y + beamH, z, 20, withAlpha(220, 0xFFEF4444), 1);
+double lockR = (1.0f - age / 0.20f) * 2.5 * kScale;
 for (int s = 0; s < 24; s++) {
 double a1 = (Math.PI * 2 * s) / 24, a2 = (Math.PI * 2 * (s + 1)) / 24;
-drawLine3D(ctx, proj, x + Math.cos(a1) * wave, y + 0.08, z + Math.sin(a1) * wave,
-x + Math.cos(a2) * wave, y + 0.08, z + Math.sin(a2) * wave, 1, withAlpha(alpha, 0xFFF97316), 2);
+drawLine3D(ctx, proj, x + Math.cos(a1) * lockR, y + 0.05, z + Math.sin(a1) * lockR,
+x + Math.cos(a2) * lockR, y + 0.05, z + Math.sin(a2) * lockR, 1, withAlpha(240, 0xFFEF4444), 1);
+}
+} else {
+float bAge = (age - 0.20f) / 0.80f;
+float width = (1.0f - bAge) * 2.4f * kScale;
+drawLine3D(ctx, proj, x, y, z, x, y + beamH, z, 32, withAlpha(alpha, 0xFFFFFFFF), 4);
+for (int ring = 0; ring < 9; ring++) {
+double ry = y + ((bAge * 14.0 + ring * 1.6) % beamH);
+drawVoxel3D(ctx, proj, x, ry, z, 3.4f * width, col, 0, alpha);
+}
+for (int w = 0; w < 3; w++) {
+double waveR = Math.max(0.1, (bAge - w * 0.1) * 4.2 * kScale);
+for (int s = 0; s < 28; s++) {
+double a1 = (Math.PI * 2 * s) / 28, a2 = (Math.PI * 2 * (s + 1)) / 28;
+drawLine3D(ctx, proj, x + Math.cos(a1) * waveR, y + 0.06, z + Math.sin(a1) * waveR,
+x + Math.cos(a2) * waveR, y + 0.06, z + Math.sin(a2) * waveR, 1, withAlpha(alpha, w == 0 ? 0xFFFFFFFF : col), 2);
+}
+}
+}
+}
+case 10 -> {
+double portalR = Math.min(1.0f, age * 4.5f) * 1.45 * kScale;
+int pSegs = opt ? 20 : 36;
+for (int s = 0; s < pSegs; s++) {
+double a1 = (Math.PI * 2 * s) / pSegs + now * 0.004;
+double a2 = (Math.PI * 2 * (s + 1)) / pSegs + now * 0.004;
+drawLine3D(ctx, proj, x + Math.cos(a1) * portalR, y + 0.04, z + Math.sin(a1) * portalR,
+x + Math.cos(a2) * portalR, y + 0.04, z + Math.sin(a2) * portalR, 1, withAlpha(alpha, 0xFF9333EA), 2);
+drawLine3D(ctx, proj, x + Math.cos(a1) * (portalR * 0.6), y + 0.03, z + Math.sin(a1) * (portalR * 0.6),
+x + Math.cos(a2) * (portalR * 0.6), y + 0.03, z + Math.sin(a2) * (portalR * 0.6), 1, withAlpha(alpha, 0xFF09090B), 2);
+}
+float dragProgress = age < 0.35f ? 0.0f : ((age - 0.35f) / 0.65f);
+double sinkY = dragProgress * (h + 0.35);
+for (double by = 0.1; by < h; by += 0.16) {
+double curBy = y + by - sinkY;
+if (curBy >= y) {
+drawVoxel3D(ctx, proj, x, curBy, z, 1.85f * kScale, 0xFF1E1B4B, 0, alpha);
+}
+}
+int chains = 6;
+double reach = Math.min(1.0f, age / 0.32f);
+for (int c = 0; c < chains; c++) {
+double baseAng = (Math.PI * 2 * c) / chains;
+double attachH = Math.max(0.05, (0.35 + (c % 3) * 0.42) * h - sinkY);
+int links = opt ? 10 : 16;
+for (int l = 0; l <= links; l++) {
+double t = (l / (double) links) * reach;
+double wrapAng = baseAng + t * 2.2 + (age * 2.0);
+double curR = MathHelper.lerp(t, 1.25 * kScale, 0.32 * kScale);
+double lx = x + Math.cos(wrapAng) * curR;
+double ly = MathHelper.lerp(t, y + 0.04, y + attachH);
+double lz = z + Math.sin(wrapAng) * curR;
+int linkCol = (l % 2 == 0) ? 0xFFA855F7 : 0xFF334155;
+drawVoxel3D(ctx, proj, lx, ly, lz, 0.95f * kScale, linkCol, 1, alpha);
+}
+}
+}
+case 11 -> {
+float sinkProg = Math.min(1.0f, age / 0.30f);
+if (sinkProg < 1.0f) {
+for (double by = 0.1; by < h; by += 0.16) {
+double curBy = y + by - sinkProg * h;
+if (curBy >= y) {
+drawVoxel3D(ctx, proj, x, curBy, z, 1.85f * kScale, 0xFFFBCFE8, 0, (int) ((1.0f - sinkProg) * 230));
+}
+}
+}
+float grow = Math.min(1.0f, age / 0.55f);
+double treeH = grow * 2.85 * kScale;
+int trunkSegs = opt ? 12 : 20;
+for (int s = 0; s <= trunkSegs; s++) {
+double t = s / (double) trunkSegs;
+double tx = x + Math.sin(t * 2.2) * 0.18 * kScale;
+double ty = y + t * treeH;
+double tz = z + Math.cos(t * 1.8) * 0.12 * kScale;
+float thick = (float) (1.65 - t * 0.75) * kScale;
+drawVoxel3D(ctx, proj, tx, ty, tz, thick, 0xFF4A2511, 1, alpha);
+}
+if (grow > 0.45f) {
+float bloom = Math.min(1.0f, (grow - 0.45f) / 0.55f);
+double crownY = y + treeH;
+for (int b = 0; b < 4; b++) {
+double bAng = (Math.PI * 2 * b) / 4.0 + 0.4;
+for (int bs = 1; bs <= 6; bs++) {
+double bt = (bs / 6.0) * bloom;
+double bx = x + Math.cos(bAng) * bt * 1.15 * kScale;
+double by = crownY - 0.35 * kScale + bt * 0.55 * kScale;
+double bz = z + Math.sin(bAng) * bt * 1.15 * kScale;
+drawVoxel3D(ctx, proj, bx, by, bz, 0.9f * kScale, 0xFF5C2E16, 1, alpha);
+}
+}
+int leaves = opt ? 32 : 64;
+for (int i = 0; i < leaves; i++) {
+double phi = Math.acos(1 - 2 * ((i + 0.5) / leaves));
+double theta = Math.PI * (1 + Math.sqrt(5)) * i;
+double rX = Math.sin(phi) * Math.cos(theta) * 1.45 * bloom * kScale;
+double rY = Math.cos(phi) * 0.72 * bloom * kScale + 0.25 * kScale;
+double rZ = Math.sin(phi) * Math.sin(theta) * 1.45 * bloom * kScale;
+int leafCol = (i % 3 == 0) ? 0xFFF472B6 : ((i % 2 == 0) ? 0xFFF9A8D4 : 0xFFFCE7F3);
+drawVoxel3D(ctx, proj, x + rX, crownY + rY, z + rZ, 1.35f * bloom * kScale, leafCol, 0, alpha);
+}
+int petals = opt ? 20 : 40;
+for (int p = 0; p < petals; p++) {
+double fall = ((age * 1.6 + p * 0.13) % 1.0);
+double pAng = p * 2.1 + age * 4.0;
+double pRad = (0.4 + (p % 5) * 0.32) * kScale;
+double px = x + Math.cos(pAng) * pRad;
+double py = crownY + 0.3 * kScale - fall * (treeH + 0.2);
+double pz = z + Math.sin(pAng) * pRad;
+drawVoxel3D(ctx, proj, px, Math.max(y + 0.04, py), pz, 0.75f * kScale, 0xFFF472B6, 0, alpha);
 }
 }
 }
