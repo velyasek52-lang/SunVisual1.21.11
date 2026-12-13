@@ -344,7 +344,7 @@ if (client.player == null || client.world == null) return;
 Projector proj = new Projector(client);
 long now = System.currentTimeMillis();
 if (cfg.jumpCircles) {
-Iterator<PuddleSpot> pit = fullPuddles.iterator();
+Iterator<JumpRing> it = jumpRings.iterator();
 while (it.hasNext()) {
 JumpRing jr = it.next();
 float age = (now - jr.time) / 1000.0f;
