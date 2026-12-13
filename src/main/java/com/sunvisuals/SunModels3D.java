@@ -733,7 +733,6 @@ drawLine3D(ctx, proj, b.minX, b.minY, b.maxZ, b.minX, b.maxY, b.maxZ, 1, col, 0)
             double bob = Math.sin(now / 190.0) * 0.06;
             double sx = torsoX + rightX * 0.48 * sc + (gliding ? fwdX * 0.22 : backX * 0.04) * sc;
             double sy = torsoY + (gliding ? 0.18 : 0.16) + bob;
-Используйте код с осторожностью.
 double sz = torsoZ + rightZ * 0.48 * sc + (gliding ? fwdZ * 0.22 : backZ * 0.04) * sc;
 drawVoxel3D(ctx, proj, sx, sy, sz, 1.85f * sc, pCol, cfg.petTexture, 255);
 drawVoxel3D(ctx, proj, sx, sy + 0.14 * sc, sz, 1.55f * sc, blendColor(pCol, 0xFFFFFFFF, 0.2f), cfg.petTexture, 255);
