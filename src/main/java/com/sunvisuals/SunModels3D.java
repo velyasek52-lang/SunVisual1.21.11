@@ -153,7 +153,7 @@ public class SunModels3D {
     public static VictimSkinProfile extractVictimProfile(MinecraftClient client, LivingEntity entity) {
         if (entity instanceof AbstractClientPlayerEntity player) {
             try {
-                Identifier skinId = net.minecraft.client.util.DefaultSkinHelper.getSkinTextures(player.getUuid()).texture();В
+                Identifier skinId = net.minecraft.client.util.DefaultSkinHelper.getSkinTextures(player.getUuid()).texture();
                 if (SKIN_CACHE.containsKey(skinId)) return SKIN_CACHE.get(skinId);
                 Optional<Resource> res = client.getResourceManager().getResource(skinId);
                 if (res.isPresent()) {
