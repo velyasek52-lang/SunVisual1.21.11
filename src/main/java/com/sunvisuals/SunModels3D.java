@@ -5,8 +5,6 @@ import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.Camera;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.entity.EntityRenderDispatcher;
 import net.minecraft.client.render.entity.EntityRenderer;
 import net.minecraft.client.render.entity.state.EntityRenderState;
 import net.minecraft.client.util.math.MatrixStack;
@@ -22,7 +20,6 @@ import org.joml.Vector3f;
 
 import java.awt.Color;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 public class SunModels3D {
@@ -153,15 +150,16 @@ public class SunModels3D {
         if (client == null || client.player == null) return;
 
         MatrixStack matrices = context.matrices();
-        VertexConsumerProvider consumers = context.consumers();
-        if (matrices == null || consumers == null) return;
+        var queue = context.commandQueue();
+        if (matrices == null || queue == null) return;
 
         Vec3d camPos = client.gameRenderer.getCamera().getCameraPos();
-        EntityRenderDispatcher dispatcher = client.getEntityRenderDispatcher();
+        var dispatcher = client.getEntityRenderDispatcher();
         long now = System.currentTimeMillis();
         float kScale = SunVisualsClient.cfg.killEffectScale;
 
-        for (KillAnim ka : killAnims) {
+        for (int idx = 0; idx < killAnims.size(); idx++) {
+            KillAnim ka = killAnims.get(idx);
             float age = (now - ka.time) / 3100.0f;
             if (age < 0.0f || age >= 1.0f) continue;
 
@@ -226,9 +224,9 @@ public class SunModels3D {
                     tiltBack = bAge * 25f;
                 }
                 case 8 -> {
-offY = Math.sin(age * Math.PI) * 1.8 * kScale;
-double spin = age * 14.0;
-double radOff = age * 0.55 * kScale;
+                    offY = Math.sin(age * Math.PI) * 1.8 * kScale;
+                    double spin = age * 14.0;
+                    double radOff = age * 0.55 * kScale;
 offX = Math.cos(spin) * radOff;
 offZ = Math.sin(spin) * radOff;
 spinYaw = ka.yaw + age * 1080f;
@@ -265,7 +263,7 @@ if (tiltBack != 0f) {
 matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-tiltBack));
 }
 matrices.scale(scale, scale, scale);
-renderer.render(state, matrices, consumers, 15728880);
+renderer.render(state, matrices, queue, context.worldState().cameraRenderState);
 matrices.pop();
 } catch (Throwable ignored) {}
 }
@@ -407,11 +405,10 @@ if (client.player == null || client.world == null) return;
 Projector proj = new Projector(client);
 long now = System.currentTimeMillis();
 if (cfg.jumpCircles) {
-Iterator it = jumpRings.iterator();
-while (it.hasNext()) {
-JumpRing jr = it.next();
+for (int idx = jumpRings.size() - 1; idx >= 0; idx--) {
+JumpRing jr = jumpRings.get(idx);
 float age = (now - jr.time) / 1000.0f;
-if (age >= 1.0f) { it.remove(); continue; }
+if (age >= 1.0f) { jumpRings.remove(idx); continue; }
 double radius = 0.25 + age * cfg.jumpCircleRadius;
 int alpha = (int) ((1.0f - age) * 235);
 int segs = cfg.optimizeVisuals ? 24 : 44;
@@ -427,11 +424,10 @@ jr.x + Math.cos(a2) * radius, jr.y, jr.z + Math.sin(a2) * radius,
 }
 }
 if (!fullPuddles.isEmpty()) {
-Iterator pit = fullPuddles.iterator();
-while (pit.hasNext()) {
-PuddleSpot ps = pit.next();
-float age = (now - ps.time) / 10000.0f; // Лужи держатся 10 секунд
-if (age >= 1.0f) { pit.remove(); continue; }
+for (int idx = fullPuddles.size() - 1; idx >= 0; idx--) {
+PuddleSpot ps = fullPuddles.get(idx);
+float age = (now - ps.time) / 10000.0f;
+if (age >= 1.0f) { fullPuddles.remove(idx); continue; }
 float fade = age < 0.08f ? (age / 0.08f) : (age > 0.85f ? (1.0f - (age - 0.85f) / 0.15f) : 1.0f);
 int pAlpha = (int) (fade * 155);
 double r = ps.maxRadius * Math.min(1.0f, age * 8.0f);
@@ -455,11 +451,10 @@ ps.x + Math.cos(a2) * rippleR, ps.y + 0.01, ps.z + Math.sin(a2) * rippleR,
 }
 }
 if (!snowFlakes3D.isEmpty()) {
-Iterator sit = snowFlakes3D.iterator();
-while (sit.hasNext()) {
-SnowFlake3D sf = sit.next();
+for (int idx = snowFlakes3D.size() - 1; idx >= 0; idx--) {
+SnowFlake3D sf = snowFlakes3D.get(idx);
 float age = (now - sf.birth) / 6000.0f;
-if (age >= 1.0f || sf.y < client.player.getY() - 3.0) { sit.remove(); continue; }
+if (age >= 1.0f || sf.y < client.player.getY() - 3.0) { snowFlakes3D.remove(idx); continue; }
 sf.x += sf.vx + Math.sin(now * 0.002 + sf.birth) * 0.012;
 sf.y += sf.vy;
 sf.z += sf.vz + Math.cos(now * 0.002 + sf.birth) * 0.012;
@@ -744,11 +739,10 @@ drawVoxel3D(ctx, proj, sx + rightX * horn * 0.09 * sc, sy + 0.26 * sc, sz + righ
 }
 }
 private static void renderKillEffects3D(DrawContext ctx, Projector proj, long now, boolean opt, float kScale) {
-Iterator it = killAnims.iterator();
-while (it.hasNext()) {
-KillAnim ka = it.next();
+for (int idx = killAnims.size() - 1; idx >= 0; idx--) {
+KillAnim ka = killAnims.get(idx);
 float age = (now - ka.time) / 3100.0f;
-if (age >= 1.0f) { it.remove(); continue; }
+if (age >= 1.0f) { killAnims.remove(idx); continue; }
 double x = ka.x, y = ka.y, z = ka.z;
 float h = Math.max(1.5f, ka.height) * kScale;
 int col = ka.color;
