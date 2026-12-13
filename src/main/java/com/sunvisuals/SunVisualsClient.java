@@ -1412,8 +1412,7 @@ return true;
 } else if (mx < x + 130 && part != 5) {
 switch (part) {
 case 1 -> cfg.wingTexture = (cfg.wingTexture + 1) % SunModels3D.TEXTURE_STYLES.length;
-case 2 -> cfg.hatTexture = (cfg.hatTexture + 1) % SunModels3D.TEXTURE_ST
-YLES.length;
+case 2 -> cfg.hatTexture = (cfg.hatTexture + 1) % SunModels3D.TEXTURE_STYLES.length;
 case 3 -> cfg.capeTexture = (cfg.capeTexture + 1) % SunModels3D.TEXTURE_STYLES.length;
 case 4 -> cfg.petTexture = (cfg.petTexture + 1) % SunModels3D.TEXTURE_STYLES.length;
 }
