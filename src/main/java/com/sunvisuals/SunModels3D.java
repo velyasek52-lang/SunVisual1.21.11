@@ -250,7 +250,7 @@ if (client.player == null || client.world == null) return;
 Projector proj = new Projector(client);
 long now = System.currentTimeMillis();
 if (cfg.jumpCircles) {
-Iterator it = jumpRings.iterator();
+Iterator<JumpRing> it = jumpRings.iterator();
 while (it.hasNext()) {
 JumpRing jr = it.next();
 float age = (now - jr.time) / 1000.0f;
@@ -277,7 +277,7 @@ jr.x + Math.cos(a2) * rIn, jr.y, jr.z + Math.sin(a2) * rIn,
 }
 }
 if (!rainPuddles.isEmpty()) {
-Iterator pit = rainPuddles.iterator();
+Iterator<JumpRing> pit = rainPuddles.iterator();
 while (pit.hasNext()) {
 JumpRing pr = pit.next();
 float age = (now - pr.time) / 950.0f;
@@ -642,7 +642,7 @@ drawVoxel3D(ctx, proj, sx + rightX * horn * 0.09 * sc, sy + 0.26 * sc, sz + righ
 }
 }
 private static void renderKillEffects3D(DrawContext ctx, Projector proj, long now, boolean opt, float kScale) {
-Iterator it = killAnims.iterator();
+Iterator<KillAnim> it = killAnims.iterator();
 while (it.hasNext()) {
 KillAnim ka = it.next();
 float age = (now - ka.time) / 3000.0f;
