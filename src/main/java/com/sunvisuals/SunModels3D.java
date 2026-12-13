@@ -153,7 +153,7 @@ public class SunModels3D {
     public static VictimSkinProfile extractVictimProfile(MinecraftClient client, LivingEntity entity) {
         if (entity instanceof AbstractClientPlayerEntity player) {
             try {
-                Identifier skinId = net.minecraft.client.util.DefaultSkinHelper.getSkinTextures(player.getUuid()).texture();
+                Identifier skinId = player.getSkin().body().texturePath();
                 if (SKIN_CACHE.containsKey(skinId)) return SKIN_CACHE.get(skinId);
                 Optional<Resource> res = client.getResourceManager().getResource(skinId);
                 if (res.isPresent()) {
@@ -371,7 +371,7 @@ jr.x + Math.cos(a2) * rIn, jr.y, jr.z + Math.sin(a2) * rIn,
 }
 }
 if (!fullPuddles.isEmpty()) {
-Iterator pit = fullPuddles.iterator();
+Iterator<PuddleSpot> pit = fullPuddles.iterator();
 while (pit.hasNext()) {
 PuddleSpot ps = pit.next();
 float age = (now - ps.time) / 3500.0f;
