@@ -153,7 +153,7 @@ public class SunModels3D {
     public static VictimSkinProfile extractVictimProfile(MinecraftClient client, LivingEntity entity) {
         if (entity instanceof AbstractClientPlayerEntity player) {
             try {
-                Identifier skinId = player.getSkinTextures().texture();
+                Identifier skinId = net.minecraft.client.util.DefaultSkinHelper.getSkinTextures(player.getUuid()).texture();В
                 if (SKIN_CACHE.containsKey(skinId)) return SKIN_CACHE.get(skinId);
                 Optional<Resource> res = client.getResourceManager().getResource(skinId);
                 if (res.isPresent()) {
@@ -344,7 +344,7 @@ if (client.player == null || client.world == null) return;
 Projector proj = new Projector(client);
 long now = System.currentTimeMillis();
 if (cfg.jumpCircles) {
-Iterator it = jumpRings.iterator();
+Iterator<PuddleSpot> pit = fullPuddles.iterator();
 while (it.hasNext()) {
 JumpRing jr = it.next();
 float age = (now - jr.time) / 1000.0f;
@@ -399,7 +399,7 @@ ps.x + Math.cos(a2) * rippleR, ps.y + 0.01, ps.z + Math.sin(a2) * rippleR,
 }
 }
 if (!snowFlakes3D.isEmpty()) {
-Iterator sit = snowFlakes3D.iterator();
+Iterator<SnowFlake3D> sit = snowFlakes3D.iterator();
 while (sit.hasNext()) {
 SnowFlake3D sf = sit.next();
 float age = (now - sf.birth) / 4500.0f;
@@ -849,7 +849,7 @@ drawVoxel3D(ctx, proj, sx + rightX * horn * 0.09 * sc, sy + 0.26 * sc, sz + righ
 }
 }
 private static void renderKillEffects3D(DrawContext ctx, Projector proj, long now, boolean opt, float kScale) {
-Iterator it = killAnims.iterator();
+Iterator<KillAnim> it = killAnims.iterator();
 while (it.hasNext()) {
 KillAnim ka = it.next();
 float age = (now - ka.time) / 3100.0f;
