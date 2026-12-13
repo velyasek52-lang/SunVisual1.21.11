@@ -926,7 +926,6 @@ if (loaded != null) cfg = loaded;
 
             if (inBox(mx, my, btnX, btnY, btnW, btnH)) { this.client.setScreen(new SelectWorldScreen(this)); return true; }
             if (inBox(mx, my, btnX, btnY + 28, btnW, btnH)) { this.client.setScreen(new MultiplayerScreen(this)); return true; }
-Используйте код с осторожностью.
 if (inBox(mx, my, btnX, btnY + 56, btnW, btnH)) { this.client.setScreen(new OptionsScreen(this, this.client.options)); return true; }
 if (inBox(mx, my, btnX, btnY + 84, btnW, btnH)) { this.client.scheduleStop(); return true; }
 if (inBox(mx, my, 14, h - 32, 182, 22)) { cfg.bgIndex = (cfg.bgIndex + 1) % BG_NAMES.length; saveConfig(MAIN_CONFIG_FILE); return true; }
