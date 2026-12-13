@@ -45,6 +45,8 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.InputStreamReader;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -72,18 +74,15 @@ public class SunVisualsClient implements ClientModInitializer {
         public boolean entityEsp = false;
         public boolean hitMarkers = true;
         public boolean damageIndicator = true;
-        public int visualWeatherType = 1;
 
         public boolean atmosphereEnabled = true;
+        public int atmosphereWeatherMode = 1; // 0=Выкл, 1=Снег, 2=Дождь + Лужи, 3=Просто Дождь, 4=Солнце
         public boolean skyTint = true;
         public float skyHue = 0.92f;
         public float skyAlpha = 0.24f;
         public boolean fogEnabled = true;
         public float fogHue = 0.78f;
         public float fogAlpha = 0.16f;
-        public boolean realSnow = false;
-        public boolean realGrassSpores = true;
-        public boolean realRainSplashes = false;
         public boolean fullbright = true;
         public int timePreset = 0;
 
@@ -110,8 +109,8 @@ public class SunVisualsClient implements ClientModInitializer {
 
         public float cosmeticScale = 1.0f;
 
-        public int killEffectType = 10;
-        public float killEffectScale = 1.25f;
+        public int killEffectType = 1;
+        public float killEffectScale = 1.2f;
         public int killEffectColorMode = 0;
         public int killEffectCustomColor = 0xFFEF4444;
 
@@ -148,7 +147,7 @@ public class SunVisualsClient implements ClientModInitializer {
 
     public static String activeProfileName = "default";
 
-    public static final String[] VISUAL_WEATHER = {"Выкл", "Сакура", "Снег", "Дождь", "Звёзды", "Искры"};
+    public static final String[] ATMO_WEATHER_NAMES = {"Выкл", "Снег", "Дождь + Лужи", "Просто Дождь", "Солнце"};
     public static final String[] TIME_NAMES = {"Закат", "Ночь", "День", "Рассвет"};
     public static final String[] COLOR_MODES = {"Палитра модели", "Свой цвет", "Rainbow RGB"};
     public static final String[] HIT_SOUNDS = {"Выкл", "Bell Ding", "XP Orb", "Crystal Note", "Pop Hit", "Custom WAV"};
@@ -201,14 +200,15 @@ public class SunVisualsClient implements ClientModInitializer {
     public static long lastHitMarkerTime = 0;
     public static float lastDamageDealt = 0f;
     public static volatile String currentTrack = "";
-    private static float wmAnimWidth = 240f;
+    private static float wmAnimWidth = 175f;
     private static boolean wasOnGround = true;
 
-    private static final long bootTime = System.currentTimeMillis();
+    private static long bootTime = 0;
     private static final Random phraseRand = new Random();
     private static String aiPetMessage = "";
     private static long aiPetMsgTime = 0;
     private static long lastAutoGgTime = 0;
+    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
 
     private static final List<Long> lmbClicks = new ArrayList<>();
     private static final List<Long> rmbClicks = new ArrayList<>();
@@ -236,8 +236,8 @@ public class SunVisualsClient implements ClientModInitializer {
         Thread mediaThread = new Thread(() -> {
             while (true) {
                 try {
-                    currentTrack = (cfg.watermark && cfg.watermarkMusic) ? fetchMediaTitleSafe() : "";
-                    Thread.sleep(2000);
+currentTrack = (cfg.watermark && cfg.watermarkMusic) ? fetchMediaTitleSafe() : "";
+Thread.sleep(2000);
 } catch (Exception ignored) {}
 }
 }, "SunVisuals-MediaWatcher");
@@ -245,6 +245,7 @@ mediaThread.setDaemon(true);
 mediaThread.start();
 ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
 if (cfg.customMenu && screen instanceof TitleScreen && !(screen instanceof ModernTitleScreen)) {
+if (bootTime == 0) bootTime = System.currentTimeMillis();
 client.setScreen(new ModernTitleScreen());
 }
 });
@@ -283,51 +284,49 @@ rmbClicks.removeIf(t -> now - t > 1000L);
 if (cfg.atmosphereEnabled && cfg.fullbright && client.options.getGamma().getValue() < 12.0) {
 client.options.getGamma().setValue(12.0);
 }
-if (cfg.visualWeatherType > 0) {
-int pCount = cfg.optimizeVisuals ? 3 : 7;
+if (cfg.atmosphereEnabled && cfg.atmosphereWeatherMode > 0) {
+int pCount = cfg.optimizeVisuals ? 4 : 11;
+switch (cfg.atmosphereWeatherMode) {
+case 1 -> { // Снег
 for (int i = 0; i < pCount; i++) {
-double px = client.player.getX() + (Math.random() - 0.5) * 18.0;
-double py = client.player.getY() + 1.5 + Math.random() * 8.0;
-double pz = client.player.getZ() + (Math.random() - 0.5) * 18.0;
-var pt = switch (cfg.visualWeatherType) {
-case 1 -> ParticleTypes.CHERRY_LEAVES;
-case 2 -> ParticleTypes.SNOWFLAKE;
-case 3 -> ParticleTypes.FALLING_WATER;
-case 4 -> ParticleTypes.END_ROD;
-default -> ParticleTypes.FLAME;
-};
-double vy = cfg.visualWeatherType == 3 ? -0.35 : -0.04;
-client.world.addParticleClient(pt, px, py, pz, 0.0, vy, 0.0);
-}
-}
-if (cfg.atmosphereEnabled) {
-if (cfg.realSnow) {
-int sCount = cfg.optimizeVisuals ? 5 : 12;
-for (int i = 0; i < sCount; i++) {
 double px = client.player.getX() + (Math.random() - 0.5) * 22.0;
 double py = client.player.getY() + Math.random() * 10.0;
 double pz = client.player.getZ() + (Math.random() - 0.5) * 22.0;
 client.world.addParticleClient(ParticleTypes.SNOWFLAKE, px, py, pz, (Math.random() - 0.5) * 0.04, -0.05, (Math.random() - 0.5) * 0.04);
 }
 }
-if (cfg.realGrassSpores) {
-int gCount = cfg.optimizeVisuals ? 3 : 8;
-for (int i = 0; i < gCount; i++) {
-double px = client.player.getX() + (Math.random() - 0.5) * 16.0;
-double py = client.player.getY() + Math.random() * 1.6;
-double pz = client.player.getZ() + (Math.random() - 0.5) * 16.0;
-client.world.addParticleClient(ParticleTypes.SPORE_BLOSSOM_AIR, px, py, pz, 0.0, 0.02, 0.0);
-}
-}
-if (cfg.realRainSplashes) {
-int rCount = cfg.optimizeVisuals ? 6 : 14;
-for (int i = 0; i < rCount; i++) {
+case 2 -> { // Дождь + Лужи
+for (int i = 0; i < pCount; i++) {
 double px = client.player.getX() + (Math.random() - 0.5) * 20.0;
 double py = client.player.getY() + 2.0 + Math.random() * 9.0;
 double pz = client.player.getZ() + (Math.random() - 0.5) * 20.0;
 client.world.addParticleClient(ParticleTypes.FALLING_WATER, px, py, pz, 0.0, -0.45, 0.0);
 if (i % 3 == 0) {
-client.world.addParticleClient(ParticleTypes.SPLASH, px, client.player.getY() + 0.1, pz, 0.0, 0.08, 0.0);
+double gx = client.player.getX() + (Math.random() - 0.5) * 14.0;
+double gz = client.player.getZ() + (Math.random() - 0.5) * 14.0;
+double gy = client.player.getY() + 0.04;
+client.world.addParticleClient(ParticleTypes.SPLASH, gx, gy, gz, 0.0, 0.08, 0.0);
+if (SunModels3D.rainPuddles.size() < 28 && Math.random() < 0.35) {
+SunModels3D.rainPuddles.add(new SunModels3D.JumpRing(gx, gy, gz, now, 0xFF7DD3FC));
+}
+}
+}
+}
+case 3 -> { // Просто Дождь
+for (int i = 0; i < pCount; i++) {
+double px = client.player.getX() + (Math.random() - 0.5) * 20.0;
+double py = client.player.getY() + 2.0 + Math.random() * 9.0;
+double pz = client.player.getZ() + (Math.random() - 0.5) * 20.0;
+client.world.addParticleClient(ParticleTypes.FALLING_WATER, px, py, pz, 0.0, -0.42, 0.0);
+}
+}
+case 4 -> { // Солнце
+int sCount = cfg.optimizeVisuals ? 3 : 6;
+for (int i = 0; i < sCount; i++) {
+double px = client.player.getX() + (Math.random() - 0.5) * 18.0;
+double py = client.player.getY() + 0.5 + Math.random() * 6.0;
+double pz = client.player.getZ() + (Math.random() - 0.5) * 18.0;
+client.world.addParticleClient(ParticleTypes.END_ROD, px, py, pz, (Math.random() - 0.5) * 0.02, 0.02, (Math.random() - 0.5) * 0.02);
 }
 }
 }
@@ -381,7 +380,13 @@ int accent = getAccentColor();
 if (cfg.atmosphereEnabled) {
 int sh = client.getWindow().getScaledHeight();
 int sw = client.getWindow().getScaledWidth();
-if (cfg.skyTint) {
+if (cfg.atmosphereWeatherMode == 4) {
+int sunAlpha = 68;
+for (int y = 0; y < sh / 2; y += 6) {
+int a = (int) (sunAlpha * (1.0f - (y / (float) (sh / 2))));
+if (a > 1) ctx.fill(0, y, sw, y + 6, SunModels3D.withAlpha(a, 0xFDE047));
+}
+} else if (cfg.skyTint) {
 int skyRgb = Color.HSBtoRGB(cfg.skyHue, 0.72f, 0.95f) & 0x00FFFFFF;
 int topAlpha = (int) (cfg.skyAlpha * 145);
 for (int y = 0; y < sh / 2; y += 6) {
@@ -403,7 +408,7 @@ if (cfg.nameBadge && !client.options.getPerspective().isFirstPerson()) {
 renderSelfNameBadge(ctx, client, client.player, accent);
 }
 if (cfg.customCrosshair && client.options.getPerspective().isFirstPerson()) renderCustomCrosshair(ctx, client, accent);
-if (cfg.watermark) renderCenteredWatermark(ctx, client, accent);
+if (cfg.watermark) renderDynamicIslandWatermark(ctx, client, accent);
 if (cfg.keystrokes) renderCsKeystrokes(ctx, client, accent);
 if (cfg.aiPetType > 0) renderAiMascotHud(ctx, client, accent);
 if (cfg.targetHud) {
@@ -437,52 +442,36 @@ drawSmoothRect(ctx, bx, by, pillW, 14, 7, 0xCC0D0E14);
 SunModels3D.drawPlayerBadge2D(ctx, bx + 3, by + 2, 10, accent);
 drawCleanText(ctx, client, name, bx + 16, by + 3, 0xFFFFFFFF, false);
 }
-private void renderCenteredWatermark(DrawContext ctx, MinecraftClient client, int accent) {
-int fps = client.getCurrentFps();
-int ping = 0;
-if (client.getNetworkHandler() != null && client.player != null && client.getNetworkHandler().getPlayerListEntry(client.player.getUuid()) != null) {
-ping = client.getNetworkHandler().getPlayerListEntry(client.player.getUuid()).getLatency();
-}
-int activeCount = 0;
-if (cfg.cosmeticsEnabled) activeCount++;
-if (cfg.jumpCircles) activeCount++;
-if (cfg.playerTrails) activeCount++;
-if (cfg.chinaHat) activeCount++;
-if (cfg.auraRings) activeCount++;
-if (cfg.atmosphereEnabled) activeCount++;
-String user = client.player.getName().getString();
+private void renderDynamicIslandWatermark(DrawContext ctx, MinecraftClient client, int accent) {
+String timeStr = LocalTime.now().format(TIME_FMT);
+String brandStr = "SunVisuals";
+String fpsStr = client.getCurrentFps() + " fps";
 boolean hasMusic = cfg.watermarkMusic && currentTrack != null && !currentTrack.isEmpty();
-String info = hasMusic
-? ("SunVisuals  •  " + currentTrack + "  •  " + fps + " fps")
-: ("SunVisuals  •  " + user + "  •  " + fps + " fps  •  " + ping + " ms  •  " + activeCount + " active");
-int textW = (int) (client.textRenderer.getWidth(info) * 0.84f);
-float targetW = Math.min(390, Math.max(210, textW + 38));
-wmAnimWidth += (targetW - wmAnimWidth) * 0.16f;
+int timeW = (int) (client.textRenderer.getWidth(timeStr) * 0.82f);
+int brandW = (int) (client.textRenderer.getWidth(brandStr) * 0.82f) + 14;
+int fpsW = (int) (client.textRenderer.getWidth(fpsStr) * 0.82f);
+int musicW = hasMusic ? Math.min(135, (int) (client.textRenderer.getWidth(currentTrack) * 0.82f) + 16) : 0;
+float targetW = timeW + brandW + fpsW + musicW + 30;
+wmAnimWidth += (targetW - wmAnimWidth) * 0.18f;
 int w = (int) wmAnimWidth;
 int h = 22;
 int x = (client.getWindow().getScaledWidth() - w) / 2;
 int y = 9;
-drawSmoothRect(ctx, x - 1, y - 1, w + 2, h + 2, 11, SunModels3D.withAlpha(75, accent));
-drawSmoothRect(ctx, x, y, w, h, 10, 0xE60D0E15);
-SunModels3D.drawPlayerBadge2D(ctx, x + 5, y + 4, 14, accent);
-int clipX = x + 24;
-int clipW = w - (hasMusic ? 38 : 30);
-ctx.enableScissor(clipX, y, clipX + clipW, y + h);
-if (hasMusic && textW > clipW) {
-String scroll = info + "   •   " + info;
-int loopW = (int) (client.textRenderer.getWidth(info + "   •   ") * 0.84f);
-int off = (int) ((System.currentTimeMillis() / 32L) % Math.max(1, loopW));
-drawCleanText(ctx, client, scroll, clipX - off, y + 7, 0xFFFFFFFF, false);
-} else {
-drawCleanText(ctx, client, info, clipX, y + 7, 0xFFFFFFFF, false);
-}
-ctx.disableScissor();
+drawSmoothRect(ctx, x - 1, y - 1, w + 2, h + 2, 12, SunModels3D.withAlpha(65, accent));
+drawSmoothRect(ctx, x, y, w, h, 11, 0xDC0B0C12);
+int curX = x + 9;
+drawCleanText(ctx, client, timeStr, curX, y + 7, 0xFFE2E8F0, false);
+curX += timeW + 7;
+drawSmoothRect(ctx, curX, y + 3, brandW, 16, 8, 0xFF1E202C);
+drawCleanText(ctx, client, brandStr, curX + brandW / 2, y + 7, 0xFFFFFFFF, true);
+curX += brandW + 7;
+drawCleanText(ctx, client, fpsStr, curX, y + 7, 0xFFE2E8F0, false);
+curX += fpsW + 7;
 if (hasMusic) {
-int eqX = x + w - 14;
-for (int b = 0; b < 3; b++) {
-int bh = 3 + (int) ((Math.sin(System.currentTimeMillis() / 130.0 + b * 1.6) + 1.0) * 4.5);
-ctx.fill(eqX + b * 3, y + 16 - bh, eqX + b * 3 + 2, y + 16, accent);
-}
+int clipW = Math.max(20, (x + w - 8) - curX);
+ctx.enableScissor(curX, y, curX + clipW, y + h);
+drawCleanText(ctx, client, "♪ " + currentTrack, curX, y + 7, accent, false);
+ctx.disableScissor();
 }
 }
 private void renderCsKeystrokes(DrawContext ctx, MinecraftClient client, int accent) {
@@ -528,10 +517,10 @@ drawCleanText(ctx, client, String.format("-%.1f", lastDamageDealt), cx + 12, cy 
 }
 }
 private void renderRoundedTargetHud(DrawContext ctx, MinecraftClient client, LivingEntity target, int accent) {
-int w = 162, h = 46;
-drawSmoothRect(ctx, cfg.hudX - 1, cfg.hudY - 1, w + 2, h + 2, 14, SunModels3D.withAlpha(78, accent));
-drawSmoothRect(ctx, cfg.hudX, cfg.hudY, w, h, 13, 0xE80D0E15);
-drawSmoothRect(ctx, cfg.hudX + 7, cfg.hudY + 7, 32, 32, 10, 0xFF181924);
+int w = 166, h = 46;
+drawSmoothRect(ctx, cfg.hudX - 1, cfg.hudY - 1, w + 2, h + 2, 23, SunModels3D.withAlpha(80, accent));
+drawSmoothRect(ctx, cfg.hudX, cfg.hudY, w, h, 23, 0xEA0C0D14);
+drawSmoothRect(ctx, cfg.hudX + 7, cfg.hudY + 7, 32, 32, 16, 0xFF181A26);
 String name = target.getName().getString();
 String ini = name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase();
 drawCleanText(ctx, client, ini, cfg.hudX + 23, cfg.hudY + 19, accent, true);
@@ -541,7 +530,7 @@ float maxHp = Math.max(1, target.getMaxHealth());
 float ratio = Math.min(1.0f, hp / maxHp);
 int bx = cfg.hudX + 46, by = cfg.hudY + 24, bw = 106, bh = 13;
 drawSmoothRect(ctx, bx, by, bw, bh, 6, 0xFF1E202E);
-if (hp > 0) drawSmoothRect(ctx, bx, by, Math.max(10, (int) (bw * ratio)), bh, 6, accent);
+if (hp > 0) drawSmoothRect(ctx, bx, by, Math.max(12, (int) (bw * ratio)), bh, 6, accent);
 drawCleanText(ctx, client, String.format("%.1f HP", hp), bx + bw / 2, by + 3, 0xFFFFFFFF, true);
 }
 private void renderAiMascotHud(DrawContext ctx, MinecraftClient client, int accent) {
@@ -555,8 +544,8 @@ case 2 -> 0xFF4285F4;
 case 3 -> 0xFF4D6BFE;
 default -> 0xFF10B981;
 };
-drawSmoothRect(ctx, px - 2, py - 2, 40, 40, 12, SunModels3D.withAlpha(80, mascotPrimary));
-drawSmoothRect(ctx, px, py, 36, 36, 11, 0xEC101119);
+drawSmoothRect(ctx, px - 2, py - 2, 40, 40, 14, SunModels3D.withAlpha(80, mascotPrimary));
+drawSmoothRect(ctx, px, py, 36, 36, 13, 0xEC101119);
 switch (cfg.aiPetType) {
 case 1 -> {
 int cBody = 0xFFD97757;
@@ -609,10 +598,14 @@ private static void onEntityKilled(MinecraftClient client, LivingEntity dead) {
 playKillSound(client);
 if (cfg.killEffectType > 0 && client.player != null) {
 int keCol = SunModels3D.resolvePartColor(cfg.killEffectColorMode, cfg.killEffectCustomColor, getAccentColor(), 0.0f);
+boolean isPlayer = dead instanceof PlayerEntity;
+int pCol = isPlayer ? 0xFF38BDF8 : 0xFF4ADE80;
+int sCol = isPlayer ? 0xFF1E3A8A : 0xFF166534;
 SunModels3D.killAnims.add(new SunModels3D.KillAnim(
 dead.getX(), dead.getY(), dead.getZ(),
 client.player.getX(), client.player.getY(), client.player.getZ(),
-dead.getHeight(), dead.getYaw(), cfg.killEffectType, System.currentTimeMillis(), keCol));
+dead.getHeight(), dead.getWidth(), dead.getYaw(), isPlayer,
+pCol, sCol, cfg.killEffectType, System.currentTimeMillis(), keCol));
 }
 if (cfg.aiPetType > 0) {
 String targetName = dead.getName().getString();
@@ -1055,9 +1048,9 @@ int gap = 8;
 int colW = (w - gap) / 2;
 drawSmoothRect(ctx, x, y, colW, h, 10, 0xFF14151E);
 drawSmoothRect(ctx, x + colW + gap, y, colW, h, 10, 0xFF14151E);
-drawCleanText(ctx, this.client, "ИНТЕРФЕЙС (HUD)", x + 8, y + 7, accent, false);
-drawCleanText(ctx, this.client, "МИР И ПОГОДА", x + colW + gap + 8, y + 7, accent, false);
-String[] leftNames = {"Watermark (По центру)", "Target HUD", "Keystrokes + CPS", "Custom Crosshair", "Hit Markers"};
+drawCleanText(ctx, this.client, "DYNAMIC ISLAND И HUD", x + 8, y + 7, accent, false);
+drawCleanText(ctx, this.client, "3D ВИЗУАЛЫ", x + colW + gap + 8, y + 7, accent, false);
+String[] leftNames = {"Dynamic Island (Пилюля)", "Target HUD (Круглый)", "Keystrokes + CPS", "Custom Crosshair", "Hit Markers"};
 boolean[] leftVals = {cfg.watermark, cfg.targetHud, cfg.keystrokes, cfg.customCrosshair, cfg.hitMarkers};
 String[] rightNames = {"NameTag Badge (Свой)", "3D Jump Circles", "Neon Trails", "3D China Hat", "Orbit Aura Rings"};
 boolean[] rightVals = {cfg.nameBadge, cfg.jumpCircles, cfg.playerTrails, cfg.chinaHat, cfg.auraRings};
@@ -1068,11 +1061,10 @@ drawGridModuleCard(ctx, x + colW + gap + 6, ry, colW - 12, rightNames[i], rightV
 }
 int botY = y + 142;
 drawSubSlider(ctx, x + 6, botY, colW - 12, "Размер прицела", cfg.crosshairSize + " px", (cfg.crosshairSize - 2) / 10.0f, accent);
-drawCycleRow(ctx, x + colW + gap + 6, botY, colW - 12, "Погода (Дождь/Снег/Сакура)", VISUAL_WEATHER[cfg.visualWeatherType], mx, my, accent);
-drawCycleRow(ctx, x + 6, botY + 26, colW - 12, "Плеер в Watermark", cfg.watermarkMusic ? "Вкл" : "Выкл", mx, my, accent);
-drawSubSlider(ctx, x + colW + gap + 6, botY + 26, colW - 12, "Радиус Jump Circles", String.format("%.1f м", cfg.jumpCircleRadius), (cfg.jumpCircleRadius - 0.8f) / 1.8f, accent);
+drawSubSlider(ctx, x + colW + gap + 6, botY, colW - 12, "Радиус Jump Circles", String.format("%.1f м", cfg.jumpCircleRadius), (cfg.jumpCircleRadius - 0.8f) / 1.8f, accent);
+drawCycleRow(ctx, x + 6, botY + 26, colW - 12, "Музыка в Dynamic Island", cfg.watermarkMusic ? "Вкл" : "Выкл", mx, my, accent);
+drawSubSlider(ctx, x + colW + gap + 6, botY + 26, colW - 12, "Длина шлейфа (Trails)", String.format("%.1f с", cfg.trailLength), (cfg.trailLength - 0.3f) / 1.5f, accent);
 drawCycleRow(ctx, x + 6, botY + 50, colW - 12, "Счётчик CPS", cfg.keystrokesCps ? "Вкл" : "Выкл", mx, my, accent);
-drawSubSlider(ctx, x + colW + gap + 6, botY + 50, colW - 12, "Длина шлейфа (Trails)", String.format("%.1f с", cfg.trailLength), (cfg.trailLength - 0.3f) / 1.5f, accent);
 }
 private void renderAtmosphereColumns(DrawContext ctx, int x, int y, int w, int h, int mx, int my, int accent) {
 int gap = 8;
@@ -1080,7 +1072,7 @@ int colW = (w - gap) / 2;
 drawSmoothRect(ctx, x, y, colW, h, 10, 0xFF14151E);
 drawSmoothRect(ctx, x + colW + gap, y, colW, h, 10, 0xFF14151E);
 drawCleanText(ctx, this.client, "НЕБО И ТУМАН", x + 8, y + 7, accent, false);
-drawCleanText(ctx, this.client, "НАСТОЯЩАЯ ПРИРОДА", x + colW + gap + 8, y + 7, accent, false);
+drawCleanText(ctx, this.client, "ПОГОДА И ПРИРОДА", x + colW + gap + 8, y + 7, accent, false);
 drawGridModuleCard(ctx, x + 6, y + 22, colW - 12, "Atmosphere Engine", cfg.atmosphereEnabled, mx, my, accent);
 drawGridModuleCard(ctx, x + 6, y + 46, colW - 12, "Цвет неба (Sky Tint)", cfg.skyTint, mx, my, accent);
 drawSubSlider(ctx, x + 6, y + 72, colW - 12, "Оттенок неба", (int) (cfg.skyHue * 360) + "°", cfg.skyHue, Color.HSBtoRGB(cfg.skyHue, 0.8f, 1f) | 0xFF000000);
@@ -1088,11 +1080,9 @@ drawSubSlider(ctx, x + 6, y + 98, colW - 12, "Яркость неба", (int) (c
 drawGridModuleCard(ctx, x + 6, y + 126, colW - 12, "Атмосферный туман (Fog)", cfg.fogEnabled, mx, my, accent);
 drawSubSlider(ctx, x + 6, y + 152, colW - 12, "Оттенок тумана", (int) (cfg.fogHue * 360) + "°", cfg.fogHue, Color.HSBtoRGB(cfg.fogHue, 0.7f, 1f) | 0xFF000000);
 drawSubSlider(ctx, x + 6, y + 178, colW - 12, "Плотность тумана", (int) (cfg.fogAlpha * 100) + "%", cfg.fogAlpha / 0.5f, accent);
-drawGridModuleCard(ctx, x + colW + gap + 6, y + 22, colW - 12, "Настоящий Снег (Снежинки)", cfg.realSnow, mx, my, accent);
-drawGridModuleCard(ctx, x + colW + gap + 6, y + 46, colW - 12, "Живая Трава / Споры у земли", cfg.realGrassSpores, mx, my, accent);
-drawGridModuleCard(ctx, x + colW + gap + 6, y + 70, colW - 12, "Ливень с брызгами от земли", cfg.realRainSplashes, mx, my, accent);
-drawGridModuleCard(ctx, x + colW + gap + 6, y + 94, colW - 12, "Fullbright (Светло)", cfg.fullbright, mx, my, accent);
-drawCycleRow(ctx, x + colW + gap + 6, y + 120, colW - 12, "Время суток", TIME_NAMES[cfg.timePreset], mx, my, accent);
+drawCycleRow(ctx, x + colW + gap + 6, y + 22, colW - 12, "Погода (Снег/Дождь/Лужи)", ATMO_WEATHER_NAMES[cfg.atmosphereWeatherMode], mx, my, accent);
+drawGridModuleCard(ctx, x + colW + gap + 6, y + 48, colW - 12, "Fullbright (Светло)", cfg.fullbright, mx, my, accent);
+drawCycleRow(ctx, x + colW + gap + 6, y + 74, colW - 12, "Время суток", TIME_NAMES[cfg.timePreset], mx, my, accent);
 }
 private void renderMiscColumns(DrawContext ctx, int x, int y, int w, int h, int mx, int my, int accent) {
 int gap = 8;
@@ -1137,24 +1127,25 @@ drawSubSlider(ctx, x + 10, ry + 44, w - 20, "Общий размер 3D-моде
 }
 private void renderSingleKillEffectsModule(DrawContext ctx, int x, int y, int w, int h, int mx, int my, int accent) {
 drawSmoothRect(ctx, x, y, w, h, 10, 0xFF14151E);
-drawGridModuleCard(ctx, x + 8, y + 8, w - 16, "Shader 3D Kill Effects (Единый модуль эффектов)", cfg.killEffectType > 0, mx, my, accent);
+drawGridModuleCard(ctx, x + 8, y + 8, w - 16, "Shader 3D Kill Effects (С 3D-моделькой жертвы)", cfg.killEffectType > 0, mx, my, accent);
 drawCycleRow(ctx, x + 10, y + 36, w - 20, "Выбранный 3D-эффект (14 шт)", SunModels3D.KILL_EFFECT_NAMES[cfg.killEffectType], mx, my, accent);
 drawTextureAndColorBar(ctx, x + 14, y + 58, w - 28, -1, cfg.killEffectColorMode, cfg.killEffectCustomColor, accent);
-drawSubSlider(ctx, x + 10, y + 80, w - 20, "Масштаб 3D-анимации", String.format("%.1fx", cfg.killEffectScale), (cfg.killEffectScale - 0.7f) / 1.1f, accent);
+drawSubSlider(ctx, x + 10, y + 80, w - 20, "Масштаб 3D-анимации и модельки", String.format("%.1fx", cfg.killEffectScale), (cfg.killEffectScale - 0.7f) / 1.1f, accent);
 drawCycleRow(ctx, x + 10, y + 106, w - 20, "Предпросмотр в мире перед собой", "[Запустить 3D-тест]", mx, my, accent);
 drawSmoothRect(ctx, x + 10, y + 132, w - 20, 72, 9, 0xFF101118);
 drawCleanText(ctx, this.client, "Механика выбранного эффекта:", x + 18, y + 140, accent, false);
 String desc = switch (cfg.killEffectType) {
-case 1 -> "В силуэт противника летят 3 объёмных 3D-копья, пробивают его и выбивают кровь.";
-case 2 -> "Открывается чёрная дыра с двойным диском, затягивающая частицы внутрь.";
-case 3 -> "С неба бьют 4 молнии, и тело рассыпается в хлопья тлеющего пепла.";
-case 7 -> "Лазер наведения и мощный орбитальный плазменный столб с неба.";
-case 10 -> "Из разлома в полу вырываются 6 цепей бездны и утаскивают убитого под пол.";
-case 11 -> "Противник уходит под пол, и на его месте вырастает цветущая сакура.";
-default -> "Крупная 3D-анимация частиц и лучей на месте убийства противника.";
+case 1 -> "Объёмное 3D-копьё с текстурой древка летит в модельку игрока/моба и пробивает её.";
+case 2 -> "Чёрная дыра скручивает и засасывает саму 3D-модельку убитого в центр.";
+case 3 -> "Молния бьёт в модельку жертвы и сжигает её в хлопья тлеющего пепла.";
+case 6 -> "С неба падает 3D-клетка на модельку жертвы и замораживает её в лёд.";
+case 7 -> "Орбитальный лазер с неба раскаляет и испаряет 3D-модельку жертвы.";
+case 10 -> "Из-под пола вырываются 6 цепей бездны и утаскивают модельку под землю.";
+case 11 -> "Моделька уходит под пол, а на её месте вырастает цветущая 3D-сакура.";
+default -> "Объёмная 3D-анимация вокруг модельки убитого противника.";
 };
 drawCleanText(ctx, this.client, this.textRenderer.trimToWidth(desc, w - 36), x + 18, y + 156, 0xFFE2E8F0, false);
-drawCleanText(ctx, this.client, "Нажми [Запустить 3D-тест], чтобы увидеть анимацию прямо перед собой!", x + 18, y + 174, 0xFF64748B, false);
+drawCleanText(ctx, this.client, "Нажми [Запустить 3D-тест], чтобы увидеть анимацию с моделькой!", x + 18, y + 174, 0xFF64748B, false);
 }
 private void renderThemesColumns(DrawContext ctx, int x, int y, int w, int h, int mx, int my, int accent) {
 drawSmoothRect(ctx, x, y, w, h, 10, 0xFF14151E);
@@ -1241,7 +1232,7 @@ int gap = 8;
 int colW = (contentW - gap) / 2;
 editingAutoGg = false;
 editingConfigName = false;
-if (cfg.targetHud && inBox(mx, my, cfg.hudX, cfg.hudY, 162, 46)) {
+if (cfg.targetHud && inBox(mx, my, cfg.hudX, cfg.hudY, 166, 46)) {
 draggingHud = true; dragOffsetX = (int) mx - cfg.hudX; dragOffsetY = (int) my - cfg.hudY; return true;
 }
 if (cfg.keystrokes && inBox(mx, my, cfg.keysX, cfg.keysY, 75, 90)) {
@@ -1295,22 +1286,19 @@ if (inBox(mx, my, contentX + 6, botY, colW - 12, 22)) {
 float r = MathHelper.clamp((float) (mx - (contentX + 6)) / (colW - 12), 0f, 1f);
 cfg.crosshairSize = 2 + Math.round(r * 10); saveConfig(MAIN_CONFIG_FILE); return true;
 }
-if (inBox(mx, my, contentX + colW + gap + 6, botY, colW - 12, 20)) {
-cfg.visualWeatherType = (cfg.visualWeatherType + 1) % VISUAL_WEATHER.length; saveConfig(MAIN_CONFIG_FILE); return true;
+if (inBox(mx, my, contentX + colW + gap + 6, botY, colW - 12, 22)) {
+float r = MathHelper.clamp((float) (mx - (contentX + colW + gap + 6)) / (colW - 12), 0f, 1f);
+cfg.jumpCircleRadius = 0.8f + r * 1.8f; saveConfig(MAIN_CONFIG_FILE); return true;
 }
 if (inBox(mx, my, contentX + 6, botY + 26, colW - 12, 20)) {
 cfg.watermarkMusic = !cfg.watermarkMusic; saveConfig(MAIN_CONFIG_FILE); return true;
 }
 if (inBox(mx, my, contentX + colW + gap + 6, botY + 26, colW - 12, 22)) {
 float r = MathHelper.clamp((float) (mx - (contentX + colW + gap + 6)) / (colW - 12), 0f, 1f);
-cfg.jumpCircleRadius = 0.8f + r * 1.8f; saveConfig(MAIN_CONFIG_FILE); return true;
+cfg.trailLength = 0.3f + r * 1.5f; saveConfig(MAIN_CONFIG_FILE); return true;
 }
 if (inBox(mx, my, contentX + 6, botY + 50, colW - 12, 20)) {
 cfg.keystrokesCps = !cfg.keystrokesCps; saveConfig(MAIN_CONFIG_FILE); return true;
-}
-if (inBox(mx, my, contentX + colW + gap + 6, botY + 50, colW - 12, 22)) {
-float r = MathHelper.clamp((float) (mx - (contentX + colW + gap + 6)) / (colW - 12), 0f, 1f);
-cfg.trailLength = 0.3f + r * 1.5f; saveConfig(MAIN_CONFIG_FILE); return true;
 }
 }
 case 1 -> {
@@ -1329,11 +1317,9 @@ cfg.fogHue = MathHelper.clamp((float) (mx - (contentX + 6)) / (colW - 12), 0f, 1
 if (inBox(mx, my, contentX + 6, areaY + 178, colW - 12, 22)) {
 cfg.fogAlpha = MathHelper.clamp((float) (mx - (contentX + 6)) / (colW - 12), 0f, 1f) * 0.5f; saveConfig(MAIN_CONFIG_FILE); return true;
 }
-if (inBox(mx, my, contentX + colW + gap + 6, areaY + 22, colW - 12, 20)) { cfg.realSnow = !cfg.realSnow; saveConfig(MAIN_CONFIG_FILE); return true; }
-if (inBox(mx, my, contentX + colW + gap + 6, areaY + 46, colW - 12, 20)) { cfg.realGrassSpores = !cfg.realGrassSpores; saveConfig(MAIN_CONFIG_FILE); return true; }
-if (inBox(mx, my, contentX + colW + gap + 6, areaY + 70, colW - 12, 20)) { cfg.realRainSplashes = !cfg.realRainSplashes; saveConfig(MAIN_CONFIG_FILE); return true; }
-if (inBox(mx, my, contentX + colW + gap + 6, areaY + 94, colW - 12, 20)) { cfg.fullbright = !cfg.fullbright; saveConfig(MAIN_CONFIG_FILE); return true; }
-if (inBox(mx, my, contentX + colW + gap + 6, areaY + 120, colW - 12, 20)) { cfg.timePreset = (cfg.timePreset + 1) % TIME_NAMES.length; saveConfig(MAIN_CONFIG_FILE); return true; }
+if (inBox(mx, my, contentX + colW + gap + 6, areaY + 22, colW - 12, 20)) { cfg.atmosphereWeatherMode = (cfg.atmosphereWeatherMode + 1) % ATMO_WEATHER_NAMES.length; saveConfig(MAIN_CONFIG_FILE); return true; }
+if (inBox(mx, my, contentX + colW + gap + 6, areaY + 48, colW - 12, 20)) { cfg.fullbright = !cfg.fullbright; saveConfig(MAIN_CONFIG_FILE); return true; }
+if (inBox(mx, my, contentX + colW + gap + 6, areaY + 74, colW - 12, 20)) { cfg.timePreset = (cfg.timePreset + 1) % TIME_NAMES.length; saveConfig(MAIN_CONFIG_FILE); return true; }
 }
 case 2 -> {
 for (int i = 0; i < 5; i++) {
@@ -1392,10 +1378,9 @@ cfg.cosmeticScale = 0.6f + r * 0.8f; saveConfig(MAIN_CONFIG_FILE); return true;
 }
 }
 case 4 -> {
-if (inBox(mx, my, contentX + 8, areaY + 8, contentW - 16, 20)) { cfg.killEffectType = cfg.killEffectType > 0 ? 0 : 10; saveConfig(MAIN_CONFIG_FILE); return true; }
+if (inBox(mx, my, contentX + 8, areaY + 8, contentW - 16, 20)) { cfg.killEffectType = cfg.killEffectType > 0 ? 0 : 1; saveConfig(MAIN_CONFIG_FILE); return true; }
 if (inBox(mx, my, contentX + 10, areaY + 36, contentW - 20, 20)) { cfg.killEffectType = (cfg.killEffectType + 1) % SunModels3D.KILL_EFFECT_NAMES.length; saveConfig(MAIN_CONFIG_FILE); return true; }
-if (handleTexAndColorClick(mx, my, contentX + 14, areaY + 58, contentW - 28
-, 5)) { saveConfig(MAIN_CONFIG_FILE); return true; }
+if (handleTexAndColorClick(mx, my, contentX + 14, areaY + 58, contentW - 28, 5)) { saveConfig(MAIN_CONFIG_FILE); return true; }
 if (inBox(mx, my, contentX + 10, areaY + 80, contentW - 20, 20)) {
 float r = MathHelper.clamp((float) (mx - (contentX + 10)) / (contentW - 20), 0f, 1f);
 cfg.killEffectScale = 0.7f + r * 1.1f; saveConfig(MAIN_CONFIG_FILE); return true;
@@ -1404,10 +1389,12 @@ if (inBox(mx, my, contentX + 10, areaY + 106, contentW - 20, 20) && this.client 
 Vec3d pPos = new Vec3d(this.client.player.getX(), this.client.player.getY(), this.client.player.getZ());
 Vec3d pos = pPos.add(this.client.player.getRotationVector().multiply(3.2));
 int keCol = SunModels3D.resolvePartColor(cfg.killEffectColorMode, cfg.killEffectCustomColor, getAccentColor(), 0.0f);
-SunModels3D.killAnims.add(new SunModels3D.KillAnim(
+SunModels3D.killAnims.add(
+new SunModels3D.KillAnim(
 pos.x, this.client.player.getY(), pos.z,
 this.client.player.getX(), this.client.player.getY(), this.client.player.getZ(),
-1.8f, this.client.player.getYaw(), Math.max(1, cfg.killEffectType), System.currentTimeMillis(), keCol));
+1.8f, 0.6f, this.client.player.getYaw() + 180f, true,
+0xFF38BDF8, 0xFF1E3A8A, Math.max(1, cfg.killEffectType), System.currentTimeMillis(), keCol));
 return true;
 }
 }
