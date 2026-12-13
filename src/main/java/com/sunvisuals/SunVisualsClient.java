@@ -76,7 +76,7 @@ public class SunVisualsClient implements ClientModInitializer {
         public boolean damageIndicator = true;
 
         public boolean atmosphereEnabled = true;
-        public int atmosphereWeatherMode = 1; // 0=Выкл, 1=Снег, 2=Дождь + Лужи, 3=Просто Дождь, 4=Солнце
+        public int atmosphereWeatherMode = 1; // 0=Выкл, 1=Полный Снег, 2=Дождь + Лужи, 3=Просто Дождь, 4=Солнце
         public boolean skyTint = true;
         public float skyHue = 0.92f;
         public float skyAlpha = 0.24f;
@@ -147,7 +147,7 @@ public class SunVisualsClient implements ClientModInitializer {
 
     public static String activeProfileName = "default";
 
-    public static final String[] ATMO_WEATHER_NAMES = {"Выкл", "Снег", "Дождь + Лужи", "Просто Дождь", "Солнце"};
+    public static final String[] ATMO_WEATHER_NAMES = {"Выкл", "Полный Снег", "Дождь + Лужи", "Просто Дождь", "Солнце"};
     public static final String[] TIME_NAMES = {"Закат", "Ночь", "День", "Рассвет"};
     public static final String[] COLOR_MODES = {"Палитра модели", "Свой цвет", "Rainbow RGB"};
     public static final String[] HIT_SOUNDS = {"Выкл", "Bell Ding", "XP Orb", "Crystal Note", "Pop Hit", "Custom WAV"};
@@ -285,17 +285,23 @@ if (cfg.atmosphereEnabled && cfg.fullbright && client.options.getGamma().getValu
 client.options.getGamma().setValue(12.0);
 }
 if (cfg.atmosphereEnabled && cfg.atmosphereWeatherMode > 0) {
-int pCount = cfg.optimizeVisuals ? 4 : 11;
+int pCount = cfg.optimizeVisuals ? 5 : 14;
 switch (cfg.atmosphereWeatherMode) {
-case 1 -> { // Снег
+case 1 -> { // Полный 3D Снег
 for (int i = 0; i < pCount; i++) {
 double px = client.player.getX() + (Math.random() - 0.5) * 22.0;
 double py = client.player.getY() + Math.random() * 10.0;
 double pz = client.player.getZ() + (Math.random() - 0.5) * 22.0;
 client.world.addParticleClient(ParticleTypes.SNOWFLAKE, px, py, pz, (Math.random() - 0.5) * 0.04, -0.05, (Math.random() - 0.5) * 0.04);
+if (SunModels3D.snowFlakes3D.size() < 90 && i % 2 == 0) {
+SunModels3D.snowFlakes3D.add(new SunModels3D.SnowFlake3D(
+px, py + 2.0, pz,
+(Math.random() - 0.5) * 0.015, -0.045 - Math.random() * 0.025, (Math.random() - 0.5) * 0.015,
+0.75f + (float) Math.random() * 0.65f, now));
 }
 }
-case 2 -> { // Дождь + Лужи
+}
+case 2 -> { // Дождь + Полные Лужи
 for (int i = 0; i < pCount; i++) {
 double px = client.player.getX() + (Math.random() - 0.5) * 20.0;
 double py = client.player.getY() + 2.0 + Math.random() * 9.0;
@@ -304,10 +310,10 @@ client.world.addParticleClient(ParticleTypes.FALLING_WATER, px, py, pz, 0.0, -0.
 if (i % 3 == 0) {
 double gx = client.player.getX() + (Math.random() - 0.5) * 14.0;
 double gz = client.player.getZ() + (Math.random() - 0.5) * 14.0;
-double gy = client.player.getY() + 0.04;
+double gy = client.player.getY() + 0.03;
 client.world.addParticleClient(ParticleTypes.SPLASH, gx, gy, gz, 0.0, 0.08, 0.0);
-if (SunModels3D.rainPuddles.size() < 28 && Math.random() < 0.35) {
-SunModels3D.rainPuddles.add(new SunModels3D.JumpRing(gx, gy, gz, now, 0xFF7DD3FC));
+if (SunModels3D.fullPuddles.size() < 22 && Math.random() < 0.25) {
+SunModels3D.fullPuddles.add(new SunModels3D.PuddleSpot(gx, gy, gz, 0.55 + Math.random() * 0.55, now));
 }
 }
 }
@@ -434,7 +440,7 @@ if (rel.z >= -0.1f) return;
 int sx = (int) (halfW + (rel.x / -rel.z) * projScale);
 int sy = (int) (halfH - (rel.y / -rel.z) * projScale);
 String name = p.getName().getString();
-int tw = (int) (client.textRenderer.getWidth(name) * 0.84f);
+int tw = SunFont.getWidth(client, name);
 int pillW = tw + 22;
 int bx = sx - pillW / 2;
 int by = sy - 7;
@@ -447,19 +453,18 @@ String timeStr = LocalTime.now().format(TIME_FMT);
 String brandStr = "SunVisuals";
 String fpsStr = client.getCurrentFps() + " fps";
 boolean hasMusic = cfg.watermarkMusic && currentTrack != null && !currentTrack.isEmpty();
-int timeW = (int) (client.textRenderer.getWidth(timeStr) * 0.82f);
-int brandW = (int) (client.textRenderer.getWidth(brandStr) * 0.82f) + 14;
-int fpsW = (int) (client.textRenderer.getWidth(fpsStr) * 0.82f);
-int musicW = hasMusic ? Math.min(135, (int) (client.textRenderer.getWidth(currentTrack) * 0.82f) + 16) : 0;
+int timeW = SunFont.getWidth(client, timeStr);
+int brandW = SunFont.getWidth(client, brandStr) + 14;
+int fpsW = SunFont.getWidth(client, fpsStr);
+int musicW = hasMusic ? Math.min(140, SunFont.getWidth(client, currentTrack) + 18) : 0;
 float targetW = timeW + brandW + fpsW + musicW + 30;
 wmAnimWidth += (targetW - wmAnimWidth) * 0.18f;
 int w = (int) wmAnimWidth;
 int h = 22;
 int x = (client.getWindow().getScaledWidth() - w) / 2;
 int y = 9;
-drawSmoothRect(ctx, x - 1, y - 1, w + 2, h + 2, 12, SunModels3D.withAlpha(65, accent));
-drawSmoothRect(ctx, x, y, w, h, 11, 0xDC0B0C12);
-int curX = x + 9;
+drawSmoothRect(ctx, x, y, w, h, 11, 0xE60B0C12);
+int curX = x + 10;
 drawCleanText(ctx, client, timeStr, curX, y + 7, 0xFFE2E8F0, false);
 curX += timeW + 7;
 drawSmoothRect(ctx, curX, y + 3, brandW, 16, 8, 0xFF1E202C);
@@ -468,7 +473,7 @@ curX += brandW + 7;
 drawCleanText(ctx, client, fpsStr, curX, y + 7, 0xFFE2E8F0, false);
 curX += fpsW + 7;
 if (hasMusic) {
-int clipW = Math.max(20, (x + w - 8) - curX);
+int clipW = Math.max(20, (x + w - 9) - curX);
 ctx.enableScissor(curX, y, curX + clipW, y + h);
 drawCleanText(ctx, client, "♪ " + currentTrack, curX, y + 7, accent, false);
 ctx.disableScissor();
@@ -491,8 +496,7 @@ drawCsKey(ctx, client, bx, nextY, s * 3 + g * 2, 16, "SPACE", client.options.jum
 }
 private void drawCsKey(DrawContext ctx, MinecraftClient client, int x, int y, int w, int h, String text, boolean pressed, int accent) {
 int bg = pressed ? SunModels3D.withAlpha(85, accent) : 0xD20E0F16;
-drawSmoothRect(ctx, x, y, w, h, 8, bg);
-if (pressed) ctx.fill(x + 6, y + h - 1, x + w - 6, y + h, accent);
+drawSmoothRect(ctx, x, y, w, h, Math.min(11, h / 2), bg);
 drawCleanText(ctx, client, text, x + w / 2, y + (h - 7) / 2, pressed ? accent : 0xFFCBD5E1, true);
 }
 private void renderCustomCrosshair(DrawContext ctx, MinecraftClient client, int accent) {
@@ -518,7 +522,6 @@ drawCleanText(ctx, client, String.format("-%.1f", lastDamageDealt), cx + 12, cy 
 }
 private void renderRoundedTargetHud(DrawContext ctx, MinecraftClient client, LivingEntity target, int accent) {
 int w = 166, h = 46;
-drawSmoothRect(ctx, cfg.hudX - 1, cfg.hudY - 1, w + 2, h + 2, 23, SunModels3D.withAlpha(80, accent));
 drawSmoothRect(ctx, cfg.hudX, cfg.hudY, w, h, 23, 0xEA0C0D14);
 drawSmoothRect(ctx, cfg.hudX + 7, cfg.hudY + 7, 32, 32, 16, 0xFF181A26);
 String name = target.getName().getString();
@@ -544,8 +547,7 @@ case 2 -> 0xFF4285F4;
 case 3 -> 0xFF4D6BFE;
 default -> 0xFF10B981;
 };
-drawSmoothRect(ctx, px - 2, py - 2, 40, 40, 14, SunModels3D.withAlpha(80, mascotPrimary));
-drawSmoothRect(ctx, px, py, 36, 36, 13, 0xEC101119);
+drawSmoothRect(ctx, px, py, 36, 36, 18, 0xEC101119);
 switch (cfg.aiPetType) {
 case 1 -> {
 int cBody = 0xFFD97757;
@@ -580,32 +582,30 @@ drawSmoothRect(ctx, px + 16, py + 16, 5, 4, 2, 0xFFFFFFFF);
 ctx.fill(px + 17, py + 17, px + 19, py + 19, 0xFF0A0A0E);
 }
 default -> {
-drawSmoothRect(ctx, px + 9, py + 9, 18, 18, 8, 0xFF10B981);
-drawSmoothRect(ctx, px + 13, py + 13, 10, 10, 4, 0xFF101119);
+drawSmoothRect(ctx, px + 9, py + 9, 18, 18, 9, 0xFF10B981);
+drawSmoothRect(ctx, px + 13, py + 13, 10, 10, 5, 0xFF101119);
 ctx.fill(px + 17, py + 9, px + 19, py + 27, 0xFF10B981);
 ctx.fill(px + 9, py + 17, px + 27, py + 19, 0xFF10B981);
 }
 }
 drawCleanText(ctx, client, AI_PET_NAMES[cfg.aiPetType], px + 18, py + 38, mascotPrimary, true);
 if (!aiPetMessage.isEmpty() && System.currentTimeMillis() - aiPetMsgTime < 4500) {
-int msgW = (int) (client.textRenderer.getWidth(aiPetMessage) * 0.84f) + 18;
+int msgW = SunFont.getWidth(client, aiPetMessage) + 20;
 int bx = px - msgW - 8, by = py + 7;
 drawSmoothRect(ctx, bx, by, msgW, 20, 10, 0xEA101119);
-drawCleanText(ctx, client, aiPetMessage, bx + 9, by + 6, 0xFFFFFFFF, false);
+drawCleanText(ctx, client, aiPetMessage, bx + 10, by + 6, 0xFFFFFFFF, false);
 }
 }
 private static void onEntityKilled(MinecraftClient client, LivingEntity dead) {
 playKillSound(client);
 if (cfg.killEffectType > 0 && client.player != null) {
 int keCol = SunModels3D.resolvePartColor(cfg.killEffectColorMode, cfg.killEffectCustomColor, getAccentColor(), 0.0f);
-boolean isPlayer = dead instanceof PlayerEntity;
-int pCol = isPlayer ? 0xFF38BDF8 : 0xFF4ADE80;
-int sCol = isPlayer ? 0xFF1E3A8A : 0xFF166534;
+SunModels3D.VictimSkinProfile prof = SunModels3D.extractVictimProfile(client, dead);
 SunModels3D.killAnims.add(new SunModels3D.KillAnim(
 dead.getX(), dead.getY(), dead.getZ(),
 client.player.getX(), client.player.getY(), client.player.getZ(),
-dead.getHeight(), dead.getWidth(), dead.getYaw(), isPlayer,
-pCol, sCol, cfg.killEffectType, System.currentTimeMillis(), keCol));
+dead.getHeight(), dead.getWidth(), dead.getYaw(), prof,
+cfg.killEffectType, System.currentTimeMillis(), keCol));
 }
 if (cfg.aiPetType > 0) {
 String targetName = dead.getName().getString();
@@ -700,20 +700,7 @@ default -> 0xFFF59E0B;
 };
 }
 public static void drawCleanText(DrawContext ctx, MinecraftClient client, String text, int x, int y, int color, boolean centered) {
-ctx.getMatrices().pushMatrix();
-float scale = 0.82f;
-ctx.getMatrices().translate((float) x, y + 0.5f);
-ctx.getMatrices().scale(scale, scale);
-int glowCol = SunModels3D.withAlpha(45, color);
-if (centered) {
-int w = client.textRenderer.getWidth(text);
-ctx.drawText(client.textRenderer, text, -w / 2, 1, glowCol, false);
-ctx.drawText(client.textRenderer, text, -w / 2, 0, color, false);
-} else {
-ctx.drawText(client.textRenderer, text, 0, 1, glowCol, false);
-ctx.drawText(client.textRenderer, text, 0, 0, color, false);
-}
-ctx.getMatrices().popMatrix();
+SunFont.draw(ctx, client, text, x, y, color, centered);
 }
 public static void drawSmoothRect(DrawContext ctx, int x, int y, int w, int h, int radius, int color) {
 if (w <= 0 || h <= 0) return;
@@ -755,7 +742,7 @@ ModConfig loaded = GSON.fromJson(reader, ModConfig.class);
 if (loaded != null) cfg = loaded;
 } catch (Exception ignored) {}
 }
- public static class ModernTitleScreen extends Screen {
+    public static class ModernTitleScreen extends Screen {
         private final Random rand = new Random();
         private float[] pX, pY, pVX, pVY;
 
@@ -786,13 +773,12 @@ if (loaded != null) cfg = loaded;
                 int titleY = cy - 82 + (int) ((1.0f - fadeIn) * 14);
                 drawCleanText(ctx, this.client, "Здравствуйте, юзер!", cx, titleY, SunModels3D.withAlpha(textA, 0xFFFFFFFF), true);
 
-                int barW = 190, barH = 5;
+                int barW = 190, barH = 6;
                 int bx = cx - barW / 2, by = cy + 82;
                 drawSmoothRect(ctx, bx, by, barW, barH, 3, SunModels3D.withAlpha(textA, 0x1A1B26));
                 float prog = Math.min(1.0f, elapsed / 3350.0f);
                 int fillW = Math.max(8, (int) (barW * prog));
                 drawSmoothRect(ctx, bx, by, fillW, barH, 3, SunModels3D.withAlpha(textA, accent));
-                drawSmoothRect(ctx, bx + fillW - 4, by - 1, 8, barH + 2, 3, SunModels3D.withAlpha(textA, 0xFFFFFFFF));
                 return;
             }
 
@@ -827,8 +813,8 @@ if (loaded != null) cfg = loaded;
             int handFill = SunModels3D.withAlpha((int) (ease * 235), 0x161823);
             int handEdge = SunModels3D.withAlpha((int) (ease * 180), accent);
 
-            drawSmoothRect(ctx, cx - 10, hy + 34, 20, 48, 8, handFill);
-            drawSmoothRect(ctx, cx - 22, hy + 14, 44, 26, 11, handFill);
+            drawSmoothRect(ctx, cx - 10, hy + 34, 20, 48, 10, handFill);
+            drawSmoothRect(ctx, cx - 22, hy + 14, 44, 26, 13, handFill);
             ctx.fill(cx - 21, hy + 38, cx + 21, hy + 39, handEdge);
 
             drawSmoothRect(ctx, cx - 32, hy + 8, 12, 18, 6, handFill);
@@ -851,8 +837,7 @@ if (loaded != null) cfg = loaded;
             float spinScale = (float) Math.abs(Math.cos(rot * 0.85));
             int badgeW = Math.max(8, (int) (26 * spinScale));
             int badgeH = 26;
-            drawSmoothRect(ctx, cx - badgeW / 2 - 2, logoY - badgeH / 2 - 2, badgeW + 4, badgeH + 4, 8, SunModels3D.withAlpha((int) (ease * 80), accent));
-            drawSmoothRect(ctx, cx - badgeW / 2, logoY - badgeH / 2, badgeW, badgeH, 7, SunModels3D.withAlpha((int) (ease * 245), 0x0E1018));
+            drawSmoothRect(ctx, cx - badgeW / 2, logoY - badgeH / 2, badgeW, badgeH, Math.min(13, badgeW / 2), SunModels3D.withAlpha((int) (ease * 245), 0x0E1018));
             if (badgeW >= 12) {
                 SunModels3D.drawPlayerBadge2D(ctx, cx - badgeW / 2 + 3, logoY - badgeH / 2 + 3, Math.min(badgeW - 6, 20), accent);
             }
@@ -860,8 +845,7 @@ if (loaded != null) cfg = loaded;
 
         private void drawCsMenuBtn(DrawContext ctx, int x, int y, int w, int h, String text, int mx, int my, int accent) {
             boolean hovered = mx >= x && mx <= x + w && my >= y && my <= y + h;
-            drawSmoothRect(ctx, x, y, w, h, 10, hovered ? 0xEA1C1D2A : 0xC80E0F16);
-            if (hovered) ctx.fill(x + 10, y + h - 1, x + w - 10, y + h, accent);
+            drawSmoothRect(ctx, x, y, w, h, h / 2, hovered ? 0xEA1C1D2A : 0xC80E0F16);
             drawCleanText(ctx, this.client, text, x + w / 2, y + (h - 7) / 2, hovered ? accent : 0xFFE2E8F0, true);
         }
 
@@ -940,8 +924,9 @@ if (loaded != null) cfg = loaded;
             int w = this.width, h = this.height;
             int btnW = 186, btnH = 24, btnX = w / 2 - btnW / 2, btnY = h / 2 - 96 + 24;
 
-if (inBox(mx, my, btnX, btnY, btnW, btnH)) { this.client.setScreen(new SelectWorldScreen(this)); return true; }
-if (inBox(mx, my, btnX, btnY + 28, btnW, btnH)) { this.client.setScreen(new MultiplayerScreen(this)); return true; }
+            if (inBox(mx, my, btnX, btnY, btnW, btnH)) { this.client.setScreen(new SelectWorldScreen(this)); return true; }
+            if (inBox(mx, my, btnX, btnY + 28, btnW, btnH)) { this.client.setScreen(new MultiplayerScreen(this)); return true; }
+Используйте код с осторожностью.
 if (inBox(mx, my, btnX, btnY + 56, btnW, btnH)) { this.client.setScreen(new OptionsScreen(this, this.client.options)); return true; }
 if (inBox(mx, my, btnX, btnY + 84, btnW, btnH)) { this.client.scheduleStop(); return true; }
 if (inBox(mx, my, 14, h - 32, 182, 22)) { cfg.bgIndex = (cfg.bgIndex + 1) % BG_NAMES.length; saveConfig(MAIN_CONFIG_FILE); return true; }
@@ -985,16 +970,15 @@ int w = 516;
 int h = 342;
 int x = (this.width - w) / 2;
 int y = (this.height - h) / 2;
-drawSmoothRect(ctx, x - 2, y - 2, w + 4, h + 4, 16, SunModels3D.withAlpha(65, accent));
-drawSmoothRect(ctx, x, y, w, h, 14, 0xF4101117);
+drawSmoothRect(ctx, x, y, w, h, 20, 0xF5101117);
 int sideW = 124;
-drawSmoothRect(ctx, x + 6, y + 6, sideW, h - 12, 11, 0xFF15161F);
+drawSmoothRect(ctx, x + 6, y + 6, sideW, h - 12, 16, 0xFF15161F);
 SunModels3D.drawPlayerBadge2D(ctx, x + 14, y + 14, 16, accent);
 drawCleanText(ctx, this.client, "SunVisuals", x + 36, y + 18, 0xFFFFFFFF, false);
 int searchY = y + 38;
-drawSmoothRect(ctx, x + 12, searchY, sideW - 12, 18, 7, typingSearch ? 0xFF232533 : 0xFF1B1D28);
+drawSmoothRect(ctx, x + 12, searchY, sideW - 12, 18, 9, typingSearch ? 0xFF232533 : 0xFF1B1D28);
 String sText = searchQuery.isEmpty() ? (typingSearch ? "|" : "Поиск...") : (searchQuery + (typingSearch ? "|" : ""));
-drawCleanText(ctx, this.client, sText, x + 18, searchY + 5, searchQuery.isEmpty() ? 0xFF64748B : 0xFFFFFFFF, false);
+drawCleanText(ctx, this.client, sText, x + 19, searchY + 5, searchQuery.isEmpty() ? 0xFF64748B : 0xFFFFFFFF, false);
 int curY = y + 62;
 String lastGroup = "";
 for (int i = 0; i < TABS.length; i++) {
@@ -1006,14 +990,14 @@ curY += 10;
 boolean selected = (activeTab == i);
 boolean hovered = inBox(mouseX, mouseY, x + 11, curY, sideW - 10, 18);
 if (selected || hovered) {
-drawSmoothRect(ctx, x + 11, curY, sideW - 10, 18, 7, selected ? 0xFF222434 : 0xFF1A1B26);
+drawSmoothRect(ctx, x + 11, curY, sideW - 10, 18, 9, selected ? 0xFF222434 : 0xFF1A1B26);
 }
-if (selected) ctx.fill(x + 11, curY + 4, x + 13, curY + 14, accent);
+if (selected) drawSmoothRect(ctx, x + 12, curY + 4, 2, 10, 1, accent);
 drawCleanText(ctx, this.client, TABS[i], x + 19, curY + 5, selected ? accent : 0xFFCBD5E1, false);
 curY += 20;
 }
 int profY = y + h - 36;
-drawSmoothRect(ctx, x + 11, profY, sideW - 10, 26, 8, 0xFF1A1B26);
+drawSmoothRect(ctx, x + 11, profY, sideW - 10, 26, 13, 0xFF1A1B26);
 SunModels3D.drawPlayerBadge2D(ctx, x + 15, profY + 5, 16, accent);
 String pName = (this.client != null && this.client.player != null) ? this.client.player.getName().getString() : "User";
 drawCleanText(ctx, this.client, this.textRenderer.trimToWidth(pName, 64), x + 35, profY + 5, 0xFFFFFFFF, false);
@@ -1029,9 +1013,8 @@ drawSmoothRect(ctx, pillX + 3, contentY + 1, 10, 10, 5, 0xFFF59E0B);
 drawSmoothRect(ctx, pillX + 16, contentY + 1, 10, 10, 5, 0xFFF43F5E);
 drawSmoothRect(ctx, pillX + 29, contentY + 1, 10, 10, 5, 0xFFA855F7);
 drawSmoothRect(ctx, pillX + 41, contentY + 1, 10, 10, 5, Color.HSBtoRGB((System.currentTimeMillis() % 3000L) / 3000f, 0.8f, 1f) | 0xFF000000);
-ctx.fill(contentX, contentY + 18, contentX + contentW, contentY + 19, 0xFF1E202B);
-int areaY = contentY + 24;
-int areaH = h - 44;
+int areaY = contentY + 22;
+int areaH = h - 42;
 switch (activeTab) {
 case 0 -> renderVisualsColumns(ctx, contentX, areaY, contentW, areaH, mouseX, mouseY, accent);
 case 1 -> renderAtmosphereColumns(ctx, contentX, areaY, contentW, areaH, mouseX, mouseY, accent);
@@ -1046,8 +1029,8 @@ super.render(ctx, mouseX, mouseY, delta);
 private void renderVisualsColumns(DrawContext ctx, int x, int y, int w, int h, int mx, int my, int accent) {
 int gap = 8;
 int colW = (w - gap) / 2;
-drawSmoothRect(ctx, x, y, colW, h, 10, 0xFF14151E);
-drawSmoothRect(ctx, x + colW + gap, y, colW, h, 10, 0xFF14151E);
+drawSmoothRect(ctx, x, y, colW, h, 14, 0xFF14151E);
+drawSmoothRect(ctx, x + colW + gap, y, colW, h, 14, 0xFF14151E);
 drawCleanText(ctx, this.client, "DYNAMIC ISLAND И HUD", x + 8, y + 7, accent, false);
 drawCleanText(ctx, this.client, "3D ВИЗУАЛЫ", x + colW + gap + 8, y + 7, accent, false);
 String[] leftNames = {"Dynamic Island (Пилюля)", "Target HUD (Круглый)", "Keystrokes + CPS", "Custom Crosshair", "Hit Markers"};
@@ -1069,8 +1052,8 @@ drawCycleRow(ctx, x + 6, botY + 50, colW - 12, "Счётчик CPS", cfg.keystro
 private void renderAtmosphereColumns(DrawContext ctx, int x, int y, int w, int h, int mx, int my, int accent) {
 int gap = 8;
 int colW = (w - gap) / 2;
-drawSmoothRect(ctx, x, y, colW, h, 10, 0xFF14151E);
-drawSmoothRect(ctx, x + colW + gap, y, colW, h, 10, 0xFF14151E);
+drawSmoothRect(ctx, x, y, colW, h, 14, 0xFF14151E);
+drawSmoothRect(ctx, x + colW + gap, y, colW, h, 14, 0xFF14151E);
 drawCleanText(ctx, this.client, "НЕБО И ТУМАН", x + 8, y + 7, accent, false);
 drawCleanText(ctx, this.client, "ПОГОДА И ПРИРОДА", x + colW + gap + 8, y + 7, accent, false);
 drawGridModuleCard(ctx, x + 6, y + 22, colW - 12, "Atmosphere Engine", cfg.atmosphereEnabled, mx, my, accent);
@@ -1080,15 +1063,15 @@ drawSubSlider(ctx, x + 6, y + 98, colW - 12, "Яркость неба", (int) (c
 drawGridModuleCard(ctx, x + 6, y + 126, colW - 12, "Атмосферный туман (Fog)", cfg.fogEnabled, mx, my, accent);
 drawSubSlider(ctx, x + 6, y + 152, colW - 12, "Оттенок тумана", (int) (cfg.fogHue * 360) + "°", cfg.fogHue, Color.HSBtoRGB(cfg.fogHue, 0.7f, 1f) | 0xFF000000);
 drawSubSlider(ctx, x + 6, y + 178, colW - 12, "Плотность тумана", (int) (cfg.fogAlpha * 100) + "%", cfg.fogAlpha / 0.5f, accent);
-drawCycleRow(ctx, x + colW + gap + 6, y + 22, colW - 12, "Погода (Снег/Дождь/Лужи)", ATMO_WEATHER_NAMES[cfg.atmosphereWeatherMode], mx, my, accent);
+drawCycleRow(ctx, x + colW + gap + 6, y + 22, colW - 12, "Погода (Снег/Лужи/Дождь)", ATMO_WEATHER_NAMES[cfg.atmosphereWeatherMode], mx, my, accent);
 drawGridModuleCard(ctx, x + colW + gap + 6, y + 48, colW - 12, "Fullbright (Светло)", cfg.fullbright, mx, my, accent);
 drawCycleRow(ctx, x + colW + gap + 6, y + 74, colW - 12, "Время суток", TIME_NAMES[cfg.timePreset], mx, my, accent);
 }
 private void renderMiscColumns(DrawContext ctx, int x, int y, int w, int h, int mx, int my, int accent) {
 int gap = 8;
 int colW = (w - gap) / 2;
-drawSmoothRect(ctx, x, y, colW, h, 10, 0xFF14151E);
-drawSmoothRect(ctx, x + colW + gap, y, colW, h, 10, 0xFF14151E);
+drawSmoothRect(ctx, x, y, colW, h, 14, 0xFF14151E);
+drawSmoothRect(ctx, x + colW + gap, y, colW, h, 14, 0xFF14151E);
 drawCleanText(ctx, this.client, "ИГРОВЫЕ УТИЛИТЫ", x + 8, y + 7, accent, false);
 drawCleanText(ctx, this.client, "ЗВУКИ И ОПТИМИЗАЦИЯ", x + colW + gap + 8, y + 7, accent, false);
 String[] leftNames = {"AutoSprint", "AutoGG После Килла", "Damage Indicator", "Hit Particles", "Entity ESP"};
@@ -1109,7 +1092,7 @@ drawSubSlider(ctx, x + 6, botY + 48, colW - 12, "Количество искр �
 drawSubSlider(ctx, x + colW + gap + 6, botY + 48, colW - 12, "Громкость звуков", (int) (cfg.soundVolume * 100) + "%", cfg.soundVolume, accent);
 }
 private void renderSingleCosmeticsModule(DrawContext ctx, int x, int y, int w, int h, int mx, int my, int accent) {
-drawSmoothRect(ctx, x, y, w, h, 10, 0xFF14151E);
+drawSmoothRect(ctx, x, y, w, h, 14, 0xFF14151E);
 drawGridModuleCard(ctx, x + 8, y + 8, w - 16, "3D Cosmetics Studio (Единый модуль на игрока)", cfg.cosmeticsEnabled, mx, my, accent);
 int ry = y + 36;
 drawCycleRow(ctx, x + 10, ry, w - 20, "1. Модель Крыльев (15 шт)", SunModels3D.WING_NAMES[cfg.wingType], mx, my, accent);
@@ -1126,29 +1109,27 @@ drawTextureAndColorBar(ctx, x + 14, ry + 21, w - 28, cfg.petTexture, cfg.petColo
 drawSubSlider(ctx, x + 10, ry + 44, w - 20, "Общий размер 3D-моделей", String.format("%.1fx", cfg.cosmeticScale), (cfg.cosmeticScale - 0.6f) / 0.8f, accent);
 }
 private void renderSingleKillEffectsModule(DrawContext ctx, int x, int y, int w, int h, int mx, int my, int accent) {
-drawSmoothRect(ctx, x, y, w, h, 10, 0xFF14151E);
-drawGridModuleCard(ctx, x + 8, y + 8, w - 16, "Shader 3D Kill Effects (С 3D-моделькой жертвы)", cfg.killEffectType > 0, mx, my, accent);
+drawSmoothRect(ctx, x, y, w, h, 14, 0xFF14151E);
+drawGridModuleCard(ctx, x + 8, y + 8, w - 16, "Shader 3D Kill Effects (Текстура игрока/моба)", cfg.killEffectType > 0, mx, my, accent);
 drawCycleRow(ctx, x + 10, y + 36, w - 20, "Выбранный 3D-эффект (14 шт)", SunModels3D.KILL_EFFECT_NAMES[cfg.killEffectType], mx, my, accent);
 drawTextureAndColorBar(ctx, x + 14, y + 58, w - 28, -1, cfg.killEffectColorMode, cfg.killEffectCustomColor, accent);
 drawSubSlider(ctx, x + 10, y + 80, w - 20, "Масштаб 3D-анимации и модельки", String.format("%.1fx", cfg.killEffectScale), (cfg.killEffectScale - 0.7f) / 1.1f, accent);
 drawCycleRow(ctx, x + 10, y + 106, w - 20, "Предпросмотр в мире перед собой", "[Запустить 3D-тест]", mx, my, accent);
-drawSmoothRect(ctx, x + 10, y + 132, w - 20, 72, 9, 0xFF101118);
+drawSmoothRect(ctx, x + 10, y + 132, w - 20, 72, 12, 0xFF101118);
 drawCleanText(ctx, this.client, "Механика выбранного эффекта:", x + 18, y + 140, accent, false);
 String desc = switch (cfg.killEffectType) {
-case 1 -> "Объёмное 3D-копьё с текстурой древка летит в модельку игрока/моба и пробивает её.";
-case 2 -> "Чёрная дыра скручивает и засасывает саму 3D-модельку убитого в центр.";
-case 3 -> "Молния бьёт в модельку жертвы и сжигает её в хлопья тлеющего пепла.";
+case 1 -> "Объёмное 3D-копьё летит в модельку со скином убитого и пробивает её.";
+case 2 -> "Чёрная дыра засасывает реальную 3D-модельку игрока/моба в центр.";
 case 6 -> "С неба падает 3D-клетка на модельку жертвы и замораживает её в лёд.";
-case 7 -> "Орбитальный лазер с неба раскаляет и испаряет 3D-модельку жертвы.";
-case 10 -> "Из-под пола вырываются 6 цепей бездны и утаскивают модельку под землю.";
-case 11 -> "Моделька уходит под пол, а на её месте вырастает цветущая 3D-сакура.";
+case 8 -> "Глубокий кровавый торнадо закручивает модельку жертвы в алом вихре.";
+case 10 -> "Переплетённые 3D-цепи бездны обвивают модельку и утаскивают под пол.";
 default -> "Объёмная 3D-анимация вокруг модельки убитого противника.";
 };
 drawCleanText(ctx, this.client, this.textRenderer.trimToWidth(desc, w - 36), x + 18, y + 156, 0xFFE2E8F0, false);
-drawCleanText(ctx, this.client, "Нажми [Запустить 3D-тест], чтобы увидеть анимацию с моделькой!", x + 18, y + 174, 0xFF64748B, false);
+drawCleanText(ctx, this.client, "Нажми [Запустить 3D-тест], чтобы увидеть анимацию с твоим скином!", x + 18, y + 174, 0xFF64748B, false);
 }
 private void renderThemesColumns(DrawContext ctx, int x, int y, int w, int h, int mx, int my, int accent) {
-drawSmoothRect(ctx, x, y, w, h, 10, 0xFF14151E);
+drawSmoothRect(ctx, x, y, w, h, 14, 0xFF14151E);
 String modeLabel = cfg.themeMode == 2 ? "Rainbow RGB" : (cfg.themeMode == 1 ? "Custom Hue" : PRESET_NAMES[cfg.presetIndex]);
 drawCycleRow(ctx, x + 10, y + 10, w - 20, "Палитра интерфейса", modeLabel, mx, my, accent);
 drawSubSlider(ctx, x + 10, y + 36, w - 20, "Свой оттенок (Hue)", (int) (cfg.customHue * 360) + "°", cfg.customHue, accent);
@@ -1156,11 +1137,11 @@ drawCycleRow(ctx, x + 10, y + 66, w - 20, "Фон главного меню", BG
 drawGridModuleCard(ctx, x + 10, y + 94, w - 20, "Кастомная загрузка с рукой и лого (Здравствуйте, юзер!)", cfg.customMenu, mx, my, accent);
 }
 private void renderConfigsColumns(DrawContext ctx, int x, int y, int w, int h, int mx, int my, int accent) {
-drawSmoothRect(ctx, x, y, w, h, 10, 0xFF14151E);
+drawSmoothRect(ctx, x, y, w, h, 14, 0xFF14151E);
 drawCleanText(ctx, this.client, "Активный конфиг: " + activeProfileName, x + 10, y + 10, accent, false);
-drawSmoothRect(ctx, x + 10, y + 26, w - 105, 22, 7, editingConfigName ? 0xFF232533 : 0xFF191B26);
+drawSmoothRect(ctx, x + 10, y + 26, w - 105, 22, 11, editingConfigName ? 0xFF232533 : 0xFF191B26);
 drawCleanText(ctx, this.client, "Имя: " + newConfigName + (editingConfigName ? "|" : ""), x + 18, y + 33, 0xFFFFFFFF, false);
-drawSmoothRect(ctx, x + w - 90, y + 26, 80, 22, 7, accent);
+drawSmoothRect(ctx, x + w - 90, y + 26, 80, 22, 11, accent);
 drawCleanText(ctx, this.client, "Создать", x + w - 50, y + 33, 0xFF000000, true);
 int listY = y + 56;
 File[] files = PROFILES_DIR.listFiles((dir, name) -> name.endsWith(".json"));
@@ -1169,11 +1150,11 @@ drawCleanText(ctx, this.client, "Нет сохранённых профилей.
 } else {
 for (int i = 0; i < Math.min(6, files.length); i++) {
 String pName = files[i].getName().replace(".json", "");
-drawSmoothRect(ctx, x + 10, listY, w - 20, 24, 7, 0xFF191B26);
+drawSmoothRect(ctx, x + 10, listY, w - 20, 24, 12, 0xFF191B26);
 drawCleanText(ctx, this.client, pName, x + 18, listY + 8, pName.equals(activeProfileName) ? accent : 0xFFFFFFFF, false);
-drawSmoothRect(ctx, x + w - 120, listY + 3, 50, 18, 6, 0xFF232536);
+drawSmoothRect(ctx, x + w - 120, listY + 3, 50, 18, 9, 0xFF232536);
 drawCleanText(ctx, this.client, "Load", x + w - 95, listY + 8, 0xFF38BDF8, true);
-drawSmoothRect(ctx, x + w - 65, listY + 3, 50, 18, 6, 0xFF232536);
+drawSmoothRect(ctx, x + w - 65, listY + 3, 50, 18, 9, 0xFF232536);
 drawCleanText(ctx, this.client, "Save", x + w - 40, listY + 8, 0xFF10B981, true);
 listY += 28;
 }
@@ -1181,16 +1162,16 @@ listY += 28;
 }
 private void drawGridModuleCard(DrawContext ctx, int x, int y, int w, String label, boolean state, int mx, int my, int accent) {
 boolean hov = inBox(mx, my, x, y, w, 20);
-drawSmoothRect(ctx, x, y, w, 20, 7, hov ? 0xFF202230 : 0xFF191B26);
-drawCleanText(ctx, this.client, this.textRenderer.trimToWidth(label, w - 26), x + 7, y + 6, state ? 0xFFFFFFFF : 0xFF94A3B8, false);
-drawSmoothRect(ctx, x + w - 16, y + 4, 12, 12, 5, state ? accent : 0xFF262838);
+drawSmoothRect(ctx, x, y, w, 20, 10, hov ? 0xFF202230 : 0xFF191B26);
+drawCleanText(ctx, this.client, this.textRenderer.trimToWidth(label, w - 26), x + 8, y + 6, state ? 0xFFFFFFFF : 0xFF94A3B8, false);
+drawSmoothRect(ctx, x + w - 16, y + 4, 12, 12, 6, state ? accent : 0xFF262838);
 }
 private void drawCycleRow(DrawContext ctx, int x, int y, int w, String label, String val, int mx, int my, int accent) {
 boolean hov = inBox(mx, my, x, y, w, 20);
-if (hov) drawSmoothRect(ctx, x - 2, y - 1, w + 4, 21, 7, 0xFF1D1F2C);
-drawCleanText(ctx, this.client, label, x + 2, y + 6, 0xFFE2E8F0, false);
-int vw = (int) (this.textRenderer.getWidth(val) * 0.82f);
-drawCleanText(ctx, this.client, val, x + w - vw - 2, y + 6, accent, false);
+if (hov) drawSmoothRect(ctx, x - 2, y - 1, w + 4, 21, 10, 0xFF1D1F2C);
+drawCleanText(ctx, this.client, label, x + 4, y + 6, 0xFFE2E8F0, false);
+int vw = SunFont.getWidth(this.client, val);
+drawCleanText(ctx, this.client, val, x + w - vw - 4, y + 6, accent, false);
 }
 private void drawTextureAndColorBar(DrawContext ctx, int x, int y, int w, int texIdx, int colMode, int customCol, int accent) {
 if (texIdx >= 0) {
@@ -1202,20 +1183,20 @@ drawCleanText(ctx, this.client, COLOR_MODES[colMode], x + 115, y + 4, accent, fa
 int sx = x + w - (SWATCH_COLORS.length * 13);
 for (int i = 0; i < SWATCH_COLORS.length; i++) {
 int c = SWATCH_COLORS[i];
-drawSmoothRect(ctx, sx + i * 13, y + 2, 10, 10, 4, c);
-if (colMode == 1 && customCol == c) ctx.fill(sx + i * 13 + 3, y + 5, sx + i * 13 + 7, y + 9, 0xFF000000);
+drawSmoothRect(ctx, sx + i * 13, y + 2, 10, 10, 5, c);
+if (colMode == 1 && customCol == c) drawSmoothRect(ctx, sx + i * 13 + 3, y + 5, 4, 4, 2, 0xFF000000);
 }
 }
 private void drawSubSlider(DrawContext ctx, int x, int y, int w, String label, String val, float ratio, int accent) {
 ratio = MathHelper.clamp(ratio, 0f, 1f);
-drawCleanText(ctx, this.client, label, x + 2, y + 2, 0xFFCBD5E1, false);
-int vw = (int) (this.textRenderer.getWidth(val) * 0.82f);
-drawCleanText(ctx, this.client, val, x + w - vw - 2, y + 2, accent, false);
-int by = y + 14, bw = w - 4;
-drawSmoothRect(ctx, x + 2, by, bw, 4, 2, 0xFF252736);
+drawCleanText(ctx, this.client, label, x + 4, y + 2, 0xFFCBD5E1, false);
+int vw = SunFont.getWidth(this.client, val);
+drawCleanText(ctx, this.client, val, x + w - vw - 4, y + 2, accent, false);
+int by = y + 14, bw = w - 8;
+drawSmoothRect(ctx, x + 4, by, bw, 4, 2, 0xFF252736);
 int fw = Math.max(4, (int) (bw * ratio));
-drawSmoothRect(ctx, x + 2, by, fw, 4, 2, accent);
-drawSmoothRect(ctx, x + 2 + fw - 4, by - 2, 8, 8, 4, 0xFFFFFFFF);
+drawSmoothRect(ctx, x + 4, by, fw, 4, 2, accent);
+drawSmoothRect(ctx, x + 4 + fw - 4, by - 2, 8, 8, 4, 0xFFFFFFFF);
 }
 @Override
 public boolean mouseClicked(Click click, boolean doubled) {
@@ -1227,7 +1208,7 @@ int sideW = 124;
 int contentX = x + sideW + 14;
 int contentY = y + 14;
 int contentW = w - sideW - 22;
-int areaY = contentY + 24;
+int areaY = contentY + 22;
 int gap = 8;
 int colW = (contentW - gap) / 2;
 editingAutoGg = false;
@@ -1389,12 +1370,12 @@ if (inBox(mx, my, contentX + 10, areaY + 106, contentW - 20, 20) && this.client 
 Vec3d pPos = new Vec3d(this.client.player.getX(), this.client.player.getY(), this.client.player.getZ());
 Vec3d pos = pPos.add(this.client.player.getRotationVector().multiply(3.2));
 int keCol = SunModels3D.resolvePartColor(cfg.killEffectColorMode, cfg.killEffectCustomColor, getAccentColor(), 0.0f);
-SunModels3D.killAnims.add(
-new SunModels3D.KillAnim(
+SunModels3D.VictimSkinProfile prof = SunModels3D.extractVictimProfile(this.client, this.client.player);
+SunModels3D.killAnims.add(new SunModels3D.KillAnim(
 pos.x, this.client.player.getY(), pos.z,
 this.client.player.getX(), this.client.player.getY(), this.client.player.getZ(),
-1.8f, 0.6f, this.client.player.getYaw() + 180f, true,
-0xFF38BDF8, 0xFF1E3A8A, Math.max(1, cfg.killEffectType), System.currentTimeMillis(), keCol));
+1.8f, 0.6f, this.client.player.getYaw() + 180f, prof,
+Math.max(1, cfg.killEffectType), System.currentTimeMillis(), keCol));
 return true;
 }
 }
@@ -1407,7 +1388,8 @@ if (cfg.presetIndex >= PRESET_NAMES.length) { cfg.presetIndex = 0; cfg.themeMode
 else cfg.themeMode = 0;
 saveConfig(MAIN_CONFIG_FILE); return true;
 }
-if (inBox(mx, my, contentX + 10, areaY + 36, contentW - 20, 20)) {
+if (inBox(mx, my, contentX + 10, areaY + 36, contentW - 20, 20))
+{
 cfg.themeMode = 1;
 cfg.customHue = MathHelper.clamp((float) (mx - (contentX + 10)) / (contentW - 20), 0f, 1f);
 saveConfig(MAIN_CONFIG_FILE); return true;
