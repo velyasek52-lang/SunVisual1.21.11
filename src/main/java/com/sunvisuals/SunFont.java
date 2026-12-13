@@ -24,7 +24,7 @@ public class SunFont {
         }
     }
 
-    private static final Identifier ATLAS_ID = Identifier.of("sunvisuals", "smooth_font_atlas");
+    private static final Identifier ATLAS_ID = Identifier.of("sunvisuals", "jetbrains_mono_atlas");
     private static final int ATLAS_SIZE = 1024;
     private static final Map<Character, Glyph> GLYPHS = new HashMap<>();
     private static boolean initialized = false;
@@ -34,9 +34,12 @@ public class SunFont {
     private static void init(MinecraftClient client) {
         if (initialized || failed || client == null) return;
         try {
-            Font font = new Font("Segoe UI", Font.BOLD, 22);
-            if (!font.getFamily().equalsIgnoreCase("Segoe UI")) {
-                font = new Font("SansSerif", Font.BOLD, 22);
+            Font font = new Font("JetBrains Mono", Font.BOLD, 21);
+            if (!font.getFamily().toLowerCase().contains("jetbrains")) {
+                font = new Font("Consolas", Font.BOLD, 21);
+            }
+            if (!font.getFamily().toLowerCase().contains("jetbrains") && !font.getFamily().toLowerCase().contains("consolas")) {
+                font = new Font(Font.MONOSPACED, Font.BOLD, 21);
             }
 
             BufferedImage img = new BufferedImage(ATLAS_SIZE, ATLAS_SIZE, BufferedImage.TYPE_INT_ARGB);
@@ -65,7 +68,7 @@ public class SunFont {
                 }
                 if (penY + lineHeight + 6 >= ATLAS_SIZE) break;
 
-                g.setColor(new Color(0, 0, 0, 110));
+                g.setColor(new Color(0, 0, 0, 115));
                 g.drawString(String.valueOf(c), penX + 1, penY + ascent + 1);
                 g.setColor(Color.WHITE);
                 g.drawString(String.valueOf(c), penX, penY + ascent);
@@ -82,7 +85,7 @@ public class SunFont {
                 }
             }
 
-            NativeImageBackedTexture tex = new NativeImageBackedTexture(() -> "sunvisuals_font", nativeImg);
+            NativeImageBackedTexture tex = new NativeImageBackedTexture(() -> "sunvisuals_jbmono", nativeImg);
             client.getTextureManager().registerTexture(ATLAS_ID, tex);
             initialized = true;
         } catch (Throwable t) {
