@@ -3,11 +3,14 @@ package com.sunvisuals;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.Camera;
+import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.VertexConsumer;
+import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.entity.EntityRenderer;
 import net.minecraft.client.render.entity.state.EntityRenderState;
+import net.minecraft.client.render.entity.state.LivingEntityRenderState;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
@@ -17,6 +20,7 @@ import net.minecraft.util.math.Box;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
 import net.minecraft.util.math.Vec3d;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -221,31 +225,78 @@ public class SunModels3D {
         if (worldHookRegistered) return;
         worldHookRegistered = true;
         WorldRenderEvents.AFTER_ENTITIES.register(SunModels3D::renderRealVictimEntities3D);
+        WorldRenderEvents.BEFORE_ENTITIES.register(SunModels3D::renderWorldSkybox3D);
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private static void renderRealVictimEntities3D(WorldRenderContext context) {
-        if (killAnims.isEmpty()) return;
+    private static void renderWorldSkybox3D(WorldRenderContext context) {
+        SunVisualsClient.ModConfig cfg = SunVisualsClient.cfg;
+        if (!cfg.atmosphereEnabled || cfg.customSkyMode <= 0) return;
+
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.player == null) return;
+        if (client == null || client.world == null) return;
+
+        Identifier skyTex = SunSkyTexture.getSkyTexture(client, cfg.customSkyMode);
+        if (skyTex == null) return;
 
         MatrixStack matrices = context.matrices();
-        var queue = context.commandQueue();
-        if (matrices == null || queue == null) return;
+        VertexConsumerProvider consumers = context.consumers();
+        if (matrices == null || consumers == null) return;
 
-        Vec3d camPos = client.gameRenderer.getCamera().getCameraPos();
-        var dispatcher = client.getEntityRenderDispatcher();
         long now = System.currentTimeMillis();
-        float kScale = SunVisualsClient.cfg.killEffectScale;
-
-        for (int idx = 0; idx < killAnims.size(); idx++) {
-            KillAnim ka = killAnims.get(idx);
-            float age = (now - ka.time) / 3400.0f;
-            if (age < 0.0f || age >= 1.0f) continue;
-
-            LivingEntity targetEntity = (ka.entityRef != null) ? ka.entityRef : client.player;
-            if (targetEntity == null) continue;
-
+        boolean animatedSky = (cfg.customSkyMode <= 3);
+float scrollU = animatedSky ? ((now % 60000L) / 60000.0f) : 0.0f;
+matrices.push();
+float r = 95.0f;
+Matrix4f mat = matrices.peek().getPositionMatrix();
+VertexConsumer vc = consumers.getBuffer(RenderLayer.getGuiTextured(skyTex));
+int segs = 24;
+float yBot = -12.0f;
+float yTop = 85.0f;
+for (int i = 0; i < segs; i++) {
+double a1 = (Math.PI * 2 * i) / segs;
+double a2 = (Math.PI * 2 * (i + 1)) / segs;
+float x1 = (float) (Math.cos(a1) * r);
+float z1 = (float) (Math.sin(a1) * r);
+float x2 = (float) (Math.cos(a2) * r);
+float z2 = (float) (Math.sin(a2) * r);
+float u1 = ((i / (float) segs) + scrollU) % 1.0f;
+float u2 = (((i + 1) / (float) segs) + scrollU) % 1.0f;
+if (u2 < u1) u2 = 1.0f;
+addSkyVertex(vc, mat, x1, yBot, z1, u1, 0.98f, 235);
+addSkyVertex(vc, mat, x2, yBot, z2, u2, 0.98f, 235);
+addSkyVertex(vc, mat, x2 * 0.35f, yTop, z2 * 0.35f, u2, 0.12f, 235);
+addSkyVertex(vc, mat, x1 * 0.35f, yTop, z1 * 0.35f, u1, 0.12f, 235);
+addSkyVertex(vc, mat, x1 * 0.35f, yTop, z1 * 0.35f, u1, 0.12f, 235);
+addSkyVertex(vc, mat, x2 * 0.35f, yTop, z2 * 0.35f, u2, 0.12f, 235);
+addSkyVertex(vc, mat, 0.0f, yTop + 12.0f, 0.0f, (u1 + u2) * 0.5f, 0.0f, 235);
+addSkyVertex(vc, mat, 0.0f, yTop + 12.0f, 0.0f, (u1 + u2) * 0.5f, 0.0f, 235);
+}
+matrices.pop();
+}
+private static void addSkyVertex(VertexConsumer vc, Matrix4f mat, float x, float y, float z, float u, float v, int alpha) {
+vc.vertex(mat, x, y, z)
+.color(255, 255, 255, alpha)
+.texture(u, v)
+.light(0x00F000F0);
+}
+@SuppressWarnings({"unchecked", "rawtypes"})
+private static void renderRealVictimEntities3D(WorldRenderContext context) {
+if (killAnims.isEmpty()) return;
+MinecraftClient client = MinecraftClient.getInstance();
+if (client == null || client.player == null) return;
+MatrixStack matrices = context.matrices();
+var queue = context.commandQueue();
+if (matrices == null || queue == null) return;
+Vec3d camPos = client.gameRenderer.getCamera().getCameraPos();
+var dispatcher = client.getEntityRenderDispatcher();
+long now = System.currentTimeMillis();
+float kScale = SunVisualsClient.cfg.killEffectScale;
+for (int idx = 0; idx < killAnims.size(); idx++) {
+KillAnim ka = killAnims.get(idx);
+float age = (now - ka.time) / 3400.0f;
+if (age < 0.0f || age >= 1.0f) continue;
+LivingEntity targetEntity = (ka.entityRef != null) ? ka.entityRef : client.player;
+if (targetEntity == null) continue;
 double offX = 0, offY = 0, offZ = 0;
 float scale = kScale;
 float tiltBack = 0f;
@@ -350,23 +401,24 @@ float yawRad = (float) Math.toRadians(ka.yaw);
 double runDirX = -Math.sin(yawRad);
 double runDirZ = Math.cos(yawRad);
 if (age < 0.42f) {
-double runPhase = (age / 0.42f) * Math.PI * 8.0;
-double runDist = (age / 0.42f) * 3.1 * kScale;
+double runPhase = (age / 0.42f) * Math.PI * 10.0;
+double runDist = (age / 0.42f) * 3.3 * kScale;
 offX = runDirX * runDist;
 offZ = runDirZ * runDist;
-offY = Math.abs(Math.sin(runPhase)) * 0.16 * kScale;
-tiltBack = -16f;
-rollSide = (float) (Math.sin(runPhase) * 9.0);
-spinYaw = ka.yaw + (float) (Math.sin(runPhase) * 7.0);
+offY = Math.abs(Math.sin(runPhase)) * 0.14 * kScale;
+tiltBack = -14f;
+rollSide = (float) (Math.sin(runPhase) * 6.0);
+spinYaw = ka.yaw;
 } else {
 float boom = (age - 0.42f) / 0.58f;
-if (boom > 0.72f) { visible = false; break; }
-double baseRun = 3.1 * kScale;
-offX = runDirX * (baseRun + boom * 2.4 * kScale);
-offZ = runDirZ * (baseRun + boom * 2.4 * kScale);
-offY = Math.sin(boom * Math.PI) * 1.55 * kScale;
-tiltBack = boom * 88f;
-scale = kScale * (1.0f - boom * 0.45f);
+if (boom > 0.78f) { visible = false; break; }
+double baseRun = 3.3 * kScale;
+offX = runDirX * (baseRun + boom * 3.2 * kScale);
+offZ = runDirZ * (baseRun + boom * 3.2 * kScale);
+offY = Math.sin(Math.min(1.0, boom * 1.25) * Math.PI) * 2.1 * kScale;
+tiltBack = boom * 145f;
+rollSide = boom * 65f;
+scale = kScale * (1.0f - Math.max(0f, (boom - 0.35f)) * 1.1f);
 }
 }
 default -> {
@@ -381,6 +433,21 @@ EntityRenderState state = renderer.getAndUpdateRenderState(targetEntity, 1.0f);
 state.x = ka.x + offX;
 state.y = ka.y + offY;
 state.z = ka.z + offZ;
+if (state instanceof LivingEntityRenderState livingState) {
+if (ka.type == 15) {
+if (age < 0.42f) {
+livingState.limbSwingAnimationProgress = (age / 0.42f) * 26.0f;
+livingState.limbSwingAmplitude = 1.0f;
+livingState.deathTime = 0.0f;
+} else {
+float boom = (age - 0.42f) / 0.58f;
+livingState.limbSwingAmplitude = 0.0f;
+livingState.deathTime = Math.min(20.0f, boom * 24.0f);
+}
+} else {
+livingState.deathTime = Math.min(20.0f, age * 22.0f);
+}
+}
 matrices.push();
 matrices.translate(state.x - camPos.x, state.y - camPos.y, state.z - camPos.z);
 matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-spinYaw));
@@ -419,15 +486,6 @@ matrices.pop();
             int sy = (int) (halfH - (rel.y / -rel.z) * projScale);
             float scale = projScale / -rel.z;
             return new int[]{sx, sy, (int) Math.max(1, scale * 0.068f)};
-        }
-
-        int[] projectSky(double dirX, double dirY, double dirZ) {
-            Vector3f rel = new Vector3f((float) dirX, (float) dirY, (float) dirZ);
-            rel.rotate(invRot);
-            if (rel.z >= -0.05f) return null;
-            int sx = (int) (halfW + (rel.x / -rel.z) * projScale);
-            int sy = (int) (halfH - (rel.y / -rel.z) * projScale);
-            return new int[]{sx, sy};
         }
     }
 
@@ -586,69 +644,25 @@ matrices.pop();
     }
 
     public static void renderCustomSky3D(DrawContext ctx, MinecraftClient client, SunVisualsClient.ModConfig cfg, int accent) {
-        if (!cfg.atmosphereEnabled || cfg.customSkyMode <= 0 || client.world == null) return;
+        // Небо рендерится напрямую в 3D-мире через renderWorldSkybox3D строго позади всех блоков и рук!
+    }
+
+    public static void renderAll3D(DrawContext ctx, MinecraftClient client, SunVisualsClient.ModConfig cfg, int accent) {
+        if (client.player == null || client.world == null) return;
         Projector proj = new Projector(client);
         long now = System.currentTimeMillis();
-        boolean animatedSky = (cfg.customSkyMode <= 3);
 
-        Identifier skyTex = SunSkyTexture.getSkyTexture(client, cfg.customSkyMode);
-        int cols = cfg.optimizeVisuals ? 12 : 18;
-        int texW = 512, texH = 256;
-        float scrollU = animatedSky ? ((now % 45000L) / 45000.0f) * texW : 0.0f;
-
-        for (int i = 0; i < cols; i++) {
-            double ang = (Math.PI * 2 * i) / cols;
-            double dx = Math.cos(ang);
-double dz = Math.sin(ang);
-int[] pMid = proj.projectSky(dx * 0.82, 0.42, dz * 0.82);
-if (pMid != null) {
-int tileW = cfg.optimizeVisuals ? 110 : 88;
-int tileH = 140;
-float u = ((i / (float) cols) * texW + scrollU) % texW;
-try {
-ctx.drawTexture(
-RenderPipelines.GUI_TEXTURED,
-skyTex,
-pMid[0] - tileW / 2, pMid[1] - tileH / 2,
-u, 16.0f,
-tileW, tileH,
-texW / cols, texH - 32,
-texW, texH,
-0xC8FFFFFF
-);
-} catch (Throwable ignored) {}
-}
-}
-if (animatedSky) {
-double cometProg = (now % 3800L) / 3800.0;
-if (cometProg < 0.45) {
-double p = cometProg / 0.45;
-double cx = Math.cos(p * 1.2) * 0.7;
-double cy = 0.85 - p * 0.55;
-double cz = Math.sin(p * 1.2) * 0.7;
-int[] pc = proj.projectSky(cx, cy, cz);
-if (pc != null) {
-ctx.fill(pc[0] - 2, pc[1] - 2, pc[0] + 3, pc[1] + 3, 0xFFFFFFFF);
-ctx.fill(pc[0] - 8, pc[1] - 4, pc[0], pc[1] + 1, withAlpha(160, accent));
-}
-}
-}
-}
-public static void renderAll3D(DrawContext ctx, MinecraftClient client, SunVisualsClient.ModConfig cfg, int accent) {
-if (client.player == null || client.world == null) return;
-Projector proj = new Projector(client);
-long now = System.currentTimeMillis();
-if (cfg.atmosphereEnabled && cfg.fogEnabled) {
-int fogCol = (cfg.fogColorMode == 1) ? cfg.fogCustomColor : accent;
-double px = client.player.getX();
-double py = client.player.getY() + 0.35;
-double pz = client.player.getZ();
-int rings = cfg.optimizeVisuals ? 2 : 3;
-for (int r = 1; r <= rings; r++) {
-double dist = 7.5 + r * 5.5;
-int segs = cfg.optimizeVisuals ? 14 : 20;
-int fAlpha = (int) (cfg.fogAlpha * (135 - r * 25));
-for (int s = 0; s < segs; s++) {
+        if (cfg.atmosphereEnabled && cfg.fogEnabled) {
+            int fogCol = (cfg.fogColorMode == 1) ? cfg.fogCustomColor : accent;
+            double px = client.player.getX();
+            double py = client.player.getY() + 0.35;
+            double pz = client.player.getZ();
+            int rings = cfg.optimizeVisuals ? 2 : 3;
+            for (int r = 1; r <= rings; r++) {
+                double dist = 7.5 + r * 5.5;
+                int segs = cfg.optimizeVisuals ? 14 : 20;
+                int fAlpha = (int) (cfg.fogAlpha * (135 - r * 25));
+                for (int s = 0; s < segs; s++) {
 double ang = (Math.PI * 2 * s) / segs + now * 0.00015 * (r % 2 == 0 ? 1 : -1);
 double fx = px + Math.cos(ang) * dist;
 double fz = pz + Math.sin(ang) * dist;
@@ -864,7 +878,7 @@ renderTargetEsp3D(ctx, proj, SunVisualsClient.currentTarget, cfg.targetEspStyle,
 }
 renderKillEffects3D(ctx, proj, now, cfg.optimizeVisuals, cfg.killEffectScale, cfg.shahedColorMode);
 }
-   private static void renderTargetEsp3D(DrawContext ctx, Projector proj, LivingEntity t, int style, long now, int accent, boolean opt) {
+    private static void renderTargetEsp3D(DrawContext ctx, Projector proj, LivingEntity t, int style, long now, int accent, boolean opt) {
         double tx = MathHelper.lerp(0.5, t.lastRenderX, t.getX());
         double ty = MathHelper.lerp(0.5, t.lastRenderY, t.getY());
         double tz = MathHelper.lerp(0.5, t.lastRenderZ, t.getZ());
@@ -873,7 +887,7 @@ renderKillEffects3D(ctx, proj, now, cfg.optimizeVisuals, cfg.killEffectScale, cf
         double rot = now / 450.0;
 
         switch (style) {
-            case 0 -> { // 1. Цепи (Shackles — оптимизированные светящиеся звенья вокруг тела)
+            case 0 -> { // 1. Цепи (Shackles)
                 int links = opt ? 11 : 16;
                 for (int c = 0; c < 2; c++) {
                     double tilt = (c == 0) ? 0.35 : -0.35;
@@ -895,7 +909,7 @@ renderKillEffects3D(ctx, proj, now, cfg.optimizeVisuals, cfg.killEffectScale, cf
                     }
                 }
             }
-            case 1 -> { // 2. Ромб (Октаэдр над головой)
+            case 1 -> { // 2. Ромб (Октаэдр)
                 double cy = ty + h + 0.55 + Math.sin(now / 240.0) * 0.08;
                 double r = 0.32;
                 double topY = cy + 0.38;
@@ -914,7 +928,7 @@ renderKillEffects3D(ctx, proj, now, cfg.optimizeVisuals, cfg.killEffectScale, cf
                     drawShaderLine3D(ctx, proj, vx[i], cy, vz[i], tx, botY, tz, 2, accent, 245, true);
                 }
             }
-            case 2 -> { // 3. Кристаллы (4 парящих шейдерных кристалла по орбите)
+            case 2 -> { // 3. Кристаллы
                 for (int i = 0; i < 4; i++) {
                     double a = rot * 1.2 + (Math.PI * 0.5 * i);
                     double cx = tx + Math.cos(a) * (rad + 0.15);
@@ -924,7 +938,7 @@ renderKillEffects3D(ctx, proj, now, cfg.optimizeVisuals, cfg.killEffectScale, cf
                     drawShaderGlow3D(ctx, proj, cx, cy, cz, 1.4f, accent, 245, true);
                 }
             }
-            case 3 -> { // 4. Звёзды (Созвездие вокруг цели)
+            case 3 -> { // 4. Звёзды
                 int stars = 5;
                 double[] sx = new double[stars];
                 double[] sy = new double[stars];
@@ -941,7 +955,7 @@ renderKillEffects3D(ctx, proj, now, cfg.optimizeVisuals, cfg.killEffectScale, cf
                     drawShaderLine3D(ctx, proj, sx[i], sy[i], sz[i], sx[next], sy[next], sz[next], 3, accent, 175, false);
                 }
             }
-            default -> { // 5. Плазма-Сфера (Двойные пересекающиеся энергетические кольца)
+            default -> { // 5. Плазма-Сфера
                 int segs = opt ? 18 : 28;
                 for (int ring = 0; ring < 2; ring++) {
                     double tilt = (ring == 0) ? 0.55 : -0.55;
@@ -1042,9 +1056,9 @@ renderKillEffects3D(ctx, proj, now, cfg.optimizeVisuals, cfg.killEffectScale, cf
                             hatX + Math.cos(a2) * r, hatY + 0.04, hatZ + Math.sin(a2) * r, 2, accent, 245, true);
                 }
             }
-default -> {
-for (int i = 0; i < segs; i++) {
-double a1 = rotOff + (Math.PI * 2 * i) / segs;
+            default -> {
+                for (int i = 0; i < segs; i++) {
+                    double a1 = rotOff + (Math.PI * 2 * i) / segs;
 double a2 = rotOff + (Math.PI * 2 * (i + 1)) / segs;
 double x1 = hatX + Math.cos(a1) * 0.56, z1 = hatZ + Math.sin(a1) * 0.56;
 double x2 = hatX + Math.cos(a2) * 0.56, z2 = hatZ + Math.sin(a2) * 0.56;
@@ -1388,7 +1402,7 @@ drawShaderGlow3D(ctx, proj, x + Math.cos(ang) * ir, iy, z + Math.sin(ang) * ir,
 }
 }
 }
-case 7 -> { // 7. Орбитальный Лазер (Сплошной луч без пропусков + След на земле)
+case 7 -> { // 7. Орбитальный Лазер
 double beamH = 22.0 * kScale;
 if (!ka.scorchSpawned && age >= 0.15f) {
 ka.scorchSpawned = true;
@@ -1566,7 +1580,7 @@ case 15 -> { // 15. Шахед (Сплошной чёрный/белый кор�
 float yawRad = (float) Math.toRadians(ka.yaw);
 double runDirX = -Math.sin(yawRad);
 double runDirZ = Math.cos(yawRad);
-double runDist = Math.min(1.0f, age / 0.42f) * 3.1 * kScale;
+double runDist = Math.min(1.0f, age / 0.42f) * 3.3 * kScale;
 double targetX = x + runDirX * runDist;
 double targetY = y + 0.9 * kScale;
 double targetZ = z + runDirZ * runDist;
