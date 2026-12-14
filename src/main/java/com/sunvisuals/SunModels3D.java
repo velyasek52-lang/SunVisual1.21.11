@@ -3,6 +3,7 @@ package com.sunvisuals;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.entity.EntityRenderer;
@@ -11,6 +12,7 @@ import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
@@ -80,18 +82,24 @@ public class SunModels3D {
 
     public static final String[] CUSTOM_SKY_NAMES = {
             "Выкл",
-            "1. Пурпурный Закат",
-            "2. Кибер-Ночь (Неон)",
-            "3. Северное Сияние",
-            "4. Кровавая Луна",
-            "5. Галактика / Космос"
+            "1. [Аним] Неон-Ночь",
+            "2. [Аним] Закат",
+            "3. [Аним] Голубое Небо",
+            "4. Космос",
+            "5. Синий Рассвет",
+            "6. Кровавый Закат"
+    };
+
+    public static final String[] SHAHED_COLORS = {
+            "Чёрный (Сплошной)",
+            "Белый (Сплошной)"
     };
 
     public static final String[] KILL_EFFECT_NAMES = {
             "Выкл",
             "1. 3D Копьё издали + Море Крови",
             "2. Чёрная Дыра (Засасывает модельку)",
-            "3. Гром + Сжигание в Пепел",
+            "3. Мощный Удар Молнией (Шейдер)",
             "4. Взрыв Сверхновой (Отброс модельки)",
             "5. Вознесение Модельки в Луче",
             "6. Клетка с Неба + Заморозка в Лёд",
@@ -145,6 +153,23 @@ public class SunModels3D {
         }
     }
 
+    public static class SnowGroundPatch {
+        public final double x, y, z;
+        public final long birth;
+        public SnowGroundPatch(double x, double y, double z, long birth) {
+            this.x = x; this.y = y; this.z = z; this.birth = birth;
+        }
+    }
+
+    public static class StormBolt3D {
+        public final double x, y, z;
+        public final long birth;
+        public final int seed;
+        public StormBolt3D(double x, double y, double z, long birth, int seed) {
+            this.x = x; this.y = y; this.z = z; this.birth = birth; this.seed = seed;
+        }
+    }
+
     public static class TrailNode {
         public final double x, y, z;
         public final long time;
@@ -185,6 +210,8 @@ public class SunModels3D {
     public static final List<PuddleSpot> fullPuddles = new ArrayList<>();
     public static final List<GroundScorchMark> scorchMarks = new ArrayList<>();
     public static final List<SnowFlake3D> snowFlakes3D = new ArrayList<>();
+    public static final List<SnowGroundPatch> snowPatches = new ArrayList<>();
+    public static final List<StormBolt3D> stormBolts = new ArrayList<>();
     public static final List<TrailNode> trailNodes = new ArrayList<>();
     public static final List<KillAnim> killAnims = new ArrayList<>();
 
@@ -219,26 +246,26 @@ public class SunModels3D {
             LivingEntity targetEntity = (ka.entityRef != null) ? ka.entityRef : client.player;
             if (targetEntity == null) continue;
 
-            double offX = 0, offY = 0, offZ = 0;
-            float scale = kScale;
-            float tiltBack = 0f;
-            float spinYaw = ka.yaw;
-            boolean visible = true;
-
-            switch (ka.type) {
-                case 1 -> {
-                    double flight = Math.min(1.0, age / 0.25);
-                    double dx = ka.x - ka.farX, dz = ka.z - ka.farZ;
-                    double len = Math.max(0.01, Math.sqrt(dx * dx + dz * dz));
-                    double nx = dx / len, nz = dz / len;
-                    float hitKick = flight >= 1.0 ? Math.min(48.0f, (age - 0.25f) * 180.0f) : 0.0f;
-                    offX = nx * (hitKick / 48.0) * 0.65 * kScale;
-                    offZ = nz * (hitKick / 48.0) * 0.65 * kScale;
-                    tiltBack = hitKick;
-                }
-                case 2 -> {
-                    float pullProg = Math.min(1.0f, age / 0.78f);
-                    if (pullProg >= 0.96f) { visible = false; break; }
+double offX = 0, offY = 0, offZ = 0;
+float scale = kScale;
+float tiltBack = 0f;
+float rollSide = 0f;
+float spinYaw = ka.yaw;
+boolean visible = true;
+switch (ka.type) {
+case 1 -> {
+double flight = Math.min(1.0, age / 0.25);
+double dx = ka.x - ka.farX, dz = ka.z - ka.farZ;
+double len = Math.max(0.01, Math.sqrt(dx * dx + dz * dz));
+double nx = dx / len, nz = dz / len;
+float hitKick = flight >= 1.0 ? Math.min(48.0f, (age - 0.25f) * 180.0f) : 0.0f;
+offX = nx * (hitKick / 48.0) * 0.65 * kScale;
+offZ = nz * (hitKick / 48.0) * 0.65 * kScale;
+tiltBack = hitKick;
+}
+case 2 -> {
+float pullProg = Math.min(1.0f, age / 0.78f);
+if (pullProg >= 0.96f) { visible = false; break; }
 scale = Math.max(0.05f, (1.0f - pullProg * 0.94f)) * kScale;
 double spinAng = pullProg * Math.PI * 5.0;
 double orbitR = (1.0f - pullProg) * 0.45 * kScale;
@@ -249,23 +276,23 @@ spinYaw = ka.yaw + pullProg * 720f;
 tiltBack = pullProg * 45f;
 }
 case 3 -> {
-if (age >= 0.60f) { visible = false; break; }
-float burnFade = 1.0f - (age / 0.60f);
-scale = kScale * (0.55f + burnFade * 0.45f);
-tiltBack = 15f;
+if (age >= 0.55f) { visible = false; break; }
+float burnFade = 1.0f - (age / 0.55f);
+scale = kScale * (0.45f + burnFade * 0.55f);
+tiltBack = (1.0f - burnFade) * 35f;
 }
 case 4 -> {
 double dx = ka.x - ka.srcX, dz = ka.z - ka.srcZ;
 double len = Math.max(0.01, Math.sqrt(dx * dx + dz * dz));
-offX = (dx / len) * age * 2.4 * kScale;
-offY = Math.sin(age * Math.PI) * 1.6 * kScale;
-offZ = (dz / len) * age * 2.4 * kScale;
-tiltBack = age * 80f;
+offX = (dx / len) * age * 2.6 * kScale;
+offY = Math.sin(age * Math.PI) * 1.8 * kScale;
+offZ = (dz / len) * age * 2.6 * kScale;
+tiltBack = age * 85f;
 }
 case 5 -> {
-offY = age * 3.4 * kScale;
+offY = age * 3.5 * kScale;
 spinYaw = ka.yaw + age * 360f;
-scale = kScale * (1.0f - age * 0.5f);
+scale = kScale * (1.0f - age * 0.45f);
 }
 case 6 -> {
 scale = kScale;
@@ -301,6 +328,12 @@ float sinkProg = Math.min(1.0f, age / 0.30f);
 if (sinkProg >= 0.98f) { visible = false; break; }
 offY = -sinkProg * Math.max(1.5f, ka.height);
 }
+case 12 -> {
+float pull = Math.min(1.0f, age / 0.75f);
+if (pull >= 0.96f) { visible = false; break; }
+scale = kScale * (1.0f - pull * 0.88f);
+spinYaw = ka.yaw + pull * 540f;
+}
 case 13 -> {
 float seal = age < 0.35f ? 0.0f : Math.min(1.0f, (age - 0.35f) / 0.45f);
 if (seal >= 0.96f) { visible = false; break; }
@@ -308,24 +341,31 @@ scale = kScale * (1.0f - seal * 0.65f);
 offY = seal * 0.55 * kScale;
 spinYaw = ka.yaw + seal * 180f;
 }
+case 14 -> {
+if (age >= 0.50f) { visible = false; break; }
+scale = kScale * (1.0f - age * 1.4f);
+}
 case 15 -> {
 float yawRad = (float) Math.toRadians(ka.yaw);
 double runDirX = -Math.sin(yawRad);
 double runDirZ = Math.cos(yawRad);
 if (age < 0.42f) {
-double runDist = (age / 0.42f) * 2.8 * kScale;
+double runPhase = (age / 0.42f) * Math.PI * 8.0;
+double runDist = (age / 0.42f) * 3.1 * kScale;
 offX = runDirX * runDist;
 offZ = runDirZ * runDist;
-offY = Math.abs(Math.sin(age * 38.0)) * 0.14 * kScale;
-tiltBack = -12f;
+offY = Math.abs(Math.sin(runPhase)) * 0.16 * kScale;
+tiltBack = -16f;
+rollSide = (float) (Math.sin(runPhase) * 9.0);
+spinYaw = ka.yaw + (float) (Math.sin(runPhase) * 7.0);
 } else {
 float boom = (age - 0.42f) / 0.58f;
 if (boom > 0.72f) { visible = false; break; }
-double baseRun = 2.8 * kScale;
-offX = runDirX * (baseRun + boom * 2.2 * kScale);
-offZ = runDirZ * (baseRun + boom * 2.2 * kScale);
-offY = Math.sin(boom * Math.PI) * 1.45 * kScale;
-tiltBack = boom * 85f;
+double baseRun = 3.1 * kScale;
+offX = runDirX * (baseRun + boom * 2.4 * kScale);
+offZ = runDirZ * (baseRun + boom * 2.4 * kScale);
+offY = Math.sin(boom * Math.PI) * 1.55 * kScale;
+tiltBack = boom * 88f;
 scale = kScale * (1.0f - boom * 0.45f);
 }
 }
@@ -347,13 +387,16 @@ matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-spinYaw));
 if (tiltBack != 0f) {
 matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-tiltBack));
 }
+if (rollSide != 0f) {
+matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(rollSide));
+}
 matrices.scale(scale, scale, scale);
 renderer.render(state, matrices, queue, context.worldState().cameraRenderState);
 matrices.pop();
 } catch (Throwable ignored) {}
 }
 }
-    private static class Projector {
+  private static class Projector {
         final Vec3d camPos;
         final Quaternionf invRot;
         final float halfW, halfH, projScale;
@@ -452,7 +495,7 @@ matrices.pop();
         int r = Math.max(1, (int) (p[2] * sizeScale));
         int sx = p[0], sy = p[1];
 
-        ctx.fill(sx - r - 3, sy - r - 3, sx + r + 3, sy + r + 3, withAlpha(alpha / 7, mainCol));
+        ctx.fill(sx - r - 2, sy - r - 2, sx + r + 2, sy + r + 2, withAlpha(alpha / 6, mainCol));
         ctx.fill(sx - r - 1, sy - r - 1, sx + r + 1, sy + r + 1, withAlpha(alpha / 3, mainCol));
         ctx.fill(sx - r, sy - r, sx + r, sy + r, withAlpha(alpha, mainCol));
         if (whiteCore && r >= 1) {
@@ -546,58 +589,48 @@ matrices.pop();
         if (!cfg.atmosphereEnabled || cfg.customSkyMode <= 0 || client.world == null) return;
         Projector proj = new Projector(client);
         long now = System.currentTimeMillis();
+        boolean animatedSky = (cfg.customSkyMode <= 3);
 
-        int colTop, colMid, colHorizon, starCol;
-        switch (cfg.customSkyMode) {
-            case 1 -> {
-                colTop = 0xFF311042; colMid = 0xFF9D174D; colHorizon = 0xFFF59E0B; starCol = 0xFFFDE047;
-            }
-            case 2 -> {
-                colTop = 0xFF030712; colMid = 0xFF0F172A; colHorizon = 0xFF1D4ED8; starCol = 0xFF38BDF8;
-            }
-            case 3 -> {
-colTop = 0xFF06131E; colMid = 0xFF0E7490; colHorizon = 0xFF2DD4BF; starCol = 0xFFA7F3D0;
-}
-case 4 -> {
-colTop = 0xFF140508; colMid = 0xFF7F1D1D; colHorizon = 0xFFDC2626; starCol = 0xFFFCA5A5;
-}
-default -> {
-colTop = 0xFF090418; colMid = 0xFF4C1D95; colHorizon = 0xFFEC4899; starCol = 0xFFFFFFFF;
-}
-}
-int bands = cfg.optimizeVisuals ? 14 : 24;
-for (int i = 0; i < bands; i++) {
-double ang = (Math.PI * 2 * i) / bands + now * 0.00005;
-double dx = Math.cos(ang);
+        Identifier skyTex = SunSkyTexture.getSkyTexture(client, cfg.customSkyMode);
+        int cols = cfg.optimizeVisuals ? 12 : 18;
+        int texW = 512, texH = 256;
+        float scrollU = animatedSky ? ((now % 45000L) / 45000.0f) * texW : 0.0f;
+
+        for (int i = 0; i < cols; i++) {
+            double ang = (Math.PI * 2 * i) / cols;
+            double dx = Math.cos(ang);
 double dz = Math.sin(ang);
-int[] pH = proj.projectSky(dx * 0.96, 0.14, dz * 0.96);
-int[] pM = proj.projectSky(dx * 0.78, 0.48, dz * 0.78);
-int[] pT = proj.projectSky(dx * 0.42, 0.88, dz * 0.42);
-if (pH != null) {
-int r = cfg.optimizeVisuals ? 44 : 62;
-ctx.fill(pH[0] - r, pH[1] - r / 2, pH[0] + r, pH[1] + r / 2, withAlpha(52, colHorizon));
+int[] pMid = proj.projectSky(dx * 0.82, 0.42, dz * 0.82);
+if (pMid != null) {
+int tileW = cfg.optimizeVisuals ? 110 : 88;
+int tileH = 140;
+float u = ((i / (float) cols) * texW + scrollU) % texW;
+try {
+ctx.drawTexture(
+RenderPipelines.GUI_TEXTURED,
+skyTex,
+pMid[0] - tileW / 2, pMid[1] - tileH / 2,
+u, 16.0f,
+tileW, tileH,
+texW / cols, texH - 32,
+texW, texH,
+0xC8FFFFFF
+);
+} catch (Throwable ignored) {}
 }
-if (pM != null) {
-int r = cfg.optimizeVisuals ? 52 : 74;
-double wave = Math.sin(ang * 3.0 + now * 0.0008) * 14;
-ctx.fill(pM[0] - r, (int) (pM[1] - r / 2 + wave), pM[0] + r, (int) (pM[1] + r / 2 + wave), withAlpha(46, colMid));
 }
-if (pT != null) {
-int r = cfg.optimizeVisuals ? 58 : 82;
-ctx.fill(pT[0] - r, pT[1] - r / 2, pT[0] + r, pT[1] + r / 2, withAlpha(48, colTop));
+if (animatedSky) {
+double cometProg = (now % 3800L) / 3800.0;
+if (cometProg < 0.45) {
+double p = cometProg / 0.45;
+double cx = Math.cos(p * 1.2) * 0.7;
+double cy = 0.85 - p * 0.55;
+double cz = Math.sin(p * 1.2) * 0.7;
+int[] pc = proj.projectSky(cx, cy, cz);
+if (pc != null) {
+ctx.fill(pc[0] - 2, pc[1] - 2, pc[0] + 3, pc[1] + 3, 0xFFFFFFFF);
+ctx.fill(pc[0] - 8, pc[1] - 4, pc[0], pc[1] + 1, withAlpha(160, accent));
 }
-}
-int stars = cfg.optimizeVisuals ? 24 : 45;
-for (int s = 0; s < stars; s++) {
-double phi = 0.18 + ((s * 0.6180339) % 0.78);
-double theta = s * 2.39996 + now * 0.00004;
-double cosP = Math.cos(phi * Math.PI * 0.5);
-double sinP = Math.sin(phi * Math.PI * 0.5);
-int[] ps = proj.projectSky(Math.cos(theta) * cosP, sinP, Math.sin(theta) * cosP);
-if (ps != null) {
-int pulse = (int) (140 + Math.sin(now * 0.004 + s) * 100);
-ctx.fill(ps[0] - 2, ps[1] - 2, ps[0] + 3, ps[1] + 3, withAlpha(pulse / 3, starCol));
-ctx.fill(ps[0] - 1, ps[1] - 1, ps[0] + 2, ps[1] + 2, withAlpha(pulse, 0xFFFFFFFF));
 }
 }
 }
@@ -605,6 +638,55 @@ public static void renderAll3D(DrawContext ctx, MinecraftClient client, SunVisua
 if (client.player == null || client.world == null) return;
 Projector proj = new Projector(client);
 long now = System.currentTimeMillis();
+if (cfg.atmosphereEnabled && cfg.fogEnabled) {
+int fogCol = (cfg.fogColorMode == 1) ? cfg.fogCustomColor : accent;
+double px = client.player.getX();
+double py = client.player.getY() + 0.35;
+double pz = client.player.getZ();
+int rings = cfg.optimizeVisuals ? 2 : 3;
+for (int r = 1; r <= rings; r++) {
+double dist = 7.5 + r * 5.5;
+int segs = cfg.optimizeVisuals ? 14 : 20;
+int fAlpha = (int) (cfg.fogAlpha * (135 - r * 25));
+for (int s = 0; s < segs; s++) {
+double ang = (Math.PI * 2 * s) / segs + now * 0.00015 * (r % 2 == 0 ? 1 : -1);
+double fx = px + Math.cos(ang) * dist;
+double fz = pz + Math.sin(ang) * dist;
+int[] fp = proj.project(fx, py + Math.sin(s + now * 0.001) * 0.4, fz);
+if (fp != null) {
+int sz = Math.max(12, fp[2] * 7);
+ctx.fill(fp[0] - sz, fp[1] - sz / 3, fp[0] + sz, fp[1] + sz / 3, withAlpha(fAlpha, fogCol));
+}
+}
+}
+}
+if (!snowPatches.isEmpty()) {
+for (int idx = snowPatches.size() - 1; idx >= 0; idx--) {
+SnowGroundPatch sp = snowPatches.get(idx);
+float age = (now - sp.birth) / 9000.0f;
+if (age >= 1.0f) { snowPatches.remove(idx); continue; }
+int a = (int) ((1.0f - age) * 195);
+drawShaderGlow3D(ctx, proj, sp.x, sp.y + 0.02, sp.z, 2.6f, 0xFFE0F2FE, a, true);
+}
+}
+if (!stormBolts.isEmpty()) {
+for (int idx = stormBolts.size() - 1; idx >= 0; idx--) {
+StormBolt3D sb = stormBolts.get(idx);
+float age = (now - sb.birth) / 420.0f;
+if (age >= 1.0f) { stormBolts.remove(idx); continue; }
+int a = (int) ((1.0f - age) * 255);
+double curX = sb.x, curZ = sb.z;
+double topY = sb.y + 24.0;
+for (int s = 0; s < 10; s++) {
+double y1 = MathHelper.lerp(s / 10.0, topY, sb.y);
+double y2 = MathHelper.lerp((s + 1) / 10.0, topY, sb.y);
+double nx = sb.x + Math.sin(s * 2.9 + sb.seed) * 1.4;
+double nz = sb.z + Math.cos(s * 2.5 + sb.seed) * 1.4;
+drawShaderLine3D(ctx, proj, curX, y1, curZ, nx, y2, nz, 3, 0xFF38BDF8, a, true);
+curX = nx; curZ = nz;
+}
+}
+}
 if (!scorchMarks.isEmpty()) {
 for (int idx = scorchMarks.size() - 1; idx >= 0; idx--) {
 GroundScorchMark sm = scorchMarks.get(idx);
@@ -624,10 +706,10 @@ case 2 -> 0xFFFFFFFF;
 case 3 -> 0xFFDC2626;
 default -> 0xFFFEF08A;
 };
-int rings = cfg.optimizeVisuals ? 3 : 5;
+int rings = cfg.optimizeVisuals ? 2 : 4;
 for (int rIdx = 1; rIdx <= rings; rIdx++) {
 double curR = (sm.radius * rIdx) / rings;
-int segs = 12 + rIdx * 6;
+int segs = 10 + rIdx * 5;
 for (int s = 0; s < segs; s++) {
 double ang = (Math.PI * 2 * s) / segs + rIdx * 0.4;
 int col = (rIdx <= 2) ? cCore : cOuter;
@@ -639,7 +721,7 @@ for (int crack = 0; crack < 6; crack++) {
 double cAng = (Math.PI * 2 * crack) / 6.0 + sm.x;
 drawShaderLine3D(ctx, proj, sm.x, sm.y + 0.03, sm.z,
 sm.x + Math.cos(cAng) * sm.radius * 1.15, sm.y + 0.03, sm.z + Math.sin(cAng) * sm.radius * 1.15,
-5, cOuter, alpha, sm.kind != 3);
+4, cOuter, alpha, sm.kind != 3);
 }
 }
 }
@@ -650,7 +732,7 @@ float age = (now - jr.time) / 1100.0f;
 if (age >= 1.0f) { jumpRings.remove(idx); continue; }
 double radius = 0.25 + age * cfg.jumpCircleRadius;
 int alpha = (int) ((1.0f - age) * 245);
-int segs = cfg.optimizeVisuals ? 28 : 48;
+int segs = cfg.optimizeVisuals ? 24 : 40;
 switch (jr.style) {
 case 1 -> {
 for (int i = 0; i < segs; i++) {
@@ -717,18 +799,14 @@ if (age >= 1.0f) { fullPuddles.remove(idx); continue; }
 float fade = age < 0.08f ? (age / 0.08f) : (age > 0.85f ? (1.0f - (age - 0.85f) / 0.15f) : 1.0f);
 int pAlpha = (int) (fade * 175);
 double r = ps.maxRadius * Math.min(1.0f, age * 8.0f);
-for (double rr = 0.10; rr <= r; rr += 0.18) {
-int pts = Math.max(8, (int) (rr * 18));
-for (int i = 0; i < pts; i++) {
-double ang = (Math.PI * 2 * i) / pts;
-int waterCol = (rr > r * 0.75) ? 0xFF7DD3FC : 0xFF0284C7;
-drawVoxel3D(ctx, proj, ps.x + Math.cos(ang) * rr, ps.y, ps.z + Math.sin(ang) * rr,
-1.25f, waterCol, 2, pAlpha);
-}
-}
 double rippleR = ((now - ps.time) % 1000L) / 1000.0 * r;
-for (int s = 0; s < 22; s++) {
-double a1 = (Math.PI * 2 * s) / 22, a2 = (Math.PI * 2 * (s + 1)) / 22;
+int segs = cfg.optimizeVisuals ? 12 : 18;
+for (int s = 0; s < segs; s++) {
+double a1 = (Math.PI * 2 * s) / segs, a2 = (Math.PI * 2 * (s + 1)) / segs;
+drawShaderLine3D(ctx, proj,
+ps.x + Math.cos(a1) * r, ps.y + 0.01, ps.z + Math.sin(a1) * r,
+ps.x + Math.cos(a2) * r, ps.y + 0.01, ps.z + Math.sin(a2) * r,
+1, 0xFF0284C7, pAlpha, false);
 drawShaderLine3D(ctx, proj,
 ps.x + Math.cos(a1) * rippleR, ps.y + 0.015, ps.z + Math.sin(a1) * rippleR,
 ps.x + Math.cos(a2) * rippleR, ps.y + 0.015, ps.z + Math.sin(a2) * rippleR,
@@ -739,8 +817,8 @@ ps.x + Math.cos(a2) * rippleR, ps.y + 0.015, ps.z + Math.sin(a2) * rippleR,
 if (!snowFlakes3D.isEmpty()) {
 for (int idx = snowFlakes3D.size() - 1; idx >= 0; idx--) {
 SnowFlake3D sf = snowFlakes3D.get(idx);
-float age = (now - sf.birth) / 6000.0f;
-if (age >= 1.0f || sf.y < client.player.getY() - 3.0) { snowFlakes3D.remove(idx); continue; }
+float age = (now - sf.birth) / 5500.0f;
+if (age >= 1.0f || sf.y < client.player.getY() - 2.0) { snowFlakes3D.remove(idx); continue; }
 sf.x += sf.vx + Math.sin(now * 0.002 + sf.birth) * 0.014;
 sf.y += sf.vy;
 sf.z += sf.vz + Math.cos(now * 0.002 + sf.birth) * 0.014;
@@ -750,7 +828,7 @@ drawShaderGlow3D(ctx, proj, sf.x, sf.y, sf.z, sf.size, 0xFFE0F2FE, a, true);
 }
 if (cfg.playerTrails && trailNodes.size() > 1) {
 trailNodes.removeIf(n -> now - n.time > (long) (cfg.trailLength * 1000L));
-int ribbonLayers = cfg.optimizeVisuals ? 3 : 6;
+int ribbonLayers = cfg.optimizeVisuals ? 3 : 5;
 for (int i = 1; i < trailNodes.size(); i++) {
 TrailNode n1 = trailNodes.get(i - 1);
 TrailNode n2 = trailNodes.get(i);
@@ -784,9 +862,9 @@ renderPlayerCosmetics3D(ctx, proj, client.player, cfg, now, accent);
 if (SunVisualsClient.currentTarget != null && SunVisualsClient.currentTarget.isAlive()) {
 renderTargetEsp3D(ctx, proj, SunVisualsClient.currentTarget, cfg.targetEspStyle, now, accent, cfg.optimizeVisuals);
 }
-renderKillEffects3D(ctx, proj, now, cfg.optimizeVisuals, cfg.killEffectScale);
+renderKillEffects3D(ctx, proj, now, cfg.optimizeVisuals, cfg.killEffectScale, cfg.shahedColorMode);
 }
-    private static void renderTargetEsp3D(DrawContext ctx, Projector proj, LivingEntity t, int style, long now, int accent, boolean opt) {
+   private static void renderTargetEsp3D(DrawContext ctx, Projector proj, LivingEntity t, int style, long now, int accent, boolean opt) {
         double tx = MathHelper.lerp(0.5, t.lastRenderX, t.getX());
         double ty = MathHelper.lerp(0.5, t.lastRenderY, t.getY());
         double tz = MathHelper.lerp(0.5, t.lastRenderZ, t.getZ());
@@ -795,10 +873,9 @@ renderKillEffects3D(ctx, proj, now, cfg.optimizeVisuals, cfg.killEffectScale);
         double rot = now / 450.0;
 
         switch (style) {
-            case 0 -> { // 1. Цепи (Shackles — светящиеся звенья вокруг тела, как на 2-м фото)
-                int chains = 2;
-                int links = opt ? 14 : 22;
-                for (int c = 0; c < chains; c++) {
+            case 0 -> { // 1. Цепи (Shackles — оптимизированные светящиеся звенья вокруг тела)
+                int links = opt ? 11 : 16;
+                for (int c = 0; c < 2; c++) {
                     double tilt = (c == 0) ? 0.35 : -0.35;
                     for (int i = 0; i < links; i++) {
                         double tFrac = i / (double) links;
@@ -814,11 +891,11 @@ renderKillEffects3D(ctx, proj, now, cfg.optimizeVisuals, cfg.killEffectScale);
                         double perpY = (i % 2 == 0) ? 0.0 : 1.0;
                         double perpZ = (i % 2 == 0) ? Math.sin(ang) : 0.0;
 
-                        drawRealChainLink3D(ctx, proj, lx, ly, lz, dirX, dirY, dirZ, perpX, perpY, perpZ, 1.15f, accent, 245);
+                        drawRealChainLink3D(ctx, proj, lx, ly, lz, dirX, dirY, dirZ, perpX, perpY, perpZ, 1.12f, accent, 240);
                     }
                 }
             }
-            case 1 -> { // 2. Ромб (Вращающийся шейдерный октаэдр над головой)
+            case 1 -> { // 2. Ромб (Октаэдр над головой)
                 double cy = ty + h + 0.55 + Math.sin(now / 240.0) * 0.08;
                 double r = 0.32;
                 double topY = cy + 0.38;
@@ -832,24 +909,23 @@ renderKillEffects3D(ctx, proj, now, cfg.optimizeVisuals, cfg.killEffectScale);
                 }
                 for (int i = 0; i < 4; i++) {
                     int next = (i + 1) % 4;
-                    drawShaderLine3D(ctx, proj, vx[i], cy, vz[i], vx[next], cy, vz[next], 3, accent, 245, true);
-                    drawShaderLine3D(ctx, proj, vx[i], cy, vz[i], tx, topY, tz, 3, accent, 245, true);
-                    drawShaderLine3D(ctx, proj, vx[i], cy, vz[i], tx, botY, tz, 3, accent, 245, true);
+                    drawShaderLine3D(ctx, proj, vx[i], cy, vz[i], vx[next], cy, vz[next], 2, accent, 245, true);
+                    drawShaderLine3D(ctx, proj, vx[i], cy, vz[i], tx, topY, tz, 2, accent, 245, true);
+                    drawShaderLine3D(ctx, proj, vx[i], cy, vz[i], tx, botY, tz, 2, accent, 245, true);
                 }
             }
             case 2 -> { // 3. Кристаллы (4 парящих шейдерных кристалла по орбите)
-                int count = 4;
-                for (int i = 0; i < count; i++) {
-                    double a = rot * 1.2 + (Math.PI * 2 * i) / count;
+                for (int i = 0; i < 4; i++) {
+                    double a = rot * 1.2 + (Math.PI * 0.5 * i);
                     double cx = tx + Math.cos(a) * (rad + 0.15);
                     double cy = ty + h * 0.55 + Math.sin(now / 260.0 + i * 1.5) * 0.25;
                     double cz = tz + Math.sin(a) * (rad + 0.15);
-                    drawShaderLine3D(ctx, proj, cx, cy - 0.22, cz, cx, cy + 0.22, cz, 4, accent, 250, true);
-                    drawShaderGlow3D(ctx, proj, cx, cy, cz, 1.45f, accent, 245, true);
+                    drawShaderLine3D(ctx, proj, cx, cy - 0.22, cz, cx, cy + 0.22, cz, 3, accent, 250, true);
+                    drawShaderGlow3D(ctx, proj, cx, cy, cz, 1.4f, accent, 245, true);
                 }
             }
-            case 3 -> { // 4. Звёзды (Созвездие из 6 светящихся звёзд вокруг цели)
-                int stars = 6;
+            case 3 -> { // 4. Звёзды (Созвездие вокруг цели)
+                int stars = 5;
                 double[] sx = new double[stars];
                 double[] sy = new double[stars];
                 double[] sz = new double[stars];
@@ -858,15 +934,15 @@ renderKillEffects3D(ctx, proj, now, cfg.optimizeVisuals, cfg.killEffectScale);
                     sx[i] = tx + Math.cos(a) * (rad + 0.1);
                     sy[i] = ty + 0.25 + ((i % 3) * 0.35 * h) + Math.sin(now / 220.0 + i) * 0.12;
                     sz[i] = tz + Math.sin(a) * (rad + 0.1);
-                    drawShaderGlow3D(ctx, proj, sx[i], sy[i], sz[i], 1.5f, accent, 255, true);
+                    drawShaderGlow3D(ctx, proj, sx[i], sy[i], sz[i], 1.45f, accent, 255, true);
                 }
                 for (int i = 0; i < stars; i++) {
                     int next = (i + 1) % stars;
-                    drawShaderLine3D(ctx, proj, sx[i], sy[i], sz[i], sx[next], sy[next], sz[next], 4, accent, 175, false);
+                    drawShaderLine3D(ctx, proj, sx[i], sy[i], sz[i], sx[next], sy[next], sz[next], 3, accent, 175, false);
                 }
             }
             default -> { // 5. Плазма-Сфера (Двойные пересекающиеся энергетические кольца)
-                int segs = opt ? 24 : 40;
+                int segs = opt ? 18 : 28;
                 for (int ring = 0; ring < 2; ring++) {
                     double tilt = (ring == 0) ? 0.55 : -0.55;
                     for (int i = 0; i < segs; i++) {
@@ -889,7 +965,7 @@ renderKillEffects3D(ctx, proj, now, cfg.optimizeVisuals, cfg.killEffectScale);
         double px = MathHelper.lerp(0.5, p.lastRenderX, p.getX());
         double py = MathHelper.lerp(0.5, p.lastRenderY, p.getY()) + (p.isGliding() ? 0.35 : 0.95);
         double pz = MathHelper.lerp(0.5, p.lastRenderZ, p.getZ());
-        int pts = opt ? 16 : 28;
+        int pts = opt ? 14 : 24;
         double t = now / 650.0;
         for (int i = 0; i < pts; i++) {
             double ang = t + (Math.PI * 2 * i) / pts;
@@ -916,11 +992,11 @@ renderKillEffects3D(ctx, proj, now, cfg.optimizeVisuals, cfg.killEffectScale);
         double hatY = gliding ? (py + 0.42) : (py + p.getHeight() + 0.08);
         double hatZ = gliding ? (pz + fwdZ * 0.65) : pz;
 
-        int segs = opt ? 22 : 38;
+        int segs = opt ? 20 : 32;
         double rotOff = (now % 4000L) / 4000.0 * Math.PI * 2;
 
         switch (style) {
-            case 1 -> { // 2. Голограмма с сеткой
+            case 1 -> {
                 for (int layer = 0; layer < 3; layer++) {
                     double r = 0.56 * (1.0 - layer * 0.32);
                     double ly = hatY + layer * 0.09;
@@ -932,7 +1008,7 @@ renderKillEffects3D(ctx, proj, now, cfg.optimizeVisuals, cfg.killEffectScale);
                     }
                 }
             }
-            case 2 -> { // 3. Самурайская Каса (широкая конусная шляпа)
+            case 2 -> {
                 for (int i = 0; i < segs; i++) {
                     double a1 = rotOff + (Math.PI * 2 * i) / segs;
                     double a2 = rotOff + (Math.PI * 2 * (i + 1)) / segs;
@@ -944,7 +1020,7 @@ renderKillEffects3D(ctx, proj, now, cfg.optimizeVisuals, cfg.killEffectScale);
                     }
                 }
             }
-            case 3 -> { // 4. Плазменный Нимб-Конус
+            case 3 -> {
                 for (int i = 0; i < segs; i++) {
                     double a1 = rotOff + (Math.PI * 2 * i) / segs;
                     double a2 = rotOff + (Math.PI * 2 * (i + 1)) / segs;
@@ -953,7 +1029,7 @@ renderKillEffects3D(ctx, proj, now, cfg.optimizeVisuals, cfg.killEffectScale);
                 }
                 drawShaderGlow3D(ctx, proj, hatX, hatY + 0.28, hatZ, 1.3f, accent, 235, true);
             }
-            case 4 -> { // 5. Кристальная Корона
+            case 4 -> {
                 int spikes = 8;
                 for (int i = 0; i < spikes; i++) {
                     double a1 = rotOff + (Math.PI * 2 * i) / spikes;
@@ -962,11 +1038,11 @@ renderKillEffects3D(ctx, proj, now, cfg.optimizeVisuals, cfg.killEffectScale);
                     double r = 0.42;
                     drawShaderLine3D(ctx, proj, hatX + Math.cos(a1) * r, hatY + 0.04, hatZ + Math.sin(a1) * r,
                             hatX + Math.cos(aMid) * (r * 1.08), hatY + 0.26, hatZ + Math.sin(aMid) * (r * 1.08), 2, accent, 245, true);
-drawShaderLine3D(ctx, proj, hatX + Math.cos(aMid) * (r * 1.08), hatY + 0.26, hatZ + Math.sin(aMid) * (r * 1.08),
-hatX + Math.cos(a2) * r, hatY + 0.04, hatZ + Math.sin(a2) * r, 2, accent, 245, true);
-}
-}
-default -> { // 1. Классический Неон-Конус
+                    drawShaderLine3D(ctx, proj, hatX + Math.cos(aMid) * (r * 1.08), hatY + 0.26, hatZ + Math.sin(aMid) * (r * 1.08),
+                            hatX + Math.cos(a2) * r, hatY + 0.04, hatZ + Math.sin(a2) * r, 2, accent, 245, true);
+                }
+            }
+default -> {
 for (int i = 0; i < segs; i++) {
 double a1 = rotOff + (Math.PI * 2 * i) / segs;
 double a2 = rotOff + (Math.PI * 2 * (i + 1)) / segs;
@@ -997,9 +1073,9 @@ drawLine3D(ctx, proj, b.minX, b.minY, b.maxZ, b.minX, b.maxY, b.maxZ, 1, col, 0)
 private static void drawRealChainLink3D(DrawContext ctx, Projector proj, double cx, double cy, double cz,
 double dirX, double dirY, double dirZ, double perpX, double perpY, double perpZ,
 float scale, int col, int alpha) {
-double len = 0.085 * scale;
-double wid = 0.048 * scale;
-int segs = 12;
+double len = 0.08 * scale;
+double wid = 0.045 * scale;
+int segs = 8;
 for (int i = 0; i < segs; i++) {
 double a1 = (Math.PI * 2 * i) / segs;
 double a2 = (Math.PI * 2 * (i + 1)) / segs;
@@ -1146,7 +1222,7 @@ drawVoxel3D(ctx, proj, sx + rightX * horn * 0.09 * sc, sy + 0.26 * sc, sz + righ
 }
 }
 }
-private static void renderKillEffects3D(DrawContext ctx, Projector proj, long now, boolean opt, float kScale) {
+private static void renderKillEffects3D(DrawContext ctx, Projector proj, long now, boolean opt, float kScale, int shahedColorMode) {
 for (int idx = killAnims.size() - 1; idx >= 0; idx--) {
 KillAnim ka = killAnims.get(idx);
 float age = (now - ka.time) / 3400.0f;
@@ -1176,7 +1252,7 @@ tipY += ny * 1.35 * kScale;
 tipZ += nz * 1.35 * kScale;
 if (!ka.scorchSpawned) {
 ka.scorchSpawned = true;
-scorchMarks.add(new GroundScorchMark(x + nx * 0.5, y, z + nz * 0.5, 1.85 * kScale, now, 0xFFDC2626, 3));
+scorchMarks.add(new GroundScorchMark(x + nx * 0.5, y, z + nz * 0.5, 1.95 * kScale, now, 0xFFDC2626, 3));
 }
 }
 double shaftLen = 4.2 * kScale;
@@ -1220,7 +1296,7 @@ double bhY = y + h * 0.85;
 float bhScale = (age < 0.82f ? Math.min(1.0f, age * 2.8f) : (1.0f - (age - 0.82f) * 5.5f)) * kScale;
 drawVoxel3D(ctx, proj, x, bhY, z, 5.4f * bhScale, 0xFF020204, 0, 255);
 drawShaderGlow3D(ctx, proj, x, bhY, z, 6.8f * bhScale, col, 210, false);
-int pts = opt ? 55 : 105;
+int pts = opt ? 50 : 95;
 for (int i = 0; i < pts; i++) {
 double pull = 1.0 - ((age * 1.55 + (i % 11) * 0.085) % 1.0);
 double rad = pull * 3.6 * bhScale;
@@ -1230,7 +1306,89 @@ drawShaderGlow3D(ctx, proj, x + Math.cos(ang) * rad, py, z + Math.sin(ang) * rad
 1.25f * kScale, (i % 2 == 0) ? col : 0xFFA855F7, alpha, i % 3 == 0);
 }
 }
-case 7 -> { // 7. Орбитальный Лазер (Сплошной шейдерный луч без пропусков + След на земле)
+case 3 -> { // 3. Мощный шейдерный удар молнией
+double topY = y + 18.0 * kScale;
+int bolts = age < 0.35f ? 5 : 2;
+for (int b = 0; b < bolts; b++) {
+double curX = x + Math.cos(b * 1.25) * 0.35, curZ = z + Math.sin(b * 1.25) * 0.35;
+for (int s = 0; s < 12; s++) {
+double y1 = MathHelper.lerp(s / 12.0, topY, y + 0.1);
+double y2 = MathHelper.lerp((s + 1) / 12.0, topY, y + 0.1);
+double nx = x + Math.sin(s * 2.7 + ka.time + b * 1.5) * 1.15 * kScale;
+double nz = z + Math.cos(s * 2.3 + ka.time + b * 1.5) * 1.15 * kScale;
+drawShaderLine3D(ctx, proj, curX, y1, curZ, nx, y2, nz, 4, (b % 2 == 0) ? 0xFF38BDF8 : 0xFFFEF08A, alpha, true);
+curX = nx; curZ = nz;
+}
+}
+double shockR = age * 3.6 * kScale;
+for (int s = 0; s < 28; s++) {
+double a1 = (Math.PI * 2 * s) / 28, a2 = (Math.PI * 2 * (s + 1)) / 28;
+drawShaderLine3D(ctx, proj, x + Math.cos(a1) * shockR, y + 0.08, z + Math.sin(a1) * shockR,
+x + Math.cos(a2) * shockR, y + 0.08, z + Math.sin(a2) * shockR, 1, 0xFF38BDF8, alpha, true);
+}
+}
+case 4 -> { // 4. Взрыв Сверхновой
+double sphereR = age * 4.4 * kScale;
+int pts = opt ? 55 : 100;
+for (int i = 0; i < pts; i++) {
+double phi = Math.acos(1 - 2 * ((i + 0.5) / pts));
+double theta = Math.PI * (1 + Math.sqrt(5)) * i + age * 4.0;
+double sx = x + Math.sin(phi) * Math.cos(theta) * sphereR;
+double sy = Math.max(y + 0.05, y + h * 0.5 + Math.cos(phi) * sphereR);
+double sz = z + Math.sin(phi) * Math.sin(theta) * sphereR;
+drawShaderGlow3D(ctx, proj, sx, sy, sz, 1.55f * kScale, (i % 2 == 0) ? col : 0xFFFACC15, alpha, true);
+}
+}
+case 5 -> { // 5. Вознесение Модельки в Луче
+double beamH = 14.0 * kScale;
+double rad = 0.85 * kScale * (1.0f - age * 0.4f);
+for (int p = 0; p < 8; p++) {
+double ang = (Math.PI * 2 * p) / 8.0 + age * 4.0;
+drawShaderLine3D(ctx, proj, x + Math.cos(ang) * rad, y, z + Math.sin(ang) * rad,
+x + Math.cos(ang) * rad, y + beamH, z + Math.sin(ang) * rad, 14, 0xFFFEF08A, alpha, true);
+}
+for (int r = 0; r < 5; r++) {
+double ry = y + ((age * 8.0 + r * 1.4) % 6.0) * kScale;
+for (int s = 0; s < 20; s++) {
+double a1 = (Math.PI * 2 * s) / 20, a2 = (Math.PI * 2 * (s + 1)) / 20;
+drawShaderLine3D(ctx, proj, x + Math.cos(a1) * (rad * 1.25), ry, z + Math.sin(a1) * (rad * 1.25),
+x + Math.cos(a2) * (rad * 1.25), ry, z + Math.sin(a2) * (rad * 1.25), 1, col, alpha, true);
+}
+}
+}
+case 6 -> { // 6. Клетка с Неба + Заморозка в Лёд
+double fall = Math.min(1.0f, age / 0.28f);
+double cageBaseY = y + (1.0 - fall) * 7.5 * kScale;
+double cageH = h * 1.22;
+double r = 0.72 * kScale;
+int bars = 14;
+for (int b = 0; b < bars; b++) {
+double ang = (Math.PI * 2 * b) / bars;
+double bx = x + Math.cos(ang) * r;
+double bz = z + Math.sin(ang) * r;
+drawShaderLine3D(ctx, proj, bx, cageBaseY, bz, bx, cageBaseY + cageH, bz, 8, 0xFF38BDF8, alpha, true);
+}
+for (double ringY : new double[]{0.02, cageH}) {
+for (int s = 0; s < 24; s++) {
+double a1 = (Math.PI * 2 * s) / 24, a2 = (Math.PI * 2 * (s + 1)) / 24;
+drawShaderLine3D(ctx, proj, x + Math.cos(a1) * r, cageBaseY + ringY, z + Math.sin(a1) * r,
+x + Math.cos(a2) * r, cageBaseY + ringY, z + Math.sin(a2) * r, 1, 0xFF7DD3FC, alpha, true);
+}
+}
+if (age >= 0.28f) {
+float freeze = Math.min(1.0f, (age - 0.28f) / 0.35f);
+double maxIceY = y + cageH * freeze;
+for (double iy = y + 0.08; iy <= maxIceY; iy += 0.18 * kScale) {
+for (int c = 0; c < 12; c++) {
+double ang = (Math.PI * 2 * c) / 12.0 + iy;
+double ir = r * 0.85;
+drawShaderGlow3D(ctx, proj, x + Math.cos(ang) * ir, iy, z + Math.sin(ang) * ir,
+1.65f * kScale, (c % 2 == 0) ? 0xFF7DD3FC : 0xFFE0F2FE, (int) (alpha * 0.65f), true);
+}
+}
+}
+}
+case 7 -> { // 7. Орбитальный Лазер (Сплошной луч без пропусков + След на земле)
 double beamH = 22.0 * kScale;
 if (!ka.scorchSpawned && age >= 0.15f) {
 ka.scorchSpawned = true;
@@ -1246,14 +1404,6 @@ for (int s = 0; s <= beamSteps; s++) {
 double by = y + (s / (double) beamSteps) * beamH;
 drawShaderGlow3D(ctx, proj, x, by, z, 2.4f * width, col, alpha, true);
 }
-for (int ring = 0; ring < 10; ring++) {
-double ry = y + ((bAge * 18.0 + ring * 2.1) % beamH);
-double rRad = (0.65 + (ring % 3) * 0.25) * width;
-for (int a = 0; a < 16; a++) {
-double ang = (Math.PI * 2 * a) / 16 + now * 0.008;
-drawShaderGlow3D(ctx, proj, x + Math.cos(ang) * rRad, ry, z + Math.sin(ang) * rRad, 1.1f * kScale, col, alpha, true);
-}
-}
 }
 }
 case 8 -> { // 8. Кровавый Торнадо
@@ -1267,7 +1417,7 @@ int bloodCol = (i % 3 == 0) ? 0xFF450A0A : ((i % 2 == 0) ? 0xFF991B1B : 0xFFDC26
 drawShaderGlow3D(ctx, proj, x + Math.cos(ang) * rad, py, z + Math.sin(ang) * rad, 1.45f * kScale, bloodCol, alpha, false);
 }
 }
-case 9 -> { // 9. Метеоритный Удар + Шейдерный След на земле
+case 9 -> { // 9. Метеоритный Удар + Шейдерный След
 double fall = Math.min(1.0, age / 0.30);
 double startX = x + 7.5 * kScale, startY = y + 15.0 * kScale, startZ = z + 5.5 * kScale;
 if (fall < 1.0) {
@@ -1275,12 +1425,10 @@ double mx = MathHelper.lerp(fall, startX, x);
 double my = MathHelper.lerp(fall, startY, y + 0.4);
 double mz = MathHelper.lerp(fall, startZ, z);
 drawShaderGlow3D(ctx, proj, mx, my, mz, 4.8f * kScale, 0xFFEA580C, 255, true);
-for (int t = 1; t <= 28; t++) {
-double tf = t / 28.0;
-double tx = MathHelper.lerp(tf, mx, startX);
-double ty = MathHelper.lerp(tf, my, startY);
-double tz = MathHelper.lerp(tf, mz, startZ);
-drawShaderGlow3D(ctx, proj, tx, ty, tz, (float) (3.8 * (1.0 - tf)) * kScale, (t % 2 == 0) ? 0xFFF97316 : 0xFFFACC15, (int) ((1.0 - tf) * 230), t < 8);
+for (int t = 1; t <= 26; t++) {
+double tf = t / 26.0;
+drawShaderGlow3D(ctx, proj, MathHelper.lerp(tf, mx, startX), MathHelper.lerp(tf, my, startY), MathHelper.lerp(tf, mz, startZ),
+(float) (3.8 * (1.0 - tf)) * kScale, (t % 2 == 0) ? 0xFFF97316 : 0xFFFACC15, (int) ((1.0 - tf) * 230), t < 8);
 }
 } else {
 if (!ka.scorchSpawned) {
@@ -1289,8 +1437,8 @@ scorchMarks.add(new GroundScorchMark(x, y, z, 2.35 * kScale, now, 0xFFEA580C, 1)
 }
 float boom = (age - 0.30f) / 0.70f;
 double waveR = boom * 4.2 * kScale;
-for (int s = 0; s < 36; s++) {
-double a1 = (Math.PI * 2 * s) / 36, a2 = (Math.PI * 2 * (s + 1)) / 36;
+for (int s = 0; s < 32; s++) {
+double a1 = (Math.PI * 2 * s) / 32, a2 = (Math.PI * 2 * (s + 1)) / 32;
 drawShaderLine3D(ctx, proj, x + Math.cos(a1) * waveR, y + 0.08, z + Math.sin(a1) * waveR,
 x + Math.cos(a2) * waveR, y + 0.08, z + Math.sin(a2) * waveR, 1, 0xFFF97316, alpha, true);
 }
@@ -1298,7 +1446,7 @@ x + Math.cos(a2) * waveR, y + 0.08, z + Math.sin(a2) * waveR, 1, 0xFFF97316, alp
 }
 case 10 -> { // 10. Цепи Бездны
 double portalR = Math.min(1.0f, age * 4.5f) * 1.45 * kScale;
-int pSegs = opt ? 24 : 40;
+int pSegs = opt ? 20 : 32;
 for (int s = 0; s < pSegs; s++) {
 double a1 = (Math.PI * 2 * s) / pSegs + now * 0.004;
 double a2 = (Math.PI * 2 * (s + 1)) / pSegs + now * 0.004;
@@ -1312,7 +1460,7 @@ double reach = Math.min(1.0f, age / 0.32f);
 for (int c = 0; c < chains; c++) {
 double baseAng = (Math.PI * 2 * c) / chains;
 double attachH = Math.max(0.05, (0.35 + (c % 3) * 0.42) * h - sinkY);
-int links = opt ? 12 : 18;
+int links = opt ? 11 : 16;
 for (int l = 0; l <= links; l++) {
 double t = (l / (double) links) * reach;
 double wrapAng = baseAng + t * 2.2 + (age * 2.0);
@@ -1326,7 +1474,47 @@ kScale, (l % 2 == 0) ? 0xFFA855F7 : 0xFF475569, alpha);
 }
 }
 }
-case 13 -> { // 13. Тюремное Царство (Куб Годжо из Магической Битвы)
+case 11 -> { // 11. Цветение Сакуры
+float grow = Math.min(1.0f, age / 0.55f);
+double treeH = grow * 2.95 * kScale;
+int trunkSegs = opt ? 14 : 22;
+for (int s = 0; s <= trunkSegs; s++) {
+double t = s / (double) trunkSegs;
+double tx = x + Math.sin(t * 2.2) * 0.18 * kScale;
+double ty = y + t * treeH;
+double tz = z + Math.cos(t * 1.8) * 0.12 * kScale;
+drawVoxel3D(ctx, proj, tx, ty, tz, (float) (1.85 - t * 0.75) * kScale, 0xFF4A2511, 1, alpha);
+}
+if (grow > 0.45f) {
+float bloom = Math.min(1.0f, (grow - 0.45f) / 0.55f);
+double crownY = y + treeH;
+int leaves = opt ? 42 : 75;
+for (int i = 0; i < leaves; i++) {
+double phi = Math.acos(1 - 2 * ((i + 0.5) / leaves));
+double theta = Math.PI * (1 + Math.sqrt(5)) * i;
+double rX = Math.sin(phi) * Math.cos(theta) * 1.45 * bloom * kScale;
+double rY = Math.cos(phi) * 0.72 * bloom * kScale + 0.25 * kScale;
+double rZ = Math.sin(phi) * Math.sin(theta) * 1.45 * bloom * kScale;
+int leafCol = (i % 3 == 0) ? 0xFFF472B6 : ((i % 2 == 0) ? 0xFFF9A8D4 : 0xFFFCE7F3);
+drawShaderGlow3D(ctx, proj, x + rX, crownY + rY, z + rZ, 1.5f * bloom * kScale, leafCol, alpha, false);
+}
+}
+}
+case 12 -> { // 12. Разлом Измерения
+double rH = 2.4 * kScale * Math.sin(Math.min(1.0f, age * 1.2f) * Math.PI * 0.5);
+double rW = 0.75 * kScale * Math.sin(age * Math.PI);
+int segs = 28;
+for (int i = 0; i < segs; i++) {
+double t1 = (i / (double) segs) * Math.PI * 2;
+double t2 = ((i + 1) / (double) segs) * Math.PI * 2;
+double x1 = x + Math.cos(t1) * rW;
+double y1 = y + h * 0.55 + Math.sin(t1) * (rH * 0.5);
+double x2 = x + Math.cos(t2) * rW;
+double y2 = y + h * 0.55 + Math.sin(t2) * (rH * 0.5);
+drawShaderLine3D(ctx, proj, x1, y1, z, x2, y2, z, 2, 0xFFA855F7, alpha, true);
+}
+}
+case 13 -> { // 13. Тюремное Царство (Куб Годжо)
 double drop = Math.min(1.0, age / 0.30);
 double cubeSize = 1.25 * kScale * (age > 0.35f ? Math.max(0.42f, 1.0f - (age - 0.35f) * 0.95f) : 1.0f);
 double cy = y + (1.0 - drop) * 6.5 * kScale + cubeSize * 0.55;
@@ -1354,9 +1542,7 @@ int[][] edges = {
 };
 for (int[] e : edges) {
 drawShaderLine3D(ctx, proj, corners[e[0]][0], corners[e[0]][1], corners[e[0]][2],
-corners[e[1]][0], corners[e[1]][1], corners[e[1]][2], 6, 0xFF1E1B4B, alpha, false);
-drawShaderLine3D(ctx, proj, corners[e[0]][0], corners[e[0]][1], corners[e[0]][2],
-corners[e[1]][0], corners[e[1]][1], corners[e[1]][2], 4, 0xFFEF4444, alpha, true);
+corners[e[1]][0], corners[e[1]][1], corners[e[1]][2], 5, 0xFFEF4444, alpha, true);
 }
 for (int face = 0; face < 4; face++) {
 double fAng = spin + (Math.PI * 0.5 * face);
@@ -1366,11 +1552,21 @@ drawShaderGlow3D(ctx, proj, ex, cy, ez, 1.65f * kScale, 0xFFDC2626, alpha, true)
 drawVoxel3D(ctx, proj, ex, cy, ez, 0.55f * kScale, 0xFF000000, 1, alpha);
 }
 }
-case 15 -> { // 15. Шахед (Модель противника бежит -> пикирует дрон -> взрыв + след)
+case 14 -> { // 14. Кибер-Дезинтеграция
+int pts = opt ? 55 : 95;
+for (int i = 0; i < pts; i++) {
+double ang = i * 2.39996;
+double r = (0.2 + (i % 7) * 0.08 + age * 1.4) * kScale;
+double py = y + ((i / (double) pts) * h) + age * 2.2 * kScale;
+drawShaderGlow3D(ctx, proj, x + Math.cos(ang) * r, py, z + Math.sin(ang) * r,
+1.15f * kScale, (i % 2 == 0) ? 0xFF06B6D4 : 0xFF22D3EE, alpha, true);
+}
+}
+case 15 -> { // 15. Шахед (Сплошной чёрный/белый корпус + Бег жертвы + Взрыв)
 float yawRad = (float) Math.toRadians(ka.yaw);
 double runDirX = -Math.sin(yawRad);
 double runDirZ = Math.cos(yawRad);
-double runDist = Math.min(1.0f, age / 0.42f) * 2.8 * kScale;
+double runDist = Math.min(1.0f, age / 0.42f) * 3.1 * kScale;
 double targetX = x + runDirX * runDist;
 double targetY = y + 0.9 * kScale;
 double targetZ = z + runDirZ * runDist;
@@ -1386,21 +1582,28 @@ double dirX = targetX - dStartX, dirY = targetY - dStartY, dirZ = targetZ - dSta
 double dLen = Math.max(0.01, Math.sqrt(dirX * dirX + dirY * dirY + dirZ * dirZ));
 dirX /= dLen; dirY /= dLen; dirZ /= dLen;
 double wingX = -dirZ, wingZ = dirX;
-double noseX = dx + dirX * 0.85 * kScale;
-double noseY = dy + dirY * 0.85 * kScale;
-double noseZ = dz + dirZ * 0.85 * kScale;
-double tailX = dx - dirX * 0.65 * kScale;
-double tailY = dy - dirY * 0.65 * kScale;
-double tailZ = dz - dirZ * 0.65 * kScale;
-double lWingX = tailX + wingX * 0.95 * kScale;
-double lWingZ = tailZ + wingZ * 0.95 * kScale;
-double rWingX = tailX - wingX * 0.95 * kScale;
-double rWingZ = tailZ - wingZ * 0.95 * kScale;
-drawShaderLine3D(ctx, proj, noseX, noseY, noseZ, lWingX, tailY, lWingZ, 8, 0xFF94A3B8, 250, true);
-drawShaderLine3D(ctx, proj, noseX, noseY, noseZ, rWingX, tailY, rWingZ, 8, 0xFF94A3B8, 250, true);
-drawShaderLine3D(ctx, proj, lWingX, tailY, lWingZ, rWingX, tailY, rWingZ, 8, 0xFF64748B, 250, false);
-drawShaderLine3D(ctx, proj, noseX, noseY, noseZ, tailX, tailY, tailZ, 8, 0xFFE2E8F0, 255, true);
-drawShaderGlow3D(ctx, proj, tailX, tailY, tailZ, 1.6f * kScale, 0xFFEF4444, 255, true);
+int bodyCol = (shahedColorMode == 1) ? 0xFFF8FAFC : 0xFF0B0C10;
+int trimCol = (shahedColorMode == 1) ? 0xFF94A3B8 : 0xFF27272A;
+int rows = opt ? 12 : 18;
+for (int r = 0; r <= rows; r++) {
+double t = r / (double) rows;
+double cx = dx + dirX * (0.85 - t * 1.50) * kScale;
+double cy = dy + dirY * (0.85 - t * 1.50) * kScale;
+double cz = dz + dirZ * (0.85 - t * 1.50) * kScale;
+double halfSpan = t * 0.95 * kScale;
+int wingPts = Math.max(1, (int) (t * (opt ? 10 : 16)));
+for (int wp = -wingPts; wp <= wingPts; wp++) {
+double sFrac = (wingPts == 0) ? 0.0 : (wp / (double) wingPts);
+double wx = cx + wingX * (sFrac * halfSpan);
+double wz = cz + wingZ * (sFrac * halfSpan);
+int pCol = (Math.abs(wp) == wingPts || r == rows) ? trimCol : bodyCol;
+drawVoxel3D(ctx, proj, wx, cy, wz, 1.35f * kScale, pCol, 1, 255);
+}
+}
+double tailX = dx - dirX * 0.68 * kScale;
+double tailY = dy - dirY * 0.68 * kScale;
+double tailZ = dz - dirZ * 0.68 * kScale;
+drawShaderGlow3D(ctx, proj, tailX, tailY, tailZ, 1.65f * kScale, 0xFFEF4444, 255, true);
 } else {
 if (!ka.scorchSpawned) {
 ka.scorchSpawned = true;
@@ -1408,7 +1611,7 @@ scorchMarks.add(new GroundScorchMark(targetX, y, targetZ, 2.25 * kScale, now, 0x
 }
 float boom = (age - 0.42f) / 0.58f;
 int boomAlpha = (int) ((1.0f - boom) * 255);
-int sparks = opt ? 55 : 105;
+int sparks = opt ? 55 : 100;
 for (int i = 0; i < sparks; i++) {
 double phi = Math.acos(1 - 2 * ((i + 0.5) / sparks));
 double theta = Math.PI * (1 + Math.sqrt(5)) * i + boom * 3.0;
@@ -1419,16 +1622,6 @@ double sz = targetZ + Math.sin(phi) * Math.sin(theta) * r;
 int fCol = (i % 3 == 0) ? 0xFFEF4444 : ((i % 2 == 0) ? 0xFFF97316 : 0xFFFACC15);
 drawShaderGlow3D(ctx, proj, sx, sy, sz, 1.85f * (1.0f - boom * 0.4f) * kScale, fCol, boomAlpha, i % 4 == 0);
 }
-}
-}
-default -> {
-int pts = opt ? 46 : 85;
-double rad = (0.45 + age * 3.0) * kScale;
-for (int i = 0; i < pts; i++) {
-double ang = (Math.PI * 2 * i) / pts + age * 5.0;
-double py = y + 0.15 + ((ka.type % 2 == 0) ? age * 3.2 * kScale : Math.sin(age * Math.PI) * 2.1 * kScale);
-drawShaderGlow3D(ctx, proj, x + Math.cos(ang) * rad, py, z + Math.sin(ang) * rad,
-1.4f * kScale, (i % 3 == 0) ? 0xFFFFFFFF : col, alpha, true);
 }
 }
 }
