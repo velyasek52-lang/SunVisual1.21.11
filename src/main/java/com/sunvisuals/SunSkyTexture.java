@@ -10,105 +10,56 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.InputStream;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.List;
 import java.util.Random;
 
 public class SunSkyTexture {
 
-    private static final List<List<Identifier>> SKY_FRAMES = new ArrayList<>();
-    private static final boolean[] INITIALIZED = new boolean[6];
-    private static final File SKY_DIR = new File(FabricLoader.getInstance().getConfigDir().toFile(), "sunvisuals/sky");
+    private static final Identifier[] SKY_IDS = {
+            Identifier.of("sunvisuals", "custom_sky_1"),
+            Identifier.of("sunvisuals", "custom_sky_2"),
+            Identifier.of("sunvisuals", "custom_sky_3"),
+            Identifier.of("sunvisuals", "custom_sky_4"),
+            Identifier.of("sunvisuals", "custom_sky_5"),
+            Identifier.of("sunvisuals", "custom_sky_6")
+    };
 
-    static {
-        for (int i = 0; i < 6; i++) SKY_FRAMES.add(new ArrayList<>());
-    }
+    private static final boolean[] LOADED = new boolean[6];
+    private static final File SKY_DIR = new File(FabricLoader.getInstance().getConfigDir().toFile(), "sunvisuals/sky");
 
     public static Identifier getSkyTexture(MinecraftClient client, int mode) {
         int idx = Math.max(0, Math.min(5, mode - 1));
-        if (!INITIALIZED[idx] && client != null) {
-            INITIALIZED[idx] = true;
+        if (!LOADED[idx] && client != null) {
+            LOADED[idx] = true;
             SKY_DIR.mkdirs();
-            loadSlotAsyncOrSync(client, idx);
-        }
-        List<Identifier> frames = SKY_FRAMES.get(idx);
-        if (frames.isEmpty()) return null;
-        if (frames.size() == 1) return frames.get(0);
-        int frameIdx = (int) ((System.currentTimeMillis() / 65L) % frames.size());
-        return frames.get(frameIdx);
-    }
-
-    private static void loadSlotAsyncOrSync(MinecraftClient client, int idx) {
-        try {
-            File mp4File = new File(SKY_DIR, "sky" + (idx + 1) + ".mp4");
-            File framesDir = new File(SKY_DIR, "frames_" + (idx + 1));
-
-            if (mp4File.exists() && (!framesDir.exists() || framesDir.listFiles() == null || framesDir.listFiles().length == 0)) {
-                framesDir.mkdirs();
-                extractMp4Frames(mp4File, framesDir);
-            }
-
-            if (framesDir.exists()) {
-                File[] extracted = framesDir.listFiles((d, name) -> name.endsWith(".png"));
-                if (extracted != null && extracted.length > 0) {
-                    Arrays.sort(extracted, Comparator.comparing(File::getName));
-                    for (int f = 0; f < Math.min(60, extracted.length); f++) {
-                        BufferedImage img = ImageIO.read(extracted[f]);
-                        if (img != null) {
-                            registerFrame(client, idx, f, img);
-                        }
+            try {
+                File customPng = new File(SKY_DIR, "sky" + (idx + 1) + ".png");
+                BufferedImage img = null;
+                if (customPng.exists()) {
+                    img = ImageIO.read(customPng);
+                } else {
+                    try (InputStream is = SunSkyTexture.class.getResourceAsStream("/assets/sunvisuals/textures/sky/sky" + (idx + 1) + ".png")) {
+                        if (is != null) img = ImageIO.read(is);
                     }
-                    if (!SKY_FRAMES.get(idx).isEmpty()) return;
                 }
-            }
-
-            File customPng = new File(SKY_DIR, "sky" + (idx + 1) + ".png");
-            BufferedImage img = null;
-            if (customPng.exists()) {
-                img = ImageIO.read(customPng);
-            } else {
-                try (InputStream is = SunSkyTexture.class.getResourceAsStream("/assets/sunvisuals/textures/sky/sky" + (idx + 1) + ".png")) {
-                    if (is != null) img = ImageIO.read(is);
+                if (img == null) {
+                    img = generateProceduralSky(idx, 512, 256);
                 }
-            }
-            if (img == null) {
-                img = generateProceduralSky(idx, 512, 256);
-            }
-            registerFrame(client, idx, 0, img);
-        } catch (Throwable ignored) {}
-    }
-
-    private static void extractMp4Frames(File mp4, File outDir) {
-        try {
-            ProcessBuilder pb = new ProcessBuilder(
-                    "ffmpeg", "-y", "-i", mp4.getAbsolutePath(),
-                    "-vf", "fps=12,scale=512:256",
-                    new File(outDir, "frame_%03d.png").getAbsolutePath()
-            );
-            pb.redirectErrorStream(true);
-            Process p = pb.start();
-            p.waitFor();
-        } catch (Throwable ignored) {}
-    }
-
-    private static void registerFrame(MinecraftClient client, int slotIdx, int frameNum, BufferedImage img) {
-        int w = img.getWidth();
-        int h = img.getHeight();
-        NativeImage ni = new NativeImage(NativeImage.Format.RGBA, w, h, false);
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                int argb = img.getRGB(x, y);
-                int a = (argb >>> 24) & 0xFF;
-                if (a == 0) a = 215;
-                ni.setColorArgb(x, y, (a << 24) | (argb & 0x00FFFFFF));
-            }
+                int w = img.getWidth();
+                int h = img.getHeight();
+                NativeImage ni = new NativeImage(NativeImage.Format.RGBA, w, h, false);
+                for (int y = 0; y < h; y++) {
+                    for (int x = 0; x < w; x++) {
+                        int argb = img.getRGB(x, y);
+                        int a = (argb >>> 24) & 0xFF;
+                        if (a == 0) a = 215;
+                        ni.setColorArgb(x, y, (a << 24) | (argb & 0x00FFFFFF));
+                    }
+                }
+                NativeImageBackedTexture tex = new NativeImageBackedTexture(() -> "sunvisuals_sky_" + idx, ni);
+                client.getTextureManager().registerTexture(SKY_IDS[idx], tex);
+            } catch (Throwable ignored) {}
         }
-        Identifier id = Identifier.of("sunvisuals", "custom_sky_" + slotIdx + "_f" + frameNum);
-        NativeImageBackedTexture tex = new NativeImageBackedTexture(() -> "sunvisuals_sky_" + slotIdx + "_" + frameNum, ni);
-        client.getTextureManager().registerTexture(id, tex);
-        SKY_FRAMES.get(slotIdx).add(id);
+        return SKY_IDS[idx];
     }
 
     private static BufferedImage generateProceduralSky(int style, int w, int h) {
