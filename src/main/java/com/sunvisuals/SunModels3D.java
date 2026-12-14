@@ -25,6 +25,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.awt.Color;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -229,27 +230,50 @@ public class SunModels3D {
         WorldRenderEvents.BEFORE_ENTITIES.register(SunModels3D::renderWorldSkybox3D);
     }
 
-    private static void renderWorldSkybox3D(WorldRenderContext context) {
-        SunVisualsClient.ModConfig cfg = SunVisualsClient.cfg;
-        if (!cfg.atmosphereEnabled || cfg.customSkyMode <= 0) return;
+    private static RenderLayer getSkyRenderLayer(Identifier tex) {
+        try {
+            Class<?> cls = Class.forName("net.minecraft.client.render.RenderLayers");
+            for (Method m : cls.getMethods()) {
+                if ((m.getName().equals("entityTranslucent") || m.getName().equals("getEntityTranslucent"))
+                        && m.getParameterCount() == 1 && m.getParameterTypes()[0] == Identifier.class) {
+                    return (RenderLayer) m.invoke(null, tex);
+                }
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
 
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.world == null) return;
-
-        Identifier skyTex = SunSkyTexture.getSkyTexture(client, cfg.customSkyMode);
-        if (skyTex == null) return;
-
-        MatrixStack matrices = context.matrices();
-        VertexConsumerProvider consumers = context.consumers();
-        if (matrices == null || consumers == null) return;
-
-        long now = System.currentTimeMillis();
+    private static RenderLayer getFogRenderLayer() {
+try {
+Class<?> cls = Class.forName("net.minecraft.client.render.RenderLayers");
+for (Method m : cls.getMethods()) {
+if ((m.getName().equals("debugQuads") || m.getName().equals("getDebugQuads"))
+&& m.getParameterCount() == 0) {
+return (RenderLayer) m.invoke(null);
+}
+}
+} catch (Throwable ignored) {}
+return null;
+}
+private static void renderWorldSkybox3D(WorldRenderContext context) {
+SunVisualsClient.ModConfig cfg = SunVisualsClient.cfg;
+if (!cfg.atmosphereEnabled || cfg.customSkyMode <= 0) return;
+MinecraftClient client = MinecraftClient.getInstance();
+if (client == null || client.world == null) return;
+Identifier skyTex = SunSkyTexture.getSkyTexture(client, cfg.customSkyMode);
+if (skyTex == null) return;
+RenderLayer layer = getSkyRenderLayer(skyTex);
+if (layer == null) return;
+MatrixStack matrices = context.matrices();
+VertexConsumerProvider consumers = context.consumers();
+if (matrices == null || consumers == null) return;
+long now = System.currentTimeMillis();
 boolean animatedSky = (cfg.customSkyMode <= 3);
 float scrollU = animatedSky ? ((now % 60000L) / 60000.0f) : 0.0f;
 matrices.push();
 float r = 95.0f;
 Matrix4f mat = matrices.peek().getPositionMatrix();
-VertexConsumer vc = consumers.getBuffer(RenderLayer.getEntityTranslucent(skyTex));
+VertexConsumer vc = consumers.getBuffer(layer);
 int segs = 24;
 float yBot = -12.0f;
 float yTop = 85.0f;
@@ -287,6 +311,8 @@ SunVisualsClient.ModConfig cfg = SunVisualsClient.cfg;
 if (!cfg.atmosphereEnabled || !cfg.fogEnabled) return;
 MinecraftClient client = MinecraftClient.getInstance();
 if (client == null || client.player == null || client.world == null) return;
+RenderLayer fogLayer = getFogRenderLayer();
+if (fogLayer == null) return;
 MatrixStack matrices = context.matrices();
 VertexConsumerProvider consumers = context.consumers();
 if (matrices == null || consumers == null) return;
@@ -300,7 +326,7 @@ Vec3d camPos = cam.getCameraPos();
 Quaternionf camRot = cam.getRotation();
 long now = System.currentTimeMillis();
 matrices.push();
-VertexConsumer vc = consumers.getBuffer(RenderLayer.getDebugQuads());
+VertexConsumer vc = consumers.getBuffer(fogLayer);
 int clouds = cfg.optimizeVisuals ? 20 : 38;
 float baseAlpha = MathHelper.clamp(cfg.fogAlpha, 0.05f, 1.0f);
 for (int i = 0; i < clouds; i++) {
