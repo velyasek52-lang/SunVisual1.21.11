@@ -35,7 +35,7 @@ public class InGameHudMixin {
         ctx.fill(x - 1, y - 1, x + barW + 1, y + barH + 1, 0xCCFFFFFF);
         ctx.fill(x, y, x + barW, y + barH, 0xEB07080C);
 
-        int selected = player.getInventory().selectedSlot;
+     int selected = player.getInventory().getSelectedSlot();
         int accent = SunVisualsClient.getAccentColor();
 
         for (int i = 0; i < 9; i++) {
