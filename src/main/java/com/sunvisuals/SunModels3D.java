@@ -896,7 +896,6 @@ matrices.pop();
                     double y1 = MathHelper.lerp(s / 10.0, topY, sb.y);
                     double y2 = MathHelper.lerp((s + 1) / 10.0, topY, sb.y);
                     double nx = sb.x + fastSin(s * 2.9 + sb.seed) * 1.4;
-Используйте код с осторожностью.
 double nz = sb.z + fastCos(s * 2.5 + sb.seed) * 1.4;
 drawShaderLine3D(ctx, proj, curX, y1, curZ, nx, y2, nz, 3, 0xFF38BDF8, a, true);
 curX = nx; curZ = nz;
