@@ -441,14 +441,14 @@ ctx.fill(x + dx, y + h - 1 - dy, x + r, y + h - dy, color);
 ctx.fill(x + w - r, y + h - 1 - dy, x + w - dx, y + h - dy, color);
 }
 }
-public static void drawCleanText(DrawContext ctx, MinecraftClient client, String text, int x, int y, int color, boolean centered) {
-if (centered) {
-int w = SunFont.getWidth(client, text);
-SunFont.drawString(ctx, client, text, x - w / 2, y, color);
-} else {
-SunFont.drawString(ctx, client, text, x, y, color);
-}
-}
+    public static void drawCleanText(DrawContext ctx, MinecraftClient client, String text, int x, int y, int color, boolean centered) {
+        if (centered) {
+            int w = client.textRenderer.getWidth(text);
+            ctx.drawText(client.textRenderer, text, x - w / 2, y, color, false);
+        } else {
+            ctx.drawText(client.textRenderer, text, x, y, color, false);
+        }
+    }
 // ЖИВОЙ DYNAMIC ISLAND (с анимацией эквалайзера и названием музыки из браузера)
 private void renderWatermark(DrawContext ctx, MinecraftClient client, int accent) {
 int sw = client.getWindow().getScaledWidth();
