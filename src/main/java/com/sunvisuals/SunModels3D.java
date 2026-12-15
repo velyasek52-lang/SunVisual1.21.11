@@ -16,6 +16,7 @@ import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.MathHelper;
@@ -31,6 +32,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class SunModels3D {
+
+    private static final Identifier SNOW_BLOCK_TEX = Identifier.of("minecraft", "textures/block/snow.png");
 
     private static final int TRIG_SIZE = 720;
     private static final float[] SIN_TABLE = new float[TRIG_SIZE];
@@ -80,10 +83,6 @@ public class SunModels3D {
     public static final String[] PET_NAMES = {
             "Выкл", "Огненный Чёртик", "Дракончик Энда", "Мини-Призрак",
             "Сфера Дрона", "Огненный Дух", "Кристальный Куб", "Снежный Дух"
-    };
-
-    public static final String[] TEXTURE_STYLES = {
-            "Плазма Шейдер", "Кристалл HD", "Голограмма", "Неон Контур"
     };
 
     public static final String[] TARGET_ESP_NAMES = {
@@ -237,7 +236,8 @@ public class SunModels3D {
     public static final List<KillAnim> killAnims = new ArrayList<>();
 
     private static final List<BlockPos> cachedSnowBlocks = new ArrayList<>();
-    private static long lastSnowScanTime = 0L;
+    private static int lastScanBlockX = Integer.MAX_VALUE;
+    private static int lastScanBlockZ = Integer.MAX_VALUE;
     private static boolean worldHookRegistered = false;
 
     public static void initWorldRenderer() {
@@ -247,7 +247,7 @@ public class SunModels3D {
     }
 
     private static void renderNativeWorldEffects(WorldRenderContext context) {
-        MinecraftClient client = MinecraftClient.getInstance();
+MinecraftClient client = MinecraftClient.getInstance();
 if (client == null || client.player == null || client.world == null) return;
 MatrixStack matrices = context.matrices();
 VertexConsumerProvider consumers = context.consumers();
@@ -263,7 +263,7 @@ renderTrueWorldFog(matrices, consumers, client, camPos, cam.getRotation(), cfg, 
 }
 if (cfg.atmosphereEnabled) {
 if (cfg.snowOnBlocks && (cfg.atmosphereWeatherMode == 1 || cfg.atmosphereWeatherMode == 2)) {
-renderSnowOnAllBlocks(matrices, consumers, client, camPos, cfg.optimizeVisuals, now);
+renderSnowTextureOnBlocks(matrices, consumers, client, camPos, cfg.optimizeVisuals);
 }
 if (!fullPuddles.isEmpty()) {
 renderTruePuddles3D(matrices, consumers, camPos, now);
@@ -285,17 +285,17 @@ int b = fogCol & 0xFF;
 VertexConsumer vc = consumers.getBuffer(RenderLayers.debugQuads());
 float baseAlpha = MathHelper.clamp(cfg.fogAlpha, 0.08f, 1.0f);
 int segs = cfg.optimizeVisuals ? 24 : 36;
-float[] radii = {14.0f, 24.0f, 36.0f};
+float[] radii = {12.0f, 22.0f, 34.0f};
 float px = (float) (client.player.getX() - camPos.x);
 float py = (float) (client.player.getY() - camPos.y);
 float pz = (float) (client.player.getZ() - camPos.z);
 Matrix4f baseMat = matrices.peek().getPositionMatrix();
 for (int layer = 0; radii.length > layer; layer++) {
 float rad = radii[layer];
-int midA = (int) (baseAlpha * (38 + layer * 34));
+int midA = (int) (baseAlpha * (44 + layer * 38));
 float yLow = py - 4.0f;
 float yEye = py + 1.8f;
-float yHigh = py + 14.0f + layer * 4.0f;
+float yHigh = py + 16.0f + layer * 4.0f;
 for (int i = 0; segs > i; i++) {
 double a1 = (Math.PI * 2.0 * i) / segs;
 double a2 = (Math.PI * 2.0 * (i + 1)) / segs;
@@ -316,13 +316,13 @@ vc.vertex(baseMat, x1, yHigh, z1).color(r, g, b, 0);
 int clouds = cfg.optimizeVisuals ? 16 : 28;
 for (int i = 0; clouds > i; i++) {
 double ratio = (i % 4) / 3.0;
-double dist = 6.0 + ratio * 18.0;
+double dist = 5.5 + ratio * 18.0;
 double ang = (Math.PI * 2.0 * i) / clouds + now * (i % 2 == 0 ? 0.0001 : -0.0001);
 double wx = client.player.getX() + fastCos(ang) * dist;
 double wy = client.player.getY() + 0.3 + (i % 4) * 1.1;
 double wz = client.player.getZ() + fastSin(ang) * dist;
 float cRad = (float) (4.2 + ratio * 6.0);
-int cAlpha = (int) (baseAlpha * (34 + ratio * 42));
+int cAlpha = (int) (baseAlpha * (38 + ratio * 44));
 matrices.push();
 matrices.translate(wx - camPos.x, wy - camPos.y, wz - camPos.z);
 matrices.multiply(camRot);
@@ -338,42 +338,59 @@ vc.vertex(mat, 0f, 0f, 0f).color(r, g, b, cAlpha);
 matrices.pop();
 }
 }
-private static void renderSnowOnAllBlocks(MatrixStack matrices, VertexConsumerProvider consumers, MinecraftClient client,
-Vec3d camPos, boolean opt, long now) {
-if (now - lastSnowScanTime > 450L) {
-lastSnowScanTime = now;
-cachedSnowBlocks.clear();
-int rad = opt ? 7 : 10;
+// ПОЛНАЯ ТЕКСТУРА СНЕГА (minecraft:textures/block/snow.png) С ОБЪЁМНЫМ СЛОЕМ НА ВЕРХНИХ БЛОКАХ
+private static void renderSnowTextureOnBlocks(MatrixStack matrices, VertexConsumerProvider consumers, MinecraftClient client,
+Vec3d camPos, boolean opt) {
 int px = client.player.getBlockX();
 int pz = client.player.getBlockZ();
+if (Math.abs(px - lastScanBlockX) >= 2 || Math.abs(pz - lastScanBlockZ) >= 2 || cachedSnowBlocks.isEmpty()) {
+lastScanBlockX = px;
+lastScanBlockZ = pz;
+cachedSnowBlocks.clear();
+int rad = opt ? 12 : 18;
 for (int dx = -rad; rad >= dx; dx++) {
 for (int dz = -rad; rad >= dz; dz++) {
 int bx = px + dx;
 int bz = pz + dz;
-int topY = client.world.getTopY(Heightmap.Type.MOTION_BLOCKING, bx, bz);
+int topY = client.world.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, bx, bz);
 BlockPos pos = new BlockPos(bx, topY - 1, bz);
 BlockState state = client.world.getBlockState(pos);
-if (!state.isAir() && state.isSolidBlock(client.world, pos)) {
+BlockState above = client.world.getBlockState(pos.up());
+if (!state.isAir() && state.getFluidState().isEmpty() && state.isFullCube(client.world, pos) && above.isAir()) {
 cachedSnowBlocks.add(pos);
 }
 }
 }
 }
 if (cachedSnowBlocks.isEmpty()) return;
-VertexConsumer vc = consumers.getBuffer(RenderLayers.debugQuads());
+VertexConsumer vc = consumers.getBuffer(RenderLayers.entityCutoutNoCull(SNOW_BLOCK_TEX));
 Matrix4f mat = matrices.peek().getPositionMatrix();
+int light = 0x00F000F0;
 for (int i = 0; cachedSnowBlocks.size() > i; i++) {
 BlockPos bp = cachedSnowBlocks.get(i);
 float x1 = (float) (bp.getX() - camPos.x);
-float y = (float) (bp.getY() + 1.008 - camPos.y);
+float yBot = (float) (bp.getY() + 1.001 - camPos.y);
+float yTop = (float) (bp.getY() + 1.065 - camPos.y);
 float z1 = (float) (bp.getZ() - camPos.z);
 float x2 = x1 + 1.0f;
 float z2 = z1 + 1.0f;
-vc.vertex(mat, x1, y, z1).color(242, 248, 255, 215);
-vc.vertex(mat, x1, y, z2).color(242, 248, 255, 215);
-vc.vertex(mat, x2, y, z2).color(242, 248, 255, 215);
-vc.vertex(mat, x2, y, z1).color(242, 248, 255, 215);
+// Верхняя текстура снежного покрова
+addTexQuad(vc, mat, x1, yTop, z1, x1, yTop, z2, x2, yTop, z2, x2, yTop, z1, 0f, 0f, 1f, 1f, 0f, 1f, 0f, light);
+// Боковые кантики снежного покрова (0..2px по V текстуры snow.png)
+addTexQuad(vc, mat, x1, yBot, z2, x2, yBot, z2, x2, yTop, z2, x1, yTop, z2, 0f, 0f, 1f, 0.125f, 0f, 0f, 1f, light);
+addTexQuad(vc, mat, x2, yBot, z1, x1, yBot, z1, x1, yTop, z1, x2, yTop, z1, 0f, 0f, 1f, 0.125f, 0f, 0f, -1f, light);
+addTexQuad(vc, mat, x1, yBot, z1, x1, yBot, z2, x1, yTop, z2, x1, yTop, z1, 0f, 0f, 1f, 0.125f, -1f, 0f, 0f, light);
+addTexQuad(vc, mat, x2, yBot, z2, x2, yBot, z1, x2, yTop, z1, x2, yTop, z2, 0f, 0f, 1f, 0.125f, 1f, 0f, 0f, light);
 }
+}
+private static void addTexQuad(VertexConsumer vc, Matrix4f mat,
+float x1, float y1, float z1, float x2, float y2, float z2,
+float x3, float y3, float z3, float x4, float y4, float z4,
+float u1, float v1, float u2, float v2, float nx, float ny, float nz, int light) {
+vc.vertex(mat, x1, y1, z1).color(255, 255, 255, 255).texture(u1, v1).overlay(0).light(light).normal(nx, ny, nz);
+vc.vertex(mat, x2, y2, z2).color(255, 255, 255, 255).texture(u1, v2).overlay(0).light(light).normal(nx, ny, nz);
+vc.vertex(mat, x3, y3, z3).color(255, 255, 255, 255).texture(u2, v2).overlay(0).light(light).normal(nx, ny, nz);
+vc.vertex(mat, x4, y4, z4).color(255, 255, 255, 255).texture(u2, v1).overlay(0).light(light).normal(nx, ny, nz);
 }
 private static void renderTruePuddles3D(MatrixStack matrices, VertexConsumerProvider consumers, Vec3d camPos, long now) {
 VertexConsumer vc = consumers.getBuffer(RenderLayers.debugQuads());
@@ -413,7 +430,7 @@ double sneakY = (!gliding && p.isSneaking()) ? -0.22 : 0.0;
 VertexConsumer vc = consumers.getBuffer(RenderLayers.debugQuads());
 if (cfg.wingType > 0) {
 int pCol = resolvePartColor(cfg.wingColorMode, cfg.wingCustomColor, getWingPresetPrimary(cfg.wingType, accent), 0.0f);
-int sCol = resolvePartColor(cfg.wingColorMode, blendColor(cfg.wingCustomColor, 0xFFFFFFFF, 0.4f), getWingPresetSecondary(cfg.wingType, accent), 0.25f);
+int sCol = resolvePartColor(cfg.wingColorMode, blendColor(cfg.wingCustomColor, 0xFFFFFFFF, 0.45f), getWingPresetSecondary(cfg.wingType, accent), 0.25f);
 int r1 = (pCol >> 16) & 0xFF, g1 = (pCol >> 8) & 0xFF, b1 = pCol & 0xFF;
 int r2 = (sCol >> 16) & 0xFF, g2 = (sCol >> 8) & 0xFF, b2 = sCol & 0xFF;
 float flap = fastSin(now / (gliding ? 140.0 : 210.0)) * (gliding ? 14.0f : 22.0f);
@@ -422,33 +439,63 @@ matrices.translate(px - camPos.x, py + (gliding ? 0.35 : 1.38 + sneakY) - camPos
 matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-bodyYaw));
 if (gliding) matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(78.0f));
 matrices.scale(sc, sc, sc);
+int pairs = (cfg.wingType == 4) ? 3 : 1;
+for (int pair = 0; pairs > pair; pair++) {
+float pairYOff = (pair == 0) ? 0.0f : (pair == 1 ? 0.24f : -0.24f);
+float pairScale = (pair == 0) ? 1.0f : (pair == 1 ? 0.85f : 0.72f);
+float pairAngle = (pair == 0) ? 0.0f : (pair == 1 ? 18.0f : -22.0f);
 for (int side : new int[]{-1, 1}) {
 matrices.push();
-matrices.translate(side * 0.12f, 0.0f, -0.15f);
+matrices.translate(side * 0.12f, pairYOff, -0.15f);
 matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * (24.0f + flap)));
+matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(side * pairAngle));
+matrices.scale(pairScale, pairScale, pairScale);
 Matrix4f mat = matrices.peek().getPositionMatrix();
-int feathers = cfg.optimizeVisuals ? 9 : 14;
+if (cfg.wingType == 14) {
+for (int jet = 0; 3 > jet; jet++) {
+float jx = side * (0.28f + jet * 0.32f);
+float jy = 0.18f - jet * 0.08f;
+drawSolidCube3D(vc, mat, jx - 0.09f, jy - 0.09f, -0.22f, jx + 0.09f, jy + 0.09f, 0.08f, 55, 65, 81, 250);
+drawSolidCube3D(vc, mat, jx - 0.06f, jy - 0.06f, -0.45f, jx + 0.06f, jy + 0.06f, -0.22f, r1, g1, b1, 240);
+}
+} else if (cfg.wingType == 3 || cfg.wingType == 6) {
+int segs = 10;
+for (int f = 0; segs > f; f++) {
+float t1 = f / (float) segs, t2 = (f + 1) / (float) segs;
+float span1 = t1 * 1.62f, span2 = t2 * 1.62f;
+float topY1 = (0.5f > t1 ? t1 * 1.25f : (0.62f - (t1 - 0.5f) * 0.8f));
+float topY2 = (0.5f > t2 ? t2 * 1.25f : (0.62f - (t2 - 0.5f) * 0.8f));
+float arch1 = Math.abs(fastSin(t1 * Math.PI * 3.0)) * 0.24f;
+float arch2 = Math.abs(fastSin(t2 * Math.PI * 3.0)) * 0.24f;
+float botY1 = topY1 - 0.78f + arch1;
+float botY2 = topY2 - 0.78f + arch2;
+drawDoubleQuad(vc, mat, side * span1, topY1, -t1 * 0.28f, side * span2, topY2, -t2 * 0.28f,
+side * span2, botY2, -t2 * 0.32f, side * span1, botY1, -t1 * 0.32f, r1, g1, b1, r2, g2, b2, 245);
+}
+} else if (cfg.wingType == 5 || cfg.wingType == 9) {
+for (int blade = 0; 5 > blade; blade++) {
+float bx1 = side * (0.15f + blade * 0.26f);
+float bx2 = bx1 + side * 0.22f;
+float byTop = 0.42f - blade * 0.06f;
+float byBot = byTop - (0.65f - blade * 0.08f);
+drawDoubleQuad(vc, mat, bx1, byTop, -0.10f, bx2, byTop - 0.08f, -0.18f,
+bx2, byBot, -0.22f, bx1, byBot + 0.06f, -0.14f, r1, g1, b1, 255, 255, 255, 245);
+}
+} else {
+int feathers = cfg.optimizeVisuals ? 10 : 15;
 for (int f = 0; feathers > f; f++) {
-float t1 = f / (float) feathers;
-float t2 = (f + 1) / (float) feathers;
-float span1 = t1 * 1.48f;
-float span2 = t2 * 1.48f;
-float topY1 = fastSin(t1 * Math.PI * 0.78) * 0.56f;
-float topY2 = fastSin(t2 * Math.PI * 0.78) * 0.56f;
-float botY1 = topY1 - (0.82f * (1.0f - t1 * 0.42f)) - fastSin(t1 * Math.PI * 3.0) * 0.06f;
-float botY2 = topY2 - (0.82f * (1.0f - t2 * 0.42f)) - fastSin(t2 * Math.PI * 3.0) * 0.06f;
-float sweepZ1 = -t1 * 0.32f;
-float sweepZ2 = -t2 * 0.32f;
-vc.vertex(mat, side * span1, topY1, sweepZ1).color(r1, g1, b1, 245);
-vc.vertex(mat, side * span2, topY2, sweepZ2).color(r1, g1, b1, 245);
-vc.vertex(mat, side * span2, botY2, sweepZ2 - 0.04f).color(r2, g2, b2, 235);
-vc.vertex(mat, side * span1, botY1, sweepZ1 - 0.04f).color(r2, g2, b2, 235);
-vc.vertex(mat, side * span1, botY1, sweepZ1 - 0.04f).color(r2, g2, b2, 235);
-vc.vertex(mat, side * span2, botY2, sweepZ2 - 0.04f).color(r2, g2, b2, 235);
-vc.vertex(mat, side * span2, topY2, sweepZ2).color(r1, g1, b1, 245);
-vc.vertex(mat, side * span1, topY1, sweepZ1).color(r1, g1, b1, 245);
+float t1 = f / (float) feathers, t2 = (f + 1) / (float) feathers;
+float span1 = t1 * 1.52f, span2 = t2 * 1.52f;
+float topY1 = fastSin(t1 * Math.PI * 0.78) * 0.58f;
+float topY2 = fastSin(t2 * Math.PI * 0.78) * 0.58f;
+float botY1 = topY1 - (0.85f * (1.0f - t1 * 0.42f)) - fastSin(t1 * Math.PI * 3.0) * 0.06f;
+float botY2 = topY2 - (0.85f * (1.0f - t2 * 0.42f)) - fastSin(t2 * Math.PI * 3.0) * 0.06f;
+drawDoubleQuad(vc, mat, side * span1, topY1, -t1 * 0.30f, side * span2, topY2, -t2 * 0.30f,
+side * span2, botY2, -t2 * 0.34f, side * span1, botY1, -t1 * 0.34f, r1, g1, b1, r2, g2, b2, 245);
+}
 }
 matrices.pop();
+}
 }
 matrices.pop();
 }
@@ -463,16 +510,8 @@ matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-bodyYaw));
 matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(swing));
 matrices.scale(sc, sc, sc);
 Matrix4f mat = matrices.peek().getPositionMatrix();
-float wHalf = 0.28f;
-float len = 0.96f;
-vc.vertex(mat, -wHalf, 0.0f, -0.14f).color(cr, cg, cb, 245);
-vc.vertex(mat, wHalf, 0.0f, -0.14f).color(cr, cg, cb, 245);
-vc.vertex(mat, wHalf, -len, -0.16f).color(cr / 2, cg / 2, cb / 2, 245);
-vc.vertex(mat, -wHalf, -len, -0.16f).color(cr / 2, cg / 2, cb / 2, 245);
-vc.vertex(mat, -wHalf, -len, -0.16f).color(cr / 2, cg / 2, cb / 2, 245);
-vc.vertex(mat, wHalf, -len, -0.16f).color(cr / 2, cg / 2, cb / 2, 245);
-vc.vertex(mat, wHalf, 0.0f, -0.14f).color(cr, cg, cb, 245);
-vc.vertex(mat, -wHalf, 0.0f, -0.14f).color(cr, cg, cb, 245);
+drawSolidCube3D(vc, mat, -0.27f, -0.96f, -0.17f, 0.27f, 0.0f, -0.14f, cr, cg, cb, 248);
+drawSolidCube3D(vc, mat, -0.28f, -0.98f, -0.175f, 0.28f, -0.92f, -0.135f, 255, 255, 255, 248);
 matrices.pop();
 }
 if (cfg.hatType > 0) {
@@ -483,18 +522,88 @@ matrices.translate(px - camPos.x, py + (gliding ? 0.42 : p.getHeight() + sneakY)
 matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-headYaw));
 matrices.scale(sc, sc, sc);
 Matrix4f mat = matrices.peek().getPositionMatrix();
-int segs = 16;
-float rBot = 0.28f;
-float rTop = (cfg.hatType == 7) ? 0.03f : 0.33f;
-float hTop = (cfg.hatType == 7) ? 0.45f : 0.20f;
-for (int i = 0; segs > i; i++) {
-double a1 = (Math.PI * 2.0 * i) / segs;
-double a2 = (Math.PI * 2.0 * (i + 1)) / segs;
-float spike = ((cfg.hatType == 2 || cfg.hatType == 14) && i % 2 == 0) ? 0.10f : 0.0f;
-vc.vertex(mat, fastCos(a1) * rBot, 0.02f, fastSin(a1) * rBot).color(hr, hg, hb, 245);
-vc.vertex(mat, fastCos(a2) * rBot, 0.02f, fastSin(a2) * rBot).color(hr, hg, hb, 245);
-vc.vertex(mat, fastCos(a2) * rTop, hTop + spike, fastSin(a2) * rTop).color(255, 255, 255, 245);
-vc.vertex(mat, fastCos(a1) * rTop, hTop + spike, fastSin(a1) * rTop).color(255, 255, 255, 245);
+switch (cfg.hatType) {
+case 1 -> {
+drawSolidCube3D(vc, mat, -0.26f, -0.02f, -0.26f, 0.26f, 0.07f, 0.26f, hr, hg, hb, 255);
+for (int side : new int[]{-1, 1}) {
+float ex = side * 0.15f;
+drawSolidCube3D(vc, mat, ex - 0.07f, 0.07f, 0.04f, ex + 0.07f, 0.19f, 0.18f, hr, hg, hb, 255);
+drawSolidCube3D(vc, mat, ex - 0.05f, 0.09f, 0.17f, ex + 0.05f, 0.17f, 0.20f, 255, 255, 255, 255);
+drawSolidCube3D(vc, mat, ex - 0.025f, 0.11f, 0.195f, ex + 0.025f, 0.15f, 0.21f, 15, 23, 42, 255);
+}
+}
+case 2, 11, 14 -> {
+for (int i = 0; 12 > i; i++) {
+double a1 = (Math.PI * 2.0 * i) / 12.0, a2 = (Math.PI * 2.0 * (i + 1)) / 12.0;
+float r = 0.27f;
+float hTop = (i % 2 == 0) ? 0.22f : 0.10f;
+drawDoubleQuad(vc, mat, fastCos(a1) * r, 0.02f, fastSin(a1) * r, fastCos(a2) * r, 0.02f, fastSin(a2) * r,
+fastCos(a2) * r, hTop, fastSin(a2) * r, fastCos(a1) * r, hTop, fastSin(a1) * r, hr, hg, hb, 255, 240, 138, 255);
+}
+}
+case 3 -> {
+for (int i = 0; 20 > i; i++) {
+double a1 = (Math.PI * 2.0 * i) / 20.0, a2 = (Math.PI * 2.0 * (i + 1)) / 20.0;
+float rIn = 0.21f, rOut = 0.28f, ny = 0.20f;
+drawDoubleQuad(vc, mat, fastCos(a1) * rIn, ny, fastSin(a1) * rIn, fastCos(a2) * rIn, ny, fastSin(a2) * rIn,
+fastCos(a2) * rOut, ny, fastSin(a2) * rOut, fastCos(a1) * rOut, ny, fastSin(a1) * rOut, 255, 255, 255, hr, hg, hb, 250);
+}
+}
+case 4, 10 -> {
+for (int side : new int[]{-1, 1}) {
+drawSolidCube3D(vc, mat, side * 0.16f - 0.04f, 0.02f, 0.02f, side * 0.16f + 0.04f, 0.14f, 0.10f, hr, hg, hb, 255);
+drawSolidCube3D(vc, mat, side * 0.21f - 0.03f, 0.14f, 0.06f, side * 0.21f + 0.03f, 0.26f, 0.14f, hr, hg, hb, 255);
+drawSolidCube3D(vc, mat, side * 0.23f - 0.02f, 0.26f, 0.12f, side * 0.23f + 0.02f, 0.35f, 0.18f, 255, 255, 255, 255);
+}
+}
+case 5 -> {
+drawSolidCube3D(vc, mat, -0.26f, -0.24f, 0.24f, 0.26f, -0.13f, 0.28f, hr, hg, hb, 235);
+drawSolidCube3D(vc, mat, -0.27f, -0.20f, -0.10f, -0.25f, -0.16f, 0.26f, 30, 41, 59, 255);
+drawSolidCube3D(vc, mat, 0.25f, -0.20f, -0.10f, 0.27f, -0.16f, 0.26f, 30, 41, 59, 255);
+}
+case 6 -> {
+for (int side : new int[]{-1, 1}) {
+float cx = side * 0.16f;
+drawDoubleQuad(vc, mat, cx - 0.08f, 0.01f, 0.04f, cx + 0.08f, 0.01f, 0.04f, cx, 0.22f, 0.04f, cx, 0.22f, 0.04f, hr, hg, hb, 255, 255, 255, 255);
+drawDoubleQuad(vc, mat, cx - 0.04f, 0.02f, 0.05f, cx + 0.04f, 0.02f, 0.05f, cx, 0.16f, 0.05f, cx, 0.16f, 0.05f, 255, 182, 193, 255, 182, 193, 255);
+}
+}
+case 7 -> {
+drawSolidCube3D(vc, mat, -0.42f, 0.01f, -0.42f, 0.42f, 0.04f, 0.42f, hr, hg, hb, 255);
+drawSolidCube3D(vc, mat, -0.22f, 0.04f, -0.22f, 0.22f, 0.18f, 0.22f, hr, hg, hb, 255);
+drawSolidCube3D(vc, mat, -0.14f, 0.18f, -0.14f, 0.14f, 0.34f, 0.14f, hr, hg, hb, 255);
+drawSolidCube3D(vc, mat, -0.07f, 0.34f, -0.07f, 0.07f, 0.50f, 0.07f, 250, 204, 21, 255);
+}
+case 8 -> {
+drawSolidCube3D(vc, mat, -0.28f, -0.04f, -0.28f, 0.28f, 0.12f, 0.28f, hr, hg, hb, 255);
+drawSolidCube3D(vc, mat, -0.03f, 0.12f, 0.25f, 0.03f, 0.28f, 0.29f, 250, 204, 21, 255);
+drawSolidCube3D(vc, mat, -0.18f, 0.16f, 0.25f, 0.18f, 0.21f, 0.29f, 250, 204, 21, 255);
+}
+case 9 -> {
+float spin = (now % 3000L) / 3000.0f * 360.0f;
+matrices.translate(0.0f, 0.32f + fastSin(now / 250.0) * 0.04f, 0.0f);
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(spin));
+Matrix4f cMat = matrices.peek().getPositionMatrix();
+for (int i = 0; 4 > i; i++) {
+double a1 = (Math.PI * 0.5 * i), a2 = (Math.PI * 0.5 * (i + 1));
+drawDoubleQuad(vc, cMat, fastCos(a1) * 0.14f, 0.0f, fastSin(a1) * 0.14f, fastCos(a2) * 0.14f, 0.0f, fastSin(a2) * 0.14f,
+0.0f, 0.20f, 0.0f, 0.0f, 0.20f, 0.0f, hr, hg, hb, 255, 255, 255, 250);
+drawDoubleQuad(vc, cMat, fastCos(a1) * 0.14f, 0.0f, fastSin(a1) * 0.14f, fastCos(a2) * 0.14f, 0.0f, fastSin(a2) * 0.14f,
+0.0f, -0.20f, 0.0f, 0.0f, -0.20f, 0.0f, hr, hg, hb, 255, 255, 255, 250);
+}
+}
+case 13 -> {
+drawSolidCube3D(vc, mat, -0.11f, 0.14f, -0.11f, 0.11f, 0.34f, 0.11f, hr, hg, hb, 255);
+for (int i = 0; 16 > i; i++) {
+double a1 = (Math.PI * 2.0 * i) / 16.0, a2 = (Math.PI * 2.0 * (i + 1)) / 16.0;
+drawDoubleQuad(vc, mat, fastCos(a1) * 0.18f, 0.24f, fastSin(a1) * 0.18f, fastCos(a2) * 0.18f, 0.24f, fastSin(a2) * 0.18f,
+fastCos(a2) * 0.36f, 0.26f, fastSin(a2) * 0.36f, fastCos(a1) * 0.36f, 0.26f, fastSin(a1) * 0.36f, 255, 255, 255, hr, hg, hb, 235);
+}
+}
+default -> {
+drawSolidCube3D(vc, mat, -0.26f, 0.01f, -0.26f, 0.26f, 0.08f, 0.26f, hr, hg, hb, 250);
+drawSolidCube3D(vc, mat, -0.05f, 0.08f, 0.23f, 0.05f, 0.22f, 0.27f, 255, 255, 255, 255);
+}
 }
 matrices.pop();
 }
@@ -508,10 +617,34 @@ matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-bodyYaw));
 matrices.translate(-0.46f * sc, 0.0f, 0.0f);
 matrices.scale(sc, sc, sc);
 Matrix4f mat = matrices.peek().getPositionMatrix();
-drawSolidCube3D(vc, mat, -0.11f, -0.11f, -0.11f, 0.11f, 0.11f, 0.11f, pr, pg, pb, 250);
-drawSolidCube3D(vc, mat, -0.08f, 0.11f, -0.08f, 0.08f, 0.24f, 0.08f, 255, 255, 255, 250);
+drawSolidCube3D(vc, mat, -0.09f, -0.10f, -0.09f, 0.09f, 0.08f, 0.09f, pr, pg, pb, 250);
+drawSolidCube3D(vc, mat, -0.08f, 0.08f, -0.08f, 0.08f, 0.22f, 0.08f, pr, pg, pb, 250);
+drawSolidCube3D(vc, mat, -0.06f, 0.13f, 0.075f, -0.02f, 0.17f, 0.09f, 255, 255, 255, 255);
+drawSolidCube3D(vc, mat, 0.02f, 0.13f, 0.075f, 0.06f, 0.17f, 0.09f, 255, 255, 255, 255);
+if (cfg.petType == 1 || cfg.petType == 2) {
+drawSolidCube3D(vc, mat, -0.07f, 0.22f, -0.02f, -0.03f, 0.29f, 0.03f, 250, 204, 21, 255);
+drawSolidCube3D(vc, mat, 0.03f, 0.22f, -0.02f, 0.07f, 0.29f, 0.03f, 250, 204, 21, 255);
+}
+if (cfg.petType == 2 || cfg.petType == 4) {
+float pFlap = fastSin(now / 120.0) * 0.06f;
+drawSolidCube3D(vc, mat, -0.22f, 0.02f + pFlap, -0.04f, -0.09f, 0.06f + pFlap, 0.04f, 255, 255, 255, 240);
+drawSolidCube3D(vc, mat, 0.09f, 0.02f + pFlap, -0.04f, 0.22f, 0.06f + pFlap, 0.04f, 255, 255, 255, 240);
+}
 matrices.pop();
 }
+}
+private static void drawDoubleQuad(VertexConsumer vc, Matrix4f mat,
+float x1, float y1, float z1, float x2, float y2, float z2,
+float x3, float y3, float z3, float x4, float y4, float z4,
+int r1, int g1, int b1, int r2, int g2, int b2, int a) {
+vc.vertex(mat, x1, y1, z1).color(r1, g1, b1, a);
+vc.vertex(mat, x2, y2, z2).color(r1, g1, b1, a);
+vc.vertex(mat, x3, y3, z3).color(r2, g2, b2, a);
+vc.vertex(mat, x4, y4, z4).color(r2, g2, b2, a);
+vc.vertex(mat, x4, y4, z4).color(r2, g2, b2, a);
+vc.vertex(mat, x3, y3, z3).color(r2, g2, b2, a);
+vc.vertex(mat, x2, y2, z2).color(r1, g1, b1, a);
+vc.vertex(mat, x1, y1, z1).color(r1, g1, b1, a);
 }
 private static void drawSolidCube3D(VertexConsumer vc, Matrix4f mat, float x1, float y1, float z1, float x2, float y2, float z2, int r, int g, int b, int a) {
 vc.vertex(mat, x1, y1, z2).color(r, g, b, a); vc.vertex(mat, x2, y1, z2).color(r, g, b, a);
@@ -535,7 +668,7 @@ if (queue == null) return;
 var dispatcher = client.getEntityRenderDispatcher();
 for (int idx = 0; killAnims.size() > idx; idx++) {
 KillAnim ka = killAnims.get(idx);
-float age = (now - ka.time) / 3400.0f;
+float age = (now - ka.time) / 4200.0f;
 if (0.0f > age || age >= 1.0f) continue;
 LivingEntity targetEntity = (ka.entityRef != null) ? ka.entityRef : client.player;
 if (targetEntity == null) continue;
@@ -551,14 +684,14 @@ double flight = Math.min(1.0, age / 0.25);
 double dx = ka.x - ka.farX, dz = ka.z - ka.farZ;
 double len = Math.max(0.01, Math.sqrt(dx * dx + dz * dz));
 double nx = dx / len, nz = dz / len;
-float hitKick = flight >= 1.0 ? Math.min(88.0f, (age - 0.25f) * 240.0f) : 0.0f;
-offX = nx * (hitKick / 88.0) * 1.15 * kScale;
-offZ = nz * (hitKick / 88.0) * 1.15 * kScale;
+float hitKick = flight >= 1.0 ? Math.min(90.0f, (age - 0.25f) * 140.0f) : 0.0f;
+offX = nx * (hitKick / 90.0) * 1.15 * kScale;
+offZ = nz * (hitKick / 90.0) * 1.15 * kScale;
 tiltBack = hitKick;
 }
 case 2 -> {
-float pullProg = Math.min(1.0f, age / 0.78f);
-if (pullProg >= 0.96f) { visible = false; break; }
+float pullProg = Math.min(1.0f, age / 0.85f);
+if (pullProg >= 0.98f) { visible = false; break; }
 scale = Math.max(0.05f, (1.0f - pullProg * 0.94f)) * kScale;
 double spinAng = pullProg * Math.PI * 5.0;
 double orbitR = (1.0f - pullProg) * 0.45 * kScale;
@@ -566,21 +699,20 @@ offX = fastCos(spinAng) * orbitR;
 offY = pullProg * (Math.max(1.5f, ka.height) * 0.65 * kScale);
 offZ = fastSin(spinAng) * orbitR;
 spinYaw = ka.yaw + pullProg * 720f;
-tiltBack = pullProg * 45f;
+tiltBack = pullProg * 55f;
 }
 case 3 -> {
-if (age >= 0.60f) { visible = false; break; }
-float burnFade = 1.0f - (age / 0.60f);
-scale = kScale * (0.45f + burnFade * 0.55f);
-tiltBack = Math.min(90f, (1.0f - burnFade) * 110f);
+float burnFade = Math.max(0.0f, 1.0f - age);
+scale = kScale * (0.35f + burnFade * 0.65f);
+tiltBack = Math.min(90f, age * 120f);
 }
 case 4 -> {
 double dx = ka.x - ka.srcX, dz = ka.z - ka.srcZ;
 double len = Math.max(0.01, Math.sqrt(dx * dx + dz * dz));
 offX = (dx / len) * age * 2.8 * kScale;
-offY = fastSin(age * Math.PI) * 1.9 * kScale;
+offY = fastSin(Math.min(1.0f, age * 1.3f) * Math.PI) * 1.9 * kScale;
 offZ = (dz / len) * age * 2.8 * kScale;
-tiltBack = Math.min(95f, age * 140f);
+tiltBack = Math.min(92f, age * 135f);
 }
 case 5 -> {
 offY = age * 3.5 * kScale;
@@ -589,9 +721,8 @@ scale = kScale * (1.0f - age * 0.45f);
 }
 case 6 -> scale = kScale;
 case 7 -> {
-if (age >= 0.55f) { visible = false; break; }
-float bAge = Math.max(0f, (age - 0.15f) / 0.40f);
-scale = kScale * (1.0f - bAge * 0.85f);
+float bAge = Math.min(1.0f, age / 0.85f);
+scale = kScale * Math.max(0.08f, 1.0f - bAge * 0.90f);
 tiltBack = bAge * 85f;
 }
 case 8 -> {
@@ -602,61 +733,58 @@ offX = fastCos(spin) * radOff;
 offZ = fastSin(spin) * radOff;
 spinYaw = ka.yaw + age * 1080f;
 tiltBack = 45f;
-scale = kScale * (1.0f - age * 0.35f);
+scale = kScale * (1.0f - age * 0.45f);
 }
 case 9 -> {
-if (age >= 0.32f) { visible = false; break; }
-scale = kScale;
+if (age >= 0.45f) {
+tiltBack = 90f;
+scale = kScale * Math.max(0.05f
+, 1.0f - (age - 0.45f) * 1.8f);
+}
 }
 case 10 -> {
 float dragProgress = 0.35f > age ? 0.0f : ((age - 0.35f) / 0.65f);
-if (dragProgress >= 0.96f) { visible = false; break; }
 offY = -dragProgress * (Math.max(1.5f, ka.height) + 0.35);
-tiltBack = dragProgress * 35f;
+tiltBack = dragProgress * 45f;
 }
 case 11 -> {
-float sinkProg = Math.min(1.0f, age / 0.30f);
-if (sinkProg >= 0.98f) { visible = false; break; }
+float sinkProg = Math.min(1.0f, age / 0.55f);
 offY = -sinkProg * Math.max(1.5f, ka.height);
 }
 case 12 -> {
-float pull = Math.min(1.0f, age / 0.75f);
-if (pull >= 0.96f) { visible = false; break; }
-scale = kScale * (1.0f - pull * 0.88f);
+float pull = Math.min(1.0f, age / 0.85f);
+scale = kScale * Math.max(0.05f, 1.0f - pull * 0.92f);
 spinYaw = ka.yaw + pull * 540f;
 }
 case 13 -> {
-float seal = 0.35f > age ? 0.0f : Math.min(1.0f, (age - 0.35f) / 0.45f);
-if (seal >= 0.96f) { visible = false; break; }
-scale = kScale * (1.0f - seal * 0.65f);
+float seal = 0.35f > age ? 0.0f : Math.min(1.0f, (age - 0.35f) / 0.60f);
+scale = kScale * Math.max(0.05f, 1.0f - seal * 0.85f);
 offY = seal * 0.55 * kScale;
 spinYaw = ka.yaw + seal * 180f;
 }
 case 14 -> {
-if (age >= 0.50f) { visible = false; break; }
-scale = kScale * (1.0f - age * 1.4f);
+scale = kScale * Math.max(0.05f, 1.0f - age * 0.95f);
 }
 case 15 -> {
 float yawRad = (float) Math.toRadians(ka.yaw);
 double runDirX = -Math.sin(yawRad);
 double runDirZ = Math.cos(yawRad);
-if (0.42f > age) {
-double runDist = (age / 0.42f) * 3.3 * kScale;
+if (0.40f > age) {
+double runDist = (age / 0.40f) * 3.5 * kScale;
 offX = runDirX * runDist;
 offZ = runDirZ * runDist;
-offY = Math.abs(fastSin((age / 0.42f) * Math.PI * 8.0)) * 0.08 * kScale;
+offY = Math.abs(fastSin((age / 0.40f) * Math.PI * 8.0)) * 0.08 * kScale;
 tiltBack = -12f;
 spinYaw = ka.yaw;
 } else {
-float boom = (age - 0.42f) / 0.58f;
-if (boom > 0.82f) { visible = false; break; }
-double baseRun = 3.3 * kScale;
-offX = runDirX * (baseRun + boom * 3.1 * kScale);
-offZ = runDirZ * (baseRun + boom * 3.1 * kScale);
-offY = fastSin(Math.min(1.0, boom * 1.3) * Math.PI) * 1.85 * kScale;
-tiltBack = Math.min(92f, boom * 145f);
-rollSide = boom * 35f;
-scale = kScale * (1.0f - Math.max(0f, (boom - 0.45f)) * 1.3f);
+float boom = (age - 0.40f) / 0.60f;
+double baseRun = 3.5 * kScale;
+offX = runDirX * (baseRun + Math.min(1.0f, boom * 1.4f) * 3.4 * kScale);
+offZ = runDirZ * (baseRun + Math.min(1.0f, boom * 1.4f) * 3.4 * kScale);
+offY = fastSin(Math.min(1.0, boom * 1.5) * Math.PI) * 2.1 * kScale;
+tiltBack = Math.min(90f, boom * 165f);
+rollSide = Math.min(45f, boom * 65f);
+scale = kScale * Math.max(0.05f, 1.0f - Math.max(0f, (boom - 0.55f)) * 2.1f);
 }
 }
 default -> {
@@ -673,18 +801,18 @@ state.y = ka.y + offY;
 state.z = ka.z + offZ;
 if (state instanceof LivingEntityRenderState livingState) {
 if (ka.type == 15) {
-if (0.42f > age) {
-livingState.limbSwingAnimationProgress = (age / 0.42f) * 22.0f;
+if (0.40f > age) {
+livingState.limbSwingAnimationProgress = (age / 0.40f) * 24.0f;
 livingState.limbSwingAmplitude = 1.0f;
 livingState.deathTime = 0.0f;
 } else {
-float boom = (age - 0.42f) / 0.58f;
+float boom = (age - 0.40f) / 0.60f;
 livingState.limbSwingAmplitude = 0.0f;
-livingState.deathTime = Math.min(20.0f, boom * 24.0f);
+livingState.deathTime = Math.min(20.0f, boom * 22.0f);
 }
 } else {
 livingState.limbSwingAmplitude = 0.0f;
-livingState.deathTime = Math.min(20.0f, age * 22.0f);
+livingState.deathTime = Math.min(20.0f, age * 20.0f);
 }
 }
 matrices.push();
@@ -842,7 +970,7 @@ matrices.pop();
             case 1 -> 0xFF0A051E;
             case 2 -> 0xFF4C1D95;
             case 3 -> 0xFF0284C7;
-            case 4 -> 0xFF030712;
+            case 4 -> 0xFF02040A;
             case 5 -> 0xFF1E3A8A;
             default -> 0xFF7F1D1D;
         };
@@ -855,22 +983,38 @@ matrices.pop();
             default -> 0xFFEF4444;
         };
 
-        int[] sunPos = proj.projectSky(0.45, 0.72, 0.52);
-        if (sunPos != null && sh * 0.65f > sunPos[1]) {
-            int sx = sunPos[0], sy = sunPos[1];
-            SunVisualsClient.drawSmoothRect(ctx, sx - 28, sy - 28, 56, 56, 28, withAlpha(32, horizonCol));
-            SunVisualsClient.drawSmoothRect(ctx, sx - 16, sy - 16, 32, 32, 16, withAlpha(85, horizonCol));
-            SunVisualsClient.drawSmoothRect(ctx, sx - 9, sy - 9, 18, 18, 9, withAlpha(190, 0xFFFFFFFF));
+        float pitch = client.player.getPitch();
+        float horizonLineY = sh * (0.48f - (pitch / 90.0f) * 0.52f);
+        int skyBottom = MathHelper.clamp((int) horizonLineY, 0, sh);
+        if (skyBottom > 6) {
+            int bands = 14;
+            int stepH = Math.max(1, skyBottom / bands);
+            for (int b = 0; bands > b; b++) {
+                float t = b / (float) bands;
+                int col = blendColor(zenithCol, horizonCol, t);
+                int alpha = (int) (135 * (1.0f - t * 0.45f));
+                int y1 = b * stepH;
+                int y2 = (b == bands - 1) ? skyBottom : (y1 + stepH);
+                ctx.fill(0, y1, sw, y2, withAlpha(alpha, col));
+            }
         }
 
-        int starCount = cfg.optimizeVisuals ? 24 : 48;
+        int[] sunPos = proj.projectSky(0.45, 0.72, 0.52);
+        if (sunPos != null && skyBottom > sunPos[1]) {
+            int sx = sunPos[0], sy = sunPos[1];
+            SunVisualsClient.drawSmoothRect(ctx, sx - 32, sy - 32, 64, 64, 32, withAlpha(45, horizonCol));
+            SunVisualsClient.drawSmoothRect(ctx, sx - 18, sy - 18, 36, 36, 18, withAlpha(110, horizonCol));
+            SunVisualsClient.drawSmoothRect(ctx, sx - 10, sy - 10, 20, 20, 10, withAlpha(220, 0xFFFFFFFF));
+        }
+
+        int starCount = cfg.optimizeVisuals ? 28 : 56;
         for (int i = 0; starCount > i; i++) {
-            double yaw = (i * 2.39996) + (3 >= cfg.customSkyMode ? now * 0.00003 : 0.0);
-            double elev = 0.25 + ((i * 19) % 70) / 100.0;
+            double yaw = (i * 2.39996) + now * 0.00003;
+            double elev = 0.22 + ((i * 19) % 72) / 100.0;
             int[] sp = proj.projectSky(fastCos(yaw) * (1.0 - elev * 0.5), elev, fastSin(yaw) * (1.0 - elev * 0.5));
-            if (sp != null && sp[1] >= 0 && sh * 0.58f > sp[1] && sp[0] >= 0 && sw >= sp[0]) {
-                int twinkle = 120 + (int) (Math.abs(fastSin(now * 0.002 + i)) * 135);
-                ctx.fill(sp[0], sp[1], sp[0] + 2, sp[1] + 2, withAlpha(twinkle, i % 3 == 0 ? horizonCol : zenithCol ^ 0x00FFFFFF));
+            if (sp != null && sp[1] >= 0 && skyBottom > sp[1] && sp[0] >= 0 && sw >= sp[0]) {
+                int twinkle = 130 + (int) (Math.abs(fastSin(now * 0.002 + i)) * 125);
+                ctx.fill(sp[0], sp[1], sp[0] + 2, sp[1] + 2, withAlpha(twinkle, i % 3 == 0 ? horizonCol : 0xFFFFFFFF));
             }
         }
     }
@@ -885,17 +1029,17 @@ matrices.pop();
         }
 
         if (!stormBolts.isEmpty()) {
-            for (int idx = stormBolts.size() - 1; idx >= 0; idx--) {
-                StormBolt3D sb = stormBolts.get(idx);
-                float age = (now - sb.birth) / 420.0f;
-                if (age >= 1.0f) { stormBolts.remove(idx); continue; }
-                int a = (int) ((1.0f - age) * 255);
-                double curX = sb.x, curZ = sb.z;
-                double topY = sb.y + 24.0;
-                for (int s = 0; 10 > s; s++) {
-                    double y1 = MathHelper.lerp(s / 10.0, topY, sb.y);
-                    double y2 = MathHelper.lerp((s + 1) / 10.0, topY, sb.y);
-                    double nx = sb.x + fastSin(s * 2.9 + sb.seed) * 1.4;
+for (int idx = stormBolts.size() - 1; idx >= 0; idx--) {
+StormBolt3D sb = stormBolts.get(idx);
+float age = (now - sb.birth) / 420.0f;
+if (age >= 1.0f) { stormBolts.remove(idx); continue; }
+int a = (int) ((1.0f - age) * 255);
+double curX = sb.x, curZ = sb.z;
+double topY = sb.y + 24.0;
+for (int s = 0; 10 > s; s++) {
+double y1 = MathHelper.lerp(s / 10.0, topY, sb.y);
+double y2 = MathHelper.lerp((s + 1) / 10.0, topY, sb.y);
+double nx = sb.x + fastSin(s * 2.9 + sb.seed) * 1.4;
 double nz = sb.z + fastCos(s * 2.5 + sb.seed) * 1.4;
 drawShaderLine3D(ctx, proj, curX, y1, curZ, nx, y2, nz, 3, 0xFF38BDF8, a, true);
 curX = nx; curZ = nz;
@@ -1051,9 +1195,9 @@ double fwdX = -Math.sin(yawRad);
 double fwdZ = Math.cos(yawRad);
 double rightX = Math.cos(yawRad);
 double rightZ = Math.sin(yawRad);
-double baseX = client.player.getX() + fwdX * 3.8;
-double baseY = client.player.getY() + 1.55;
-double baseZ = client.player.getZ() + fwdZ * 3.8;
+double baseX = client.player.getX() + fwdX * 4.2;
+double baseY = client.player.getY() + 1.65;
+double baseZ = client.player.getZ() + fwdZ * 4.2;
 int maxVisible = Math.min(words.length, 6);
 long cycle = 1600L;
 for (int i = 0; maxVisible > i; i++) {
@@ -1062,17 +1206,22 @@ if (0.0f > life || life > 1.0f) continue;
 float alphaF = 0.25f > life ? (life / 0.25f) : (life > 0.65f ? (1.0f - (life - 0.65f) / 0.35f) : 1.0f);
 int alpha = (int) (MathHelper.clamp(alphaF, 0.0f, 1.0f) * 255);
 if (15 > alpha) continue;
-double sideOff = ((i % 3) - 1) * 1.15 + fastSin(now * 0.0012 + i) * 0.18;
-double upOff = (i * 0.28) + life * 0.45;
+double sideOff = ((i % 3) - 1) * 1.45 + fastSin(now * 0.0012 + i) * 0.22;
+double upOff = (i * 0.36) + life * 0.55;
 int[] sp = proj.project(baseX + rightX * sideOff, baseY + upOff, baseZ + rightZ * sideOff);
 if (sp == null) continue;
 String word = words[i];
-int tw = SunFont.getWidth(client, word);
+float scale = 1.65f;
+int tw = (int) (SunFont.getWidth(client, word) * scale);
 int tx = sp[0] - tw / 2;
 int ty = sp[1];
-SunVisualsClient.drawSmoothRect(ctx, tx - 8, ty - 4, tw + 16, 15, 7, withAlpha(alpha / 5, accent));
-SunVisualsClient.drawSmoothRect(ctx, tx - 4, ty - 2, tw + 8, 11, 5, withAlpha(alpha / 3, accent));
-SunVisualsClient.drawCleanText(ctx, client, word, tx, ty, withAlpha(alpha, 0xFFFFFFFF), false);
+SunVisualsClient.drawSmoothRect(ctx, tx - 12, ty - 6, tw + 24, 24, 10, withAlpha(alpha / 5, accent));
+SunVisualsClient.drawSmoothRect(ctx, tx - 6, ty - 3, tw + 12, 18, 8, withAlpha(alpha / 3, accent));
+ctx.getMatrices().pushMatrix();
+ctx.getMatrices().translate(tx, ty);
+ctx.getMatrices().scale(scale, scale);
+SunVisualsClient.drawCleanText(ctx, client, word, 0, 0, withAlpha(alpha, 0xFFFFFFFF), false);
+ctx.getMatrices().popMatrix();
 }
 }
 private static void renderTargetEsp3D(DrawContext ctx, Projector proj, LivingEntity t, int style, long now, int accent, boolean opt) {
@@ -1227,7 +1376,7 @@ cz + dirZ * (fastCos(a2) * len) + perpZ * (fastSin(a2) * wid),
 private static void renderKillEffects3D(DrawContext ctx, Projector proj, long now, boolean opt, float kScale, int shahedColorMode) {
 for (int idx = killAnims.size() - 1; idx >= 0; idx--) {
 KillAnim ka = killAnims.get(idx);
-float age = (now - ka.time) / 3400.0f;
+float age = (now - ka.time) / 4200.0f;
 if (age >= 1.0f) { killAnims.remove(idx); continue; }
 double x = ka.x, y = ka.y, z = ka.z;
 float h = Math.max(1.5f, ka.height) * kScale;
@@ -1446,15 +1595,15 @@ case 15 -> {
 float yawRad = (float) Math.toRadians(ka.yaw);
 double runDirX = -Math.sin(yawRad);
 double runDirZ = Math.cos(yawRad);
-double runDist = Math.min(1.0f, age / 0.42f) * 3.3 * kScale;
+double runDist = Math.min(1.0f, age / 0.40f) * 3.5 * kScale;
 double targetX = x + runDirX * runDist;
 double targetY = y + 0.9 * kScale;
 double targetZ = z + runDirZ * runDist;
-if (0.42f > age) {
-double p = age / 0.42f;
-double dStartX = targetX - runDirX * 14.0 * kScale + 4.0 * kScale;
-double dStartY = y + 13.5 * kScale;
-double dStartZ = targetZ - runDirZ * 14.0 * kScale - 4.0 * kScale;
+if (0.40f > age) {
+double p = age / 0.40f;
+double dStartX = targetX - runDirX * 16.0 * kScale + 4.5 * kScale;
+double dStartY = y + 15.0 * kScale;
+double dStartZ = targetZ - runDirZ * 16.0 * kScale - 4.5 * kScale;
 double dx = MathHelper.lerp(p, dStartX, targetX);
 double dy = MathHelper.lerp(p, dStartY, targetY);
 double dz = MathHelper.lerp(p, dStartZ, targetZ);
@@ -1464,38 +1613,45 @@ dirX /= dLen; dirY /= dLen; dirZ /= dLen;
 double wingX = -dirZ, wingZ = dirX;
 int bodyCol = (shahedColorMode == 1) ? 0xFFF8FAFC : 0xFF0B0C10;
 int trimCol = (shahedColorMode == 1) ? 0xFF94A3B8 : 0xFF27272A;
-int rows = opt ? 11 : 16;
+float sScale = kScale * 1.48f;
+int rows = opt ? 14 : 20;
 for (int r = 0; rows >= r; r++) {
 double t = r / (double) rows;
-double cx = dx + dirX * (0.85 - t * 1.50) * kScale;
-double cy = dy + dirY * (0.85 - t * 1.50) * kScale;
-double cz = dz + dirZ * (0.85 - t * 1.50) * kScale;
-double halfSpan = t * 0.95 * kScale;
-int wingPts = Math.max(1, (int) (t * (opt ? 9 : 14)));
+double cx = dx + dirX * (1.15 - t * 2.10) * sScale;
+double cy = dy + dirY * (1.15 - t * 2.10) * sScale;
+double cz = dz + dirZ * (1.15 - t * 2.10) * sScale;
+double halfSpan = t * 1.35 * sScale;
+int wingPts = Math.max(1, (int) (t * (opt ? 11 : 17)));
 for (int wp = -wingPts; wingPts >= wp; wp++) {
 double sFrac = (wingPts == 0) ? 0.0 : (wp / (double) wingPts);
 int pCol = (Math.abs(wp) == wingPts || r == rows) ? trimCol : bodyCol;
-drawVoxel3D(ctx, proj, cx + wingX * (sFrac * halfSpan), cy, cz + wingZ * (sFrac * halfSpan), 1.35f * kScale, pCol, 1, 255);
+drawVoxel3D(ctx, proj, cx + wingX * (sFrac * halfSpan), cy, cz + wingZ * (sFrac * halfSpan), 1.65f * sScale, pCol, 1, 255);
 }
 }
-drawShaderGlow3D(ctx, proj, dx - dirX * 0.68 * kScale, dy - dirY * 0.68 * kScale, dz - dirZ * 0.68 * kScale, 1.65f * kScale, 0xFFEF4444, 255, true);
+drawShaderGlow3D(ctx, proj, dx - dirX * 0.98 * sScale, dy - dirY * 0.98 * sScale, dz - dirZ * 0.98 * sScale, 2.2f * sScale, 0xFFEF4444, 255, true);
 } else {
 if (!ka.scorchSpawned) {
 ka.scorchSpawned = true;
-scorchMarks.add(new GroundScorchMark(targetX, y, targetZ, 2.25 * kScale, now, 0xFFF97316, 4));
+scorchMarks.add(new GroundScorchMark(targetX, y, targetZ, 3.4 * kScale, now, 0xFFF97316, 4));
 }
-float boom = (age - 0.42f) / 0.58f;
+float boom = (age - 0.40f) / 0.60f;
 int boomAlpha = (int) ((1.0f - boom) * 255);
-int sparks = opt ? 45 : 80;
+int sparks = opt ? 75 : 135;
 for (int i = 0; sparks > i; i++) {
 double phi = Math.acos(1 - 2 * ((i + 0.5) / sparks));
 double theta = Math.PI * (1 + Math.sqrt(5)) * i + boom * 3.0;
-double r = boom * 3.6 * kScale;
-int fCol = (i % 3 == 0) ? 0xFFEF4444 : ((i % 2 == 0) ? 0xFFF97316 : 0xFFFACC15);
-drawShaderGlow3D(ctx, proj, targetX + fastSin(phi) * fastCos(theta) * r,
-Math.max(y + 0.05, targetY + fastCos(phi) * r * 0.85),
-targetZ + fastSin(phi) * fastSin(theta) * r,
-1.85f * (1.0f - boom * 0.4f) * kScale, fCol, boomAlpha, i % 4 == 0);
+double r = boom * 5.6 * kScale;
+double sx = targetX + fastSin(phi) * fastCos(theta) * r;
+double sy = Math.max(y + 0.05, targetY + Math.abs(fastCos(phi)) * r * 1.15);
+double sz = targetZ + fastSin(phi) * fastSin(theta) * r;
+int fCol = (i % 4 == 0) ? 0xFF1F2937 : ((i % 3 == 0) ? 0xFFEF4444 : ((i % 2 == 0) ? 0xFFF97316 : 0xFFFACC15));
+drawShaderGlow3D(ctx, proj, sx, sy, sz, 2.65f * (1.0f - boom * 0.35f) * kScale, fCol, boomAlpha, i % 4 == 0);
+}
+double shockR = boom * 6.4 * kScale;
+for (int s = 0; 32 > s; s++) {
+double a1 = (Math.PI * 2 * s) / 32, a2 = (Math.PI * 2 * (s + 1)) / 32;
+drawShaderLine3D(ctx, proj, targetX + fastCos(a1) * shockR, y + 0.12, targetZ + fastSin(a1) * shockR,
+targetX + fastCos(a2) * shockR, y + 0.12, targetZ + fastSin(a2) * shockR, 1, 0xFFFACC15, boomAlpha, true);
 }
 }
 }
