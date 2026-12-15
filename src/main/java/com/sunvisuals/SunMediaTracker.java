@@ -11,7 +11,6 @@ public class SunMediaTracker {
 
     public static volatile String currentTrackTitle = "";
     public static volatile String[] currentWords = new String[0];
-    public static volatile long trackUpdateTime = 0L;
     private static volatile boolean started = false;
 
     public static void start() {
@@ -20,28 +19,27 @@ public class SunMediaTracker {
         Thread t = new Thread(() -> {
             while (true) {
                 try {
-                    String detected = detectBrowserMusicTitle();
+                    String detected = detectWindowsMediaSong();
                     if (detected != null && !detected.isBlank()) {
                         if (!detected.equals(currentTrackTitle)) {
                             currentTrackTitle = detected;
-                            currentWords = splitIntoLyricsWords(detected);
-                            trackUpdateTime = System.currentTimeMillis();
+                            currentWords = splitWords(detected);
                         }
                     } else {
                         currentTrackTitle = "";
                         currentWords = new String[0];
                     }
-                    Thread.sleep(1800L);
+                    Thread.sleep(1600L);
                 } catch (Throwable ignored) {
                     try { Thread.sleep(3000L); } catch (InterruptedException ignored2) {}
                 }
             }
-        }, "SunVisuals-MediaTracker");
+        }, "SunVisuals-SMTC-Tracker");
         t.setDaemon(true);
         t.start();
     }
 
-    private static String[] splitIntoLyricsWords(String title) {
+    private static String[] splitWords(String title) {
         String clean = title.replaceAll("[\\[\\](){}|—–-]", " ").trim();
         String[] raw = clean.split("\\s+");
         List<String> list = new ArrayList<>();
@@ -51,55 +49,46 @@ public class SunMediaTracker {
         return list.toArray(new String[0]);
     }
 
-    private static String detectBrowserMusicTitle() {
+    private static String detectWindowsMediaSong() {
         String os = System.getProperty("os.name", "").toLowerCase();
         if (!os.contains("win")) return "";
 
         try {
-            // Быстрый опрос заголовков окон браузеров и плееров Windows (нагрузка на FPS = 0%)
-            String cmd = "Get-Process | Where-Object { $_.MainWindowTitle -ne '' -and ($_.ProcessName -match 'chrome|msedge|opera|yandex|firefox|brave|spotify') } | Select-Object -ExpandProperty MainWindowTitle";
-            ProcessBuilder pb = new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", cmd);
+            // Читаем напрямую системную медиа-сессию Windows (SMTC) — возвращает чистое "Исполнитель - Название песни"
+            String psScript =
+                    "[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime] | Out-Null; " +
+                    "$mgr = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync().GetAwaiter().GetResult(); " +
+                    "$sess = $mgr.GetCurrentSession(); " +
+                    "if ($sess -ne $null) { " +
+                    "  $info = $sess.GetPlaybackInfo(); " +
+                    "  if ($info.PlaybackStatus -eq 'Playing') { " +
+                    "    $props = $sess.TryGetMediaPropertiesAsync().GetAwaiter().GetResult(); " +
+                    "    if ($props -ne $null -and $props.Title) { " +
+                    "      if ($props.Artist) { Write-Output ($props.Artist + ' - ' + $props.Title) } else { Write-Output $props.Title } " +
+                    "    } " +
+                    "  } " +
+                    "}";
+
+            ProcessBuilder pb = new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", psScript);
             pb.redirectErrorStream(true);
             Process proc = pb.start();
 
-            List<String> titles = new ArrayList<>();
+            String result = "";
             try (BufferedReader br = new BufferedReader(new InputStreamReader(proc.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = br.readLine()) != null) {
                     String s = line.trim();
-                    if (!s.isEmpty()) titles.add(s);
-                }
-            }
-            proc.waitFor(1200L, TimeUnit.MILLISECONDS);
-            if (proc.isAlive()) proc.destroyForcibly();
-
-            for (String raw : titles) {
-                String lower = raw.toLowerCase();
-                // Фильтруем только вкладки с музыкой / видео / плеерами, игнорируем обычные страницы и GitHub
-                if (lower.contains("github") || lower.contains("новая вкладка") || lower.contains("new tab") || lower.contains("настройки")) {
-                    continue;
-                }
-                if (lower.contains("youtube") || lower.contains("яндекс музыка") || lower.contains("yandex music")
-                        || lower.contains("vk музыка") || lower.contains("вконтакте") || lower.contains("soundcloud")
-                        || lower.contains("spotify") || lower.contains("music") || lower.contains("музыка")
-                        || lower.contains("remix") || lower.contains("bassboost") || lower.contains("bass")
-                        || raw.contains(" - ") || raw.contains(" — ")) {
-
-                    String cleaned = raw
-                            .replace(" - YouTube Music", "")
-                            .replace(" - YouTube", "")
-                            .replace(" — Яндекс Музыка", "")
-                            .replace(" - Яндекс Музыка", "")
-                            .replace(" | ВКонтакте", "")
-                            .replace(" - Google Chrome", "")
-                            .replace(" - Microsoft Edge", "")
-                            .replace(" - Yandex Browser", "")
-                            .replace(" - Opera", "")
-                            .trim();
-                    if (!cleaned.isEmpty() && cleaned.length() <= 64) {
-                        return cleaned;
+                    if (!s.isEmpty() && !s.startsWith("At line:") && !s.contains("Exception")) {
+                        result = s;
+                        break;
                     }
                 }
+            }
+            proc.waitFor(1400L, TimeUnit.MILLISECONDS);
+            if (proc.isAlive()) proc.destroyForcibly();
+
+            if (!result.isEmpty() && result.length() <= 72) {
+                return result;
             }
         } catch (Throwable ignored) {}
         return "";
