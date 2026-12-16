@@ -654,8 +654,7 @@ case 1 -> { // Огненный Чёртик: тело + голова + рожк
 drawDetailedBox3D(vc, mat, -0.08f, -0.10f, -0.07f, 0.08f, 0.07f, 0.07f, pCol, 255);
 drawDetailedBox3D(vc, mat, -0.085f, 0.07f, -0.085f, 0.085f, 0.22f, 0.085f, pCol, 255);
 drawDetailedBox3D(vc, mat, -0.06f, 0.12f, 0.08f, -0.02f, 0.16f, 0.095f, 0xFFFEF08A, 255);
-drawDetailedBox3D(vc, mat, 0.02f, 0.12f, 0.08f, 0.06f, 0.16f, 0.095
-f, 0xFFFEF08A, 255);
+drawDetailedBox3D(vc, mat, 0.02f, 0.12f, 0.08f, 0.06f, 0.16f, 0.095f, 0xFFFEF08A, 255);
 drawDetailedBox3D(vc, mat, -0.07f, 0.22f, -0.02f, -0.03f, 0.30f, 0.03f, 0xFF18181B, 255);
 drawDetailedBox3D(vc, mat, 0.03f, 0.22f, -0.02f, 0.07f, 0.30f, 0.03f, 0xFF18181B, 255);
 drawDetailedBox3D(vc, mat, -0.02f, -0.06f, -0.18f, 0.02f, -0.02f, -0.07f, pCol, 255);
