@@ -987,7 +987,7 @@ if (this.serverList == null) return;
 for (int i = 0; this.serverList.size() > i; i++) {
 ServerInfo info = this.serverList.get(i);
 try {
-this.pinger.add(info, () -> this.serverList.saveFile(), () -> {}, net.minecraft.client.network.NetworkingBackend.remote(this.client.options.shouldUseNativeTransport()));
+this.pinger.add(info, () -> this.serverList.saveFile(), () -> {}, net.minecraft.network.NetworkingBackend.remote(this.client.options.shouldUseNativeTransport()));
 } catch (Exception ignored) {}
 }
 }
