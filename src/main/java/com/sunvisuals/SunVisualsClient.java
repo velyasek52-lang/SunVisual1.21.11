@@ -987,7 +987,7 @@ if (this.serverList == null) return;
 for (int i = 0; this.serverList.size() > i; i++) {
 ServerInfo info = this.serverList.get(i);
 try {
-this.pinger.add(info, () -> this.serverList.saveFile(), () -> {});
+this.pinger.add(info, () -> this.serverList.saveFile(), () -> {}, net.minecraft.client.network.NetworkingBackend.remote(this.client.options.shouldUseNativeTransport()));
 } catch (Exception ignored) {}
 }
 }
@@ -1184,7 +1184,7 @@ Identifier icon = getServerIcon(info, i);
 int pad = sel ? 8 : 6;
 int iconSz = cw - pad * 2;
 if (icon != null) {
-ctx.drawTexture(net.minecraft.client.render.RenderLayer::getGuiTextured, icon, cx + pad, cy + pad, 0f, 0f, iconSz, iconSz, iconSz, iconSz);
+ctx.drawTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, icon, cx + pad, cy + pad, 0f, 0f, iconSz, iconSz, iconSz, iconSz);
 } else {
 SunModels3D.drawPlayerBadge2D(ctx, cx + cw / 2 - 18, cy + ch / 2 - 18, 36, accent);
 }
@@ -1245,7 +1245,7 @@ drawCleanText(ctx, this.client, txt, x + w / 2, y + (h - 7) / 2, hov ? 0xFFFFFFF
 // ==================== PS5 HUB: ОДИНОЧНАЯ ИГРА (КАРТОЧКИ МИРОВ В СТИЛЕ PS5) ====================
 public static class PS5SingleplayerScreen extends Screen {
 private final Screen parent;
-private List worlds = new ArrayList<>();
+        private List<LevelSummary> worlds = new ArrayList<>();
 private final Map<String, Identifier> worldIcons = new HashMap<>();
 private int selectedIndex = 0;
 private float smoothScrollIndex = 0f;
@@ -1390,7 +1390,7 @@ Identifier icon = getWorldIcon(sum);
 int pad = sel ? 8 : 6;
 int iconSz = cw - pad * 2;
 if (icon != null) {
-ctx.drawTexture(net.minecraft.client.render.RenderLayer::getGuiTextured, icon, cx + pad, cy + pad, 0f, 0f, iconSz, iconSz, iconSz, iconSz);
+ctx.drawTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, icon, cx + pad, cy + pad, 0f, 0f, iconSz, iconSz, iconSz, iconSz);
 } else {
 SunModels3D.drawPlayerBadge2D(ctx, cx + cw / 2 - 18, cy + ch / 2 - 18, 36, accent);
 }
