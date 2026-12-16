@@ -82,7 +82,7 @@ public class SunModels3D {
 
     public static final String[] PET_NAMES = {
             "Выкл", "Огненный Чёртик", "Дракончик Энда", "Мини-Призрак",
-            "Сфера Дрона", "Огненный Дух", "Кристальный Куб", "Снежный Дух"
+            "Сфера Дрона", "Огненный Блейз", "Кристальный Куб", "Снеговичок"
     };
 
     public static final String[] TARGET_ESP_NAMES = {
@@ -413,6 +413,7 @@ vc.vertex(mat, cx, cy, cz).color(14, 116, 144, alpha);
 }
 }
 }
+// ПРОРАБОТАННЫЕ ОБЪЁМНЫЕ 3D-МОДЕЛИ КОСМЕТИКИ СО СВЕТОТЕНЬЮ И ДЕТАЛЯМИ (Blockbench-уровень!)
 private static void renderZeroLagCosmetics3D(MatrixStack matrices, VertexConsumerProvider consumers, PlayerEntity p,
 Vec3d camPos, SunVisualsClient.ModConfig cfg, long now, float tickDelta, int accent) {
 double px = MathHelper.lerp(tickDelta, p.lastRenderX, p.getX());
@@ -422,73 +423,70 @@ boolean gliding = p.isGliding() || p.isSwimming();
 float bodyYaw = gliding ? MathHelper.lerpAngleDegrees(tickDelta, p.lastYaw, p.getYaw())
 : MathHelper.lerpAngleDegrees(tickDelta, p.lastBodyYaw, p.bodyYaw);
 float headYaw = MathHelper.lerpAngleDegrees(tickDelta, p.lastHeadYaw, p.headYaw);
+float headPitch = MathHelper.lerp(tickDelta, p.lastPitch, p.getPitch());
 float sc = cfg.cosmeticScale;
 double sneakY = (!gliding && p.isSneaking()) ? -0.22 : 0.0;
 VertexConsumer vc = consumers.getBuffer(RenderLayers.debugQuads());
+// 1. ОБЪЁМНЫЕ 3D-КРЫЛЬЯ С КОСТЯНЫМ/ЭНЕРГЕТИЧЕСКИМ КАРКАСОМ И ПЕРЬЯМИ
 if (cfg.wingType > 0) {
 int pCol = resolvePartColor(cfg.wingColorMode, cfg.wingCustomColor, getWingPresetPrimary(cfg.wingType, accent), 0.0f);
 int sCol = resolvePartColor(cfg.wingColorMode, blendColor(cfg.wingCustomColor, 0xFFFFFFFF, 0.45f), getWingPresetSecondary(cfg.wingType, accent), 0.25f);
-int r1 = (pCol >> 16) & 0xFF, g1 = (pCol >> 8) & 0xFF, b1 = pCol & 0xFF;
-int r2 = (sCol >> 16) & 0xFF, g2 = (sCol >> 8) & 0xFF, b2 = sCol & 0xFF;
 float flap = fastSin(now / (gliding ? 140.0 : 210.0)) * (gliding ? 14.0f : 22.0f);
 matrices.push();
 matrices.translate(px - camPos.x, py + (gliding ? 0.35 : 1.38 + sneakY) - camPos.y, pz - camPos.z);
 matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-bodyYaw));
 if (gliding) matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(78.0f));
 matrices.scale(sc, sc, sc);
-int pairs = (cfg.wingType == 4) ? 3 : 1;
+// Центральное крепление крыльев на спине
+Matrix4f spineMat = matrices.peek().getPositionMatrix();
+drawDetailedBox3D(vc, spineMat, -0.09f, -0.14f, -0.18f, 0.09f, 0.12f, -0.12f, blendColor(pCol, 0xFF111827, 0.4f), 255);
+int pairs = (cfg.wingType == 4) ? 3 : 1; // Серафим Света = 6 крыльев!
 for (int pair = 0; pairs > pair; pair++) {
-float pairYOff = (pair == 0) ? 0.0f : (pair == 1 ? 0.24f : -0.24f);
+float pairYOff = (pair == 0) ? 0.0f : (pair == 1 ? 0.25f : -0.25f);
 float pairScale = (pair == 0) ? 1.0f : (pair == 1 ? 0.85f : 0.72f);
-float pairAngle = (pair == 0) ? 0.0f : (pair == 1 ? 18.0f : -22.0f);
+float pairAngle = (pair == 0) ? 0.0f : (pair == 1 ? 20.0f : -24.0f);
 for (int side : new int[]{-1, 1}) {
 matrices.push();
-matrices.translate(side * 0.12f, pairYOff, -0.15f);
+matrices.translate(side * 0.09f, pairYOff, -0.15f);
 matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * (24.0f + flap)));
 matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(side * pairAngle));
 matrices.scale(pairScale, pairScale, pairScale);
 Matrix4f mat = matrices.peek().getPositionMatrix();
 if (cfg.wingType == 14) {
+// Меха-Турбины: каркас + 3 объёмных сопла с пламенем
+drawDetailedBox3D(vc, mat, 0.0f, 0.04f, -0.04f, side * 1.15f, 0.14f, 0.04f, 0xFF334155, 255);
 for (int jet = 0; 3 > jet; jet++) {
-float jx = side * (0.28f + jet * 0.32f);
-float jy = 0.18f - jet * 0.08f;
-drawSolidCube3D(vc, mat, jx - 0.09f, jy - 0.09f, -0.22f, jx + 0.09f, jy + 0.09f, 0.08f, 55, 65, 81, 250);
-drawSolidCube3D(vc, mat, jx - 0.06f, jy - 0.06f, -0.45f, jx + 0.06f, jy + 0.06f, -0.22f, r1, g1, b1, 240);
+float jx = side * (0.34f + jet * 0.36f);
+float jy = 0.06f - jet * 0.08f;
+drawDetailedBox3D(vc, mat, jx - 0.10f, jy - 0.10f, -0.20f, jx + 0.10f, jy + 0.10f, 0.08f, 0xFF1E293B, 255);
+drawDetailedBox3D(vc, mat, jx - 0.06f, jy - 0.06f, -0.42f, jx + 0.06f, jy + 0.06f, -0.20f, pCol, 245);
 }
 } else if (cfg.wingType == 3 || cfg.wingType == 6) {
-int segs = 10;
-for (int f = 0; segs > f; f++) {
-float t1 = f / (float) segs, t2 = (f + 1) / (float) segs;
-float span1 = t1 * 1.62f, span2 = t2 * 1.62f;
-float topY1 = (0.5f > t1 ? t1 * 1.25f : (0.62f - (t1 - 0.5f) * 0.8f));
-float topY2 = (0.5f > t2 ? t2 * 1.25f : (0.62f - (t2 - 0.5f) * 0.8f));
-float arch1 = Math.abs(fastSin(t1 * Math.PI * 3.0)) * 0.24f;
-float arch2 = Math.abs(fastSin(t2 * Math.PI * 3.0)) * 0.24f;
-float botY1 = topY1 - 0.78f + arch1;
-float botY2 = topY2 - 0.78f + arch2;
-drawDoubleQuad(vc, mat, side * span1, topY1, -t1 * 0.28f, side * span2, topY2, -t2 * 0.28f,
-side * span2, botY2, -t2 * 0.32f, side * span1, botY1, -t1 * 0.32f, r1, g1, b1, r2, g2, b2, 245);
-}
-} else if (cfg.wingType == 5 || cfg.wingType == 9) {
-for (int blade = 0; 5 > blade; blade++) {
-float bx1 = side * (0.15f + blade * 0.26f);
-float bx2 = bx1 + side * 0.22f;
-float byTop = 0.42f - blade * 0.06f;
-float byBot = byTop - (0.65f - blade * 0.08f);
-drawDoubleQuad(vc, mat, bx1, byTop, -0.10f, bx2, byTop - 0.08f, -0.18f,
-bx2, byBot, -0.22f, bx1, byBot + 0.06f, -0.14f, r1, g1, b1, 255, 255, 255, 245);
+// Демон Бездны / Дракон Края: объёмная костяная рука + перепонки + острые когти
+drawDetailedBox3D(vc, mat, 0.0f, 0.0f, -0.03f, side * 0.65f, 0.34f, 0.03f, blendColor(pCol, 0xFF09090B, 0.45f), 255);
+drawDetailedBox3D(vc, mat, side * 0.62f, 0.28f, -0.03f, side * 1.48f, 0.48f, 0.03f, blendColor(pCol, 0xFF09090B, 0.45f), 255);
+// Коготь на сгибе
+drawDetailedBox3D(vc, mat, side * 0.60f, 0.34f, -0.02f, side * 0.68f, 0.52f, 0.02f, 0xFFF8FAFC, 255);
+// Объёмные сегменты перепонок
+for (int f = 0; 8 > f; f++) {
+float fx1 = side * (0.12f + f * 0.16f);
+float fx2 = fx1 + side * 0.15f;
+float topY = (4 > f) ? (0.04f + f * 0.08f) : (0.36f - (f - 4) * 0.04f);
+float botY = topY - (0.68f - (f % 2) * 0.12f);
+drawDetailedBox3D(vc, mat, fx1, botY, -0.015f, fx2, topY, 0.015f, (f % 2 == 0) ? pCol : sCol, 248);
 }
 } else {
-int feathers = cfg.optimizeVisuals ? 10 : 15;
+// Объёмные многослойные перья (Феникс, Сакура, Серафим, Кибер, Валькирия)
+drawDetailedBox3D(vc, mat, 0.0f, 0.02f, -0.035f, side * 0.85f, 0.26f, 0.035f, sCol, 255);
+int feathers = cfg.optimizeVisuals ? 9 : 13;
 for (int f = 0; feathers > f; f++) {
-float t1 = f / (float) feathers, t2 = (f + 1) / (float) feathers;
-float span1 = t1 * 1.52f, span2 = t2 * 1.52f;
-float topY1 = fastSin(t1 * Math.PI * 0.78) * 0.58f;
-float topY2 = fastSin(t2 * Math.PI * 0.78) * 0.58f;
-float botY1 = topY1 - (0.85f * (1.0f - t1 * 0.42f)) - fastSin(t1 * Math.PI * 3.0) * 0.06f;
-float botY2 = topY2 - (0.85f * (1.0f - t2 * 0.42f)) - fastSin(t2 * Math.PI * 3.0) * 0.06f;
-drawDoubleQuad(vc, mat, side * span1, topY1, -t1 * 0.30f, side * span2, topY2, -t2 * 0.30f,
-side * span2, botY2, -t2 * 0.34f, side * span1, botY1, -t1 * 0.34f, r1, g1, b1, r2, g2, b2, 245);
+float t = f / (float) feathers;
+float fx1 = side * (0.08f + t * 1.38f);
+float fx2 = fx1 + side * (1.38f / feathers + 0.015f);
+float topY = fastSin(t * Math.PI * 0.78) * 0.52f + 0.08f;
+float botY = topY - (0.82f * (1.0f - t * 0.38f));
+int fCol = (f % 3 == 0) ? sCol : pCol;
+drawDetailedBox3D(vc, mat, fx1, botY, -0.02f, fx2, topY, 0.02f, fCol, 252);
 }
 }
 matrices.pop();
@@ -496,9 +494,10 @@ matrices.pop();
 }
 matrices.pop();
 }
+// 2. ОБЪЁМНЫЙ 3D-ПЛАЩ С ЗОЛОТОЙ/НЕОНОВОЙ РАМКОЙ И УЗОРОМ В ЦЕНТРЕ
 if (cfg.capeType > 0 && !gliding) {
 int cCol = resolvePartColor(cfg.capeColorMode, cfg.capeCustomColor, getCapePresetColor(cfg.capeType, accent), 0.1f);
-int cr = (cCol >> 16) & 0xFF, cg = (cCol >> 8) & 0xFF, cb = cCol & 0xFF;
+int trimCol = blendColor(cCol, 0xFFFFFFFF, 0.65f);
 double speed = Math.sqrt(p.getVelocity().horizontalLengthSquared());
 float swing = 12.0f + (float) Math.min(52.0, speed * 190.0) + fastSin(now / 260.0) * 3.0f;
 matrices.push();
@@ -507,106 +506,142 @@ matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-bodyYaw));
 matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(swing));
 matrices.scale(sc, sc, sc);
 Matrix4f mat = matrices.peek().getPositionMatrix();
-drawSolidCube3D(vc, mat, -0.27f, -0.96f, -0.17f, 0.27f, 0.0f, -0.14f, cr, cg, cb, 248);
-drawSolidCube3D(vc, mat, -0.28f, -0.98f, -0.175f, 0.28f, -0.92f, -0.135f, 255, 255, 255, 248);
+drawDetailedBox3D(vc, mat, -0.26f, -0.94f, -0.175f, 0.26f, 0.0f, -0.145f, cCol, 255);
+drawDetailedBox3D(vc, mat, -0.28f, -0.97f, -0.18f, 0.28f, -0.91f, -0.14f, trimCol, 255);
+drawDetailedBox3D(vc, mat, -0.06f, -0.56f, -0.182f, 0.06f, -0.34f, -0.142f, trimCol, 255);
 matrices.pop();
 }
+// 3. ДЕТАЛИЗИРОВАННЫЕ 3D-ШЛЯПЫ ПО НАЗВАНИЯМ (ПОВОРАЧИВАЮТСЯ ВМЕСТЕ С ГОЛОВОЙ ИГРОКА!)
 if (cfg.hatType > 0) {
 int hCol = resolvePartColor(cfg.hatColorMode, cfg.hatCustomColor, getHatPresetColor(cfg.hatType, accent), 0.15f);
-int hr = (hCol >> 16) & 0xFF, hg = (hCol >> 8) & 0xFF, hb = hCol & 0xFF;
 matrices.push();
-matrices.translate(px - camPos.x, py + (gliding ? 0.42 : p.getHeight() + sneakY) - camPos.y, pz - camPos.z);
+matrices.translate(px - camPos.x, py + (gliding ? 0.42 : p.getHeight() - 0.22 + sneakY) - camPos.y, pz - camPos.z);
 matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-headYaw));
+matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(headPitch * 0.65f));
+matrices.translate(0.0f, 0.22f, 0.0f);
 matrices.scale(sc, sc, sc);
 Matrix4f mat = matrices.peek().getPositionMatrix();
 switch (cfg.hatType) {
-case 1 -> {
-drawSolidCube3D(vc, mat, -0.26f, -0.02f, -0.26f, 0.26f, 0.07f, 0.26f, hr, hg, hb, 255);
+case 1 -> { // ШЛЯПА ЛЯГУШКИ: объёмная шапочка + 2 выпуклых глаза со зрачками + розовые щёчки!
+drawDetailedBox3D(vc, mat, -0.27f, -0.03f, -0.27f, 0.27f, 0.08f, 0.27f, hCol, 255);
+drawDetailedBox3D(vc, mat, -0.24f, 0.08f, -0.24f, 0.24f, 0.12f, 0.24f, blendColor(hCol, 0xFFFFFFFF, 0.15f), 255);
 for (int side : new int[]{-1, 1}) {
 float ex = side * 0.15f;
-drawSolidCube3D(vc, mat, ex - 0.07f, 0.07f, 0.04f, ex + 0.07f, 0.19f, 0.18f, hr, hg, hb, 255);
-drawSolidCube3D(vc, mat, ex - 0.05f, 0.09f, 0.17f, ex + 0.05f, 0.17f, 0.20f, 255, 255, 255, 255);
-drawSolidCube3D(vc, mat, ex - 0.025f, 0.11f, 0.195f, ex + 0.025f, 0.15f, 0.21f, 15, 23, 42, 255);
+// Надбровный бугорок
+drawDetailedBox3D(vc, mat, ex - 0.08f, 0.08f, 0.02f, ex + 0.08f, 0.21f, 0.19f, hCol, 255);
+// Белок глаза
+drawDetailedBox3D(vc, mat, ex - 0.06f, 0.10f, 0.17f, ex + 0.06f, 0.19f, 0.215f, 0xFFFFFFFF, 255);
+// Зрачок
+drawDetailedBox3D(vc, mat, ex - 0.03f, 0.12f, 0.205f, ex + 0.03f, 0.17f, 0.225f, 0xFF0F172A, 255);
+// Розовая щёчка сбоку шапки
+drawDetailedBox3D(vc, mat, side * 0.26f, -0.01f, 0.06f, side * 0.285f, 0.04f, 0.16f, 0xFFF472B6, 255);
 }
 }
-case 2, 11, 14 -> {
-for (int i = 0; 12 > i; i++) {
-double a1 = (Math.PI * 2.0 * i) / 12.0, a2 = (Math.PI * 2.0 * (i + 1)) / 12.0;
-float r = 0.27f;
-float hTop = (i % 2 == 0) ? 0.22f : 0.10f;
-drawDoubleQuad(vc, mat, fastCos(a1) * r, 0.02f, fastSin(a1) * r, fastCos(a2) * r, 0.02f, fastSin(a2) * r,
-fastCos(a2) * r, hTop, fastSin(a2) * r, fastCos(a1) * r, hTop, fastSin(a1) * r, hr, hg, hb, 255, 240, 138, 255);
+case 2 -> { // КОРОНА ИМПЕРАТОРА: бархатный купол + золотой обод + 8 зубцов + самоцветы
+drawDetailedBox3D(vc, mat, -0.22f, 0.02f, -0.22f, 0.22f, 0.15f, 0.22f, 0xFF991B1B, 255);
+drawDetailedBox3D(vc, mat, -0.27f, 0.0f, -0.27f, 0.27f, 0.09f, 0.27f, hCol, 255);
+// 8 зубцов по периметру
+float[][] spikes = {{-0.24f, 0.24f}, {0f, 0.25f}, {0.24f, 0.24f}, {0.25f, 0f}, {0.24f, -0.24f}, {0f, -0.25f}, {-0.24f, -0.24f}, {-0.25f, 0f}};
+for (int i = 0; spikes.length > i; i++) {
+float sx = spikes[i][0], sz = spikes[i][1];
+drawDetailedBox3D(vc, mat, sx - 0.035f, 0.09f, sz - 0.035f, sx + 0.035f, 0.21f, sz + 0.035f, hCol, 255);
+drawDetailedBox3D(vc, mat, sx - 0.02f, 0.21f, sz - 0.02f, sx + 0.02f, 0.25f, sz + 0.02f, 0xFFFFFFFF, 255);
+}
+// Рубин спереди и сапфиры по бокам
+drawDetailedBox3D(vc, mat, -0.03f, 0.025f, 0.265f, 0.03f, 0.075f, 0.285f, 0xFFEF4444, 255);
+drawDetailedBox3D(vc, mat, -0.285f, 0.025f, -0.03f, -0.265f, 0.075f, 0.03f, 0xFF38BDF8, 255);
+drawDetailedBox3D(vc, mat, 0.265f, 0.025f, -0.03f, 0.285f, 0.075f, 0.03f, 0xFF38BDF8, 255);
+}
+case 3 -> { // НИМБ АНГЕЛА: объёмное 3D-кольцо из 16 сегментов
+int segs = 16;
+for (int i = 0; segs > i; i++) {
+double a = (Math.PI * 2.0 * i) / segs + now * 0.002;
+float nx = fastCos(a) * 0.24f;
+float nz = fastSin(a) * 0.24f;
+drawDetailedBox3D(vc, mat, nx - 0.035f, 0.19f, nz - 0.035f, nx + 0.035f, 0.24f, nz + 0.035f, i % 2 == 0 ? 0xFFFFFFFF : hCol, 255);
 }
 }
-case 3 -> {
-for (int i = 0; 20 > i; i++) {
-double a1 = (Math.PI * 2.0 * i) / 20.0, a2 = (Math.PI * 2.0 * (i + 1)) / 20.0;
-float rIn = 0.21f, rOut = 0.28f, ny = 0.20f;
-drawDoubleQuad(vc, mat, fastCos(a1) * rIn, ny, fastSin(a1) * rIn, fastCos(a2) * rIn, ny, fastSin(a2) * rIn,
-fastCos(a2) * rOut, ny, fastSin(a2) * rOut, fastCos(a1) * rOut, ny, fastSin(a1) * rOut, 255, 255, 255, hr, hg, hb, 250);
-}
-}
-case 4, 10 -> {
+case 4, 10 -> { // РОГА ДЕМОНА / ЧЁРТИК-РОЖКИ: многосегментные изогнутые объёмные рога
 for (int side : new int[]{-1, 1}) {
-drawSolidCube3D(vc, mat, side * 0.16f - 0.04f, 0.02f, 0.02f, side * 0.16f + 0.04f, 0.14f, 0.10f, hr, hg, hb, 255);
-drawSolidCube3D(vc, mat, side * 0.21f - 0.03f, 0.14f, 0.06f, side * 0.21f + 0.03f, 0.26f, 0.14f, hr, hg, hb, 255);
-drawSolidCube3D(vc, mat, side * 0.23f - 0.02f, 0.26f, 0.12f, side * 0.23f + 0.02f, 0.35f, 0.18f, 255, 255, 255, 255);
+drawDetailedBox3D(vc, mat, side * 0.15f - 0.05f, 0.0f, -0.02f, side * 0.15f + 0.05f, 0.11f, 0.08f, 0xFF27272A, 255);
+drawDetailedBox3D(vc, mat, side * 0.21f - 0.045f, 0.10f, 0.02f, side * 0.21f + 0.045f, 0.21f, 0.11f, hCol, 255);
+drawDetailedBox3D(vc, mat, side * 0.25f - 0.035f, 0.20f, 0.07f, side * 0.25f + 0.035f, 0.31f, 0.15f, hCol, 255);
+drawDetailedBox3D(vc, mat, side * 0.23f - 0.025f, 0.30f, 0.13f, side * 0.23f + 0.025f, 0.40f, 0.19f, 0xFFF8FAFC, 255);
 }
 }
-case 5 -> {
-drawSolidCube3D(vc, mat, -0.26f, -0.24f, 0.24f, 0.26f, -0.13f, 0.28f, hr, hg, hb, 235);
-drawSolidCube3D(vc, mat, -0.27f, -0.20f, -0.10f, -0.25f, -0.16f, 0.26f, 30, 41, 59, 255);
-drawSolidCube3D(vc, mat, 0.25f, -0.20f, -0.10f, 0.27f, -0.16f, 0.26f, 30, 41, 59, 255);
+case 5 -> { // КИБЕР-ВИЗОР: очки-экран + дужки + боковой модуль с антенной
+drawDetailedBox3D(vc, mat, -0.27f, -0.25f, 0.245f, 0.27f, -0.12f, 0.285f, hCol, 240);
+drawDetailedBox3D(vc, mat, -0.25f, -0.23f, 0.275f, 0.25f, -0.14f, 0.295f, 0xFFFFFFFF, 200);
+drawDetailedBox3D(vc, mat, -0.28f, -0.21f, -0.18f, -0.25f, -0.15f, 0.27f, 0xFF1E293B, 255);
+drawDetailedBox3D(vc, mat, 0.25f, -0.21f, -0.18f, 0.28f, -0.15f, 0.27f, 0xFF1E293B, 255);
+drawDetailedBox3D(vc, mat, 0.27f, -0.16f, 0.02f, 0.30f, 0.12f, 0.06f, hCol, 255);
 }
-case 6 -> {
+case 6 -> { // УШКИ НЕКО: 3-ступенчатые пушистые 3D-ушки с розовой серединкой
 for (int side : new int[]{-1, 1}) {
 float cx = side * 0.16f;
-drawDoubleQuad(vc, mat, cx - 0.08f, 0.01f, 0.04f, cx + 0.08f, 0.01f, 0.04f, cx, 0.22f, 0.04f, cx, 0.22f, 0.04f, hr, hg, hb, 255, 255, 255, 255);
-drawDoubleQuad(vc, mat, cx - 0.04f, 0.02f, 0.05f, cx + 0.04f, 0.02f, 0.05f, cx, 0.16f, 0.05f, cx, 0.16f, 0.05f, 255, 182, 193, 255, 182, 193, 255);
+drawDetailedBox3D(vc, mat, cx - 0.08f, 0.0f, 0.02f, cx + 0.08f, 0.08f, 0.08f, hCol, 255);
+drawDetailedBox3D(vc, mat, cx - 0.06f, 0.08f, 0.025f, cx + 0.06f, 0.16f, 0.075f, hCol, 255);
+drawDetailedBox3D(vc, mat, cx - 0.035f, 0.16f, 0.03f, cx + 0.035f, 0.23f, 0.07f, hCol, 255);
+drawDetailedBox3D(vc, mat, cx - 0.04f, 0.03f, 0.072f, cx + 0.04f, 0.14f, 0.085f, 0xFFF472B6, 255);
 }
 }
-case 7 -> {
-drawSolidCube3D(vc, mat, -0.42f, 0.01f, -0.42f, 0.42f, 0.04f, 0.42f, hr, hg, hb, 255);
-drawSolidCube3D(vc, mat, -0.22f, 0.04f, -0.22f, 0.22f, 0.18f, 0.22f, hr, hg, hb, 255);
-drawSolidCube3D(vc, mat, -0.14f, 0.18f, -0.14f, 0.14f, 0.34f, 0.14f, hr, hg, hb, 255);
-drawSolidCube3D(vc, mat, -0.07f, 0.34f, -0.07f, 0.07f, 0.50f, 0.07f, 250, 204, 21, 255);
+case 7 -> { // ШЛЯПА МАГА: широкие поля + золотой ремешок + изогнутый колпак со звездой
+drawDetailedBox3D(vc, mat, -0.44f, 0.0f, -0.44f, 0.44f, 0.045f, 0.44f, hCol, 255);
+drawDetailedBox3D(vc, mat, -0.24f, 0.045f, -0.24f, 0.24f, 0.11f, 0.24f, 0xFFFACC15, 255);
+drawDetailedBox3D(vc, mat, -0.22f, 0.11f, -0.22f, 0.22f, 0.25f, 0.22f, hCol, 255);
+drawDetailedBox3D(vc, mat, -0.15f, 0.25f, -0.17f, 0.15f, 0.40f, 0.13f, hCol, 255);
+drawDetailedBox3D(vc, mat, -0.08f, 0.40f, -0.14f, 0.08f, 0.54f, 0.04f, hCol, 255);
+drawDetailedBox3D(vc, mat, -0.04f, 0.52f, -0.18f, 0.04f, 0.60f, -0.10f, 0xFFFEF08A, 255);
 }
-case 8 -> {
-drawSolidCube3D(vc, mat, -0.28f, -0.04f, -0.28f, 0.28f, 0.12f, 0.28f, hr, hg, hb, 255);
-drawSolidCube3D(vc, mat, -0.03f, 0.12f, 0.25f, 0.03f, 0.28f, 0.29f, 250, 204, 21, 255);
-drawSolidCube3D(vc, mat, -0.18f, 0.16f, 0.25f, 0.18f, 0.21f, 0.29f, 250, 204, 21, 255);
+case 8 -> { // САМУРАЙСКИЙ ШЛЕМ (КАБУТО): купол + назатыльник + золотой герб-полумесяц
+drawDetailedBox3D(vc, mat, -0.28f, -0.03f, -0.28f, 0.28f, 0.13f, 0.28f, hCol, 255);
+drawDetailedBox3D(vc, mat, -0.22f, 0.13f, -0.22f, 0.22f, 0.19f, 0.22f, blendColor(hCol, 0xFF09090B, 0.35f), 255);
+drawDetailedBox3D(vc, mat, -0.30f, -0.12f, -0.30f, 0.30f, -0.03f, 0.08f, 0xFF1E293B, 255);
+// Золотая кувагата (рога самурая)
+drawDetailedBox3D(vc, mat, -0.04f, 0.11f, 0.27f, 0.04f, 0.20f, 0.31f, 0xFFFACC15, 255);
+drawDetailedBox3D(vc, mat, -0.22f, 0.18f, 0.27f, -0.04f, 0.25f, 0.30f, 0xFFFACC15, 255);
+drawDetailedBox3D(vc, mat, 0.04f, 0.18f, 0.27f, 0.22f, 0.25f, 0.30f, 0xFFFACC15, 255);
 }
-case 9 -> {
+case 9 -> { // КРИСТАЛЛ НАД ГОЛОВОЙ: вращающийся 3D-кристалл + 2 мини-спутника
 float spin = (now % 3000L) / 3000.0f * 360.0f;
-matrices.translate(0.0f, 0.32f + fastSin(now / 250.0) * 0.04f, 0.0f);
+matrices.translate(0.0f, 0.34f + fastSin(now / 250.0) * 0.04f, 0.0f);
 matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(spin));
 Matrix4f cMat = matrices.peek().getPositionMatrix();
-for (int i = 0; 4 > i; i++) {
-double a1 = (Math.PI * 0.5 * i), a2 = (Math.PI * 0.5 * (i + 1));
-drawDoubleQuad(vc, cMat, fastCos(a1) * 0.14f, 0.0f, fastSin(a1) * 0.14f, fastCos(a2) * 0.14f, 0.0f, fastSin(a2) * 0.14f,
-0.0f, 0.20f, 0.0f, 0.0f, 0.20f, 0.0f, hr, hg, hb, 255, 255, 255, 250);
-drawDoubleQuad(vc, cMat, fastCos(a1) * 0.14f, 0.0f, fastSin(a1) * 0.14f, fastCos(a2) * 0.14f, 0.0f, fastSin(a2) * 0.14f,
-0.0f, -0.20f, 0.0f, 0.0f, -0.20f, 0.0f, hr, hg, hb, 255, 255, 255, 250);
+drawDetailedBox3D(vc, cMat, -0.11f, -0.11f, -0.11f, 0.11f, 0.11f, 0.11f, hCol, 255);
+drawDetailedBox3D(vc, cMat, -0.06f, 0.11f, -0.06f, 0.06f, 0.21f, 0.06f, 0xFFFFFFFF, 255);
+drawDetailedBox3D(vc, cMat, -0.06f, -0.21f, -0.06f, 0.06f, -0.11f, 0.06f, 0xFFFFFFFF, 255);
+drawDetailedBox3D(vc, cMat, 0.22f, -0.03f, -0.03f, 0.28f, 0.03f, 0.03f, hCol, 255);
+drawDetailedBox3D(vc, cMat, -0.28f, -0.03f, -0.03f, -0.22f, 0.03f, 0.03f, hCol, 255);
+}
+case 11 -> { // ПЛАМЕННЫЙ ВЕНЕЦ: живые 3D-языки пламени по кругу
+drawDetailedBox3D(vc, mat, -0.27f, 0.0f, -0.27f, 0.27f, 0.06f, 0.27f, 0xFFEA580C, 255);
+for (int i = 0; 12 > i; i++) {
+double a = (Math.PI * 2.0 * i) / 12.0;
+float fx = fastCos(a) * 0.25f, fz = fastSin(a) * 0.25f;
+float fh = 0.14f + Math.abs(fastSin(now * 0.008 + i * 1.3)) * 0.14f;
+drawDetailedBox3D(vc, mat, fx - 0.03f, 0.06f, fz - 0.03f, fx + 0.03f, 0.06f + fh, fz + 0.03f, i % 2 == 0 ? 0xFFFACC15 : 0xFFEF4444, 250);
 }
 }
-case 13 -> {
-drawSolidCube3D(vc, mat, -0.11f, 0.14f, -0.11f, 0.11f, 0.34f, 0.11f, hr, hg, hb, 255);
+case 13 -> { // ОРБИТА САТУРНА: объёмная планета + двойное кольцо + луна
+drawDetailedBox3D(vc, mat, -0.13f, 0.15f, -0.13f, 0.13f, 0.37f, 0.13f, hCol, 255);
 for (int i = 0; 16 > i; i++) {
-double a1 = (Math.PI * 2.0 * i) / 16.0, a2 = (Math.PI * 2.0 * (i + 1)) / 16.0;
-drawDoubleQuad(vc, mat, fastCos(a1) * 0.18f, 0.24f, fastSin(a1) * 0.18f, fastCos(a2) * 0.18f, 0.24f, fastSin(a2) * 0.18f,
-fastCos(a2) * 0.36f, 0.26f, fastSin(a2) * 0.36f, fastCos(a1) * 0.36f, 0.26f, fastSin(a1) * 0.36f, 255, 255, 255, hr, hg, hb, 235);
+double a = (Math.PI * 2.0 * i) / 16.0 + now * 0.0015;
+float rx = fastCos(a) * 0.29f, rz = fastSin(a) * 0.29f;
+drawDetailedBox3D(vc, mat, rx - 0.045f, 0.24f, rz - 0.045f, rx + 0.045f, 0.27f, rz + 0.045f, 0xFFFFFFFF, 240);
 }
 }
-default -> {
-drawSolidCube3D(vc, mat, -0.26f, 0.01f, -0.26f, 0.26f, 0.08f, 0.26f, hr, hg, hb, 250);
-drawSolidCube3D(vc, mat, -0.05f, 0.08f, 0.23f, 0.05f, 0.22f, 0.27f, 255, 255, 255, 255);
+default -> { // ЛЕДЯНАЯ ДИАДЕМА / КОРОНА БЕЗДНЫ
+drawDetailedBox3D(vc, mat, -0.27f, 0.0f, -0.27f, 0.27f, 0.08f, 0.27f, hCol, 255);
+drawDetailedBox3D(vc, mat, -0.05f, 0.08f, 0.23f, 0.05f, 0.25f, 0.28f, 0xFFFFFFFF, 255);
+drawDetailedBox3D(vc, mat, -0.15f, 0.08f, 0.22f, -0.08f, 0.19f, 0.27f, hCol, 255);
+drawDetailedBox3D(vc, mat, 0.08f, 0.08f, 0.22f, 0.15f, 0.19f, 0.27f, hCol, 255);
 }
 }
 matrices.pop();
 }
+// 4. ДЕТАЛИЗИРОВАННЫЕ 3D-ПИТОМЦЫ НА ПЛЕЧЕ (7 УНИКАЛЬНЫХ МОДЕЛЕК!)
 if (cfg.petType > 0) {
 int pCol = resolvePartColor(cfg.petColorMode, cfg.petCustomColor, getPetPresetColor(cfg.petType, accent), 0.35f);
-int pr = (pCol >> 16) & 0xFF, pg = (pCol >> 8) & 0xFF, pb = pCol & 0xFF;
 float bob = fastSin(now / 190.0) * 0.05f;
 matrices.push();
 matrices.translate(px - camPos.x, py + (gliding ? 0.52 : 1.52 + sneakY) + bob - camPos.y, pz - camPos.z);
@@ -614,50 +649,104 @@ matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-bodyYaw));
 matrices.translate(-0.46f * sc, 0.0f, 0.0f);
 matrices.scale(sc, sc, sc);
 Matrix4f mat = matrices.peek().getPositionMatrix();
-drawSolidCube3D(vc, mat, -0.09f, -0.10f, -0.09f, 0.09f, 0.08f, 0.09f, pr, pg, pb, 250);
-drawSolidCube3D(vc, mat, -0.08f, 0.08f, -0.08f, 0.08f, 0.22f, 0.08f, pr, pg, pb, 250);
-drawSolidCube3D(vc, mat, -0.06f, 0.13f, 0.075f, -0.02f, 0.17f, 0.09f, 255, 255, 255, 255);
-drawSolidCube3D(vc, mat, 0.02f, 0.13f, 0.075f, 0.06f, 0.17f, 0.09f, 255, 255, 255, 255);
-if (cfg.petType == 1 || cfg.petType == 2) {
-drawSolidCube3D(vc, mat, -0.07f, 0.22f, -0.02f, -0.03f, 0.29f, 0.03f, 250, 204, 21, 255);
-drawSolidCube3D(vc, mat, 0.03f, 0.22f, -0.02f, 0.07f, 0.29f, 0.03f, 250, 204, 21, 255);
+switch (cfg.petType) {
+case 1 -> { // Огненный Чёртик: тело + голова + рожки + ручки + хвостик
+drawDetailedBox3D(vc, mat, -0.08f, -0.10f, -0.07f, 0.08f, 0.07f, 0.07f, pCol, 255);
+drawDetailedBox3D(vc, mat, -0.085f, 0.07f, -0.085f, 0.085f, 0.22f, 0.085f, pCol, 255);
+drawDetailedBox3D(vc, mat, -0.06f, 0.12f, 0.08f, -0.02f, 0.16f, 0.095f, 0xFFFEF08A, 255);
+drawDetailedBox3D(vc, mat, 0.02f, 0.12f, 0.08f, 0.06f, 0.16f, 0.095
+f, 0xFFFEF08A, 255);
+drawDetailedBox3D(vc, mat, -0.07f, 0.22f, -0.02f, -0.03f, 0.30f, 0.03f, 0xFF18181B, 255);
+drawDetailedBox3D(vc, mat, 0.03f, 0.22f, -0.02f, 0.07f, 0.30f, 0.03f, 0xFF18181B, 255);
+drawDetailedBox3D(vc, mat, -0.02f, -0.06f, -0.18f, 0.02f, -0.02f, -0.07f, pCol, 255);
 }
-if (cfg.petType == 2 || cfg.petType == 4) {
-float pFlap = fastSin(now / 120.0) * 0.06f;
-drawSolidCube3D(vc, mat, -0.22f, 0.02f + pFlap, -0.04f, -0.09f, 0.06f + pFlap, 0.04f, 255, 255, 255, 240);
-drawSolidCube3D(vc, mat, 0.09f, 0.02f + pFlap, -0.04f, 0.22f, 0.06f + pFlap, 0.04f, 255, 255, 255, 240);
+case 2 -> { // Дракончик Энда: чёрное тело + фиолетовые глаза + машущие крылья + хвост
+drawDetailedBox3D(vc, mat, -0.08f, -0.08f, -0.12f, 0.08f, 0.06f, 0.10f, 0xFF18181B, 255);
+drawDetailedBox3D(vc, mat, -0.075f, 0.06f, 0.02f, 0.075f, 0.19f, 0.16f, 0xFF18181B, 255);
+drawDetailedBox3D(vc, mat, -0.06f, 0.10f, 0.155f, -0.02f, 0.14f, 0.17f, 0xFFD946EF, 255);
+drawDetailedBox3D(vc, mat, 0.02f, 0.10f, 0.155f, 0.06f, 0.14f, 0.17f, 0xFFD946EF, 255);
+float dFlap = fastSin(now / 110.0) * 0.08f;
+drawDetailedBox3D(vc, mat, -0.26f, 0.03f + dFlap, -0.06f, -0.08f, 0.06f + dFlap, 0.04f, pCol, 255);
+drawDetailedBox3D(vc, mat, 0.08f, 0.03f + dFlap, -0.06f, 0.26f, 0.06f + dFlap, 0.04f, pCol, 255);
+drawDetailedBox3D(vc, mat, -0.03f, -0.05f, -0.26f, 0.03f, 0.01f, -0.12f, 0xFF27272A, 255);
+}
+case 3 -> { // Мини-Призрак: белый округлый силуэт с тёмными глазками и парящим хвостом
+drawDetailedBox3D(vc, mat, -0.09f, -0.04f, -0.09f, 0.09f, 0.20f, 0.09f, 0xFFF8FAFC, 235);
+drawDetailedBox3D(vc, mat, -0.06f, 0.10f, 0.085f, -0.025f, 0.15f, 0.10f, 0xFF0F172A, 255);
+drawDetailedBox3D(vc, mat, 0.025f, 0.10f, 0.085f, 0.06f, 0.15f, 0.10f, 0xFF0F172A, 255);
+drawDetailedBox3D(vc, mat, -0.14f, 0.03f, -0.03f, -0.09f, 0.09f, 0.03f, 0xFFE2E8F0, 230);
+drawDetailedBox3D(vc, mat, 0.09f, 0.03f, -0.03f, 0.14f, 0.09f, 0.03f, 0xFFE2E8F0, 230);
+}
+case 4 -> { // Сфера Дрона: корпус + светящийся объектив + вращающийся винт сверху
+drawDetailedBox3D(vc, mat, -0.09f, -0.02f, -0.09f, 0.09f, 0.14f, 0.09f, 0xFF334155, 255);
+drawDetailedBox3D(vc, mat, -0.045f, 0.03f, 0.085f, 0.045f, 0.09f, 0.105f, pCol, 255);
+drawDetailedBox3D(vc, mat, -0.02f, 0.14f, -0.02f, 0.02f, 0.19f, 0.02f, 0xFF94A3B8, 255);
+float rot = (now % 400L) / 400.0f * 360.0f;
+matrices.translate(0.0f, 0.19f, 0.0f);
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(rot));
+Matrix4f rMat = matrices.peek().getPositionMatrix();
+drawDetailedBox3D(vc, rMat, -0.18f, 0.0f, -0.02f, 0.18f, 0.02f, 0.02f, 0xFFFFFFFF, 255);
+drawDetailedBox3D(vc, rMat, -0.02f, 0.0f, -0.18f, 0.02f, 0.02f, 0.18f, 0xFFFFFFFF, 255);
+}
+case 5 -> { // Огненный Блейз: голова + 4 вращающихся огненных стержня вокруг
+drawDetailedBox3D(vc, mat, -0.08f, 0.05f, -0.08f, 0.08f, 0.21f, 0.08f, 0xFFF59E0B, 255);
+drawDetailedBox3D(vc, mat, -0.05f, 0.11f, 0.075f, -0.02f, 0.14f, 0.09f, 0xFF0F172A, 255);
+drawDetailedBox3D(vc, mat, 0.02f, 0.11f, 0.075f, 0.05f, 0.14f, 0.09f, 0xFF0F172A, 255);
+for (int s = 0; 4 > s; s++) {
+double a = (Math.PI * 0.5 * s) + now * 0.006;
+float rx = fastCos(a) * 0.16f, rz = fastSin(a) * 0.16f;
+drawDetailedBox3D(vc, mat, rx - 0.02f, -0.08f, rz - 0.02f, rx + 0.02f, 0.08f, rz + 0.02f, 0xFFFACC15, 255);
+}
+}
+case 6 -> { // Кристальный Куб: вращающийся внешний контур + яркое ядро
+float spin = (now % 2400L) / 2400.0f * 360.0f;
+matrices.translate(0.0f, 0.06f, 0.0f);
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(spin));
+Matrix4f cMat = matrices.peek().getPositionMatrix();
+drawDetailedBox3D(vc, cMat, -0.06f, -0.06f, -0.06f, 0.06f, 0.06f, 0.06f, 0xFFFFFFFF, 255);
+drawDetailedBox3D(vc, cMat, -0.11f, -0.11f, -0.11f, 0.11f, 0.11f, 0.11f, pCol, 150);
+}
+default -> { // Снеговичок в цилиндре и с морковкой!
+drawDetailedBox3D(vc, mat, -0.08f, -0.10f, -0.08f, 0.08f, 0.04f, 0.08f, 0xFFF8FAFC, 255);
+drawDetailedBox3D(vc, mat, -0.065f, 0.04f, -0.065f, 0.065f, 0.16f, 0.065f, 0xFFF8FAFC, 255);
+drawDetailedBox3D(vc, mat, -0.015f, 0.09f, 0.06f, 0.015f, 0.115f, 0.12f, 0xFFF97316, 255);
+drawDetailedBox3D(vc, mat, -0.09f, 0.16f, -0.09f, 0.09f, 0.18f, 0.09f, 0xFF18181B, 255);
+drawDetailedBox3D(vc, mat, -0.06f, 0.18f, -0.06f, 0.06f, 0.25f, 0.06f, 0xFF18181B, 255);
+}
 }
 matrices.pop();
 }
 }
-private static void drawDoubleQuad(VertexConsumer vc, Matrix4f mat,
-float x1, float y1, float z1, float x2, float y2, float z2,
-float x3, float y3, float z3, float x4, float y4, float z4,
-int r1, int g1, int b1, int r2, int g2, int b2, int a) {
-vc.vertex(mat, x1, y1, z1).color(r1, g1, b1, a);
-vc.vertex(mat, x2, y2, z2).color(r1, g1, b1, a);
-vc.vertex(mat, x3, y3, z3).color(r2, g2, b2, a);
-vc.vertex(mat, x4, y4, z4).color(r2, g2, b2, a);
-vc.vertex(mat, x4, y4, z4).color(r2, g2, b2, a);
-vc.vertex(mat, x3, y3, z3).color(r2, g2, b2, a);
-vc.vertex(mat, x2, y2, z2).color(r1, g1, b1, a);
-vc.vertex(mat, x1, y1, z1).color(r1, g1, b1, a);
+// Отрисовка 3D-параллелепипеда с настоящей светотенью по всем 6 граням (как в Blockbench)
+private static void drawDetailedBox3D(VertexConsumer vc, Matrix4f mat, float x1, float y1, float z1, float x2, float y2, float z2, int argb, int alpha) {
+int r = (argb >> 16) & 0xFF;
+int g = (argb >> 8) & 0xFF;
+int b = argb & 0xFF;
+// Верхняя грань (светлее)
+int rTop = Math.min(255, (int) (r * 1.15f)), gTop = Math.min(255, (int) (g * 1.15f)), bTop = Math.min(255, (int) (b * 1.15f));
+// Боковые грани (чуть темнее)
+int rSide = (int) (r * 0.85f), gSide = (int) (g * 0.85f), bSide = (int) (b * 0.85f);
+// Задняя/нижняя грань (тень)
+int rBot = (int) (r * 0.68f), gBot = (int) (g * 0.68f), bBot = (int) (b * 0.68f);
+// Front (+Z)
+vc.vertex(mat, x1, y1, z2).color(r, g, b, alpha); vc.vertex(mat, x2, y1, z2).color(r, g, b, alpha);
+vc.vertex(mat, x2, y2, z2).color(r, g, b, alpha); vc.vertex(mat, x1, y2, z2).color(r, g, b, alpha);
+// Back (-Z)
+vc.vertex(mat, x2, y1, z1).color(rBot, gBot, bBot, alpha); vc.vertex(mat, x1, y1, z1).color(rBot, gBot, bBot, alpha);
+vc.vertex(mat, x1, y2, z1).color(rBot, gBot, bBot, alpha); vc.vertex(mat, x2, y2, z1).color(rBot, gBot, bBot, alpha);
+// Top (+Y)
+vc.vertex(mat, x1, y2, z2).color(rTop, gTop, bTop, alpha); vc.vertex(mat, x2, y2, z2).color(rTop, gTop, bTop, alpha);
+vc.vertex(mat, x2, y2, z1).color(rTop, gTop, bTop, alpha); vc.vertex(mat, x1, y2, z1).color(rTop, gTop, bTop, alpha);
+// Bottom (-Y)
+vc.vertex(mat, x1, y1, z1).color(rBot, gBot, bBot, alpha); vc.vertex(mat, x2, y1, z1).color(rBot, gBot, bBot, alpha);
+vc.vertex(mat, x2, y1, z2).color(rBot, gBot, bBot, alpha); vc.vertex(mat, x1, y1, z2).color(rBot, gBot, bBot, alpha);
+// Left (-X)
+vc.vertex(mat, x1, y1, z1).color(rSide, gSide, bSide, alpha); vc.vertex(mat, x1, y1, z2).color(rSide, gSide, bSide, alpha);
+vc.vertex(mat, x1, y2, z2).color(rSide, gSide, bSide, alpha); vc.vertex(mat, x1, y2, z1).color(rSide, gSide, bSide, alpha);
+// Right (+X)
+vc.vertex(mat, x2, y1, z2).color(rSide, gSide, bSide, alpha); vc.vertex(mat, x2, y1, z1).color(rSide, gSide, bSide, alpha);
+vc.vertex(mat, x2, y2, z1).color(rSide, gSide, bSide, alpha); vc.vertex(mat, x2, y2, z2).color(rSide, gSide, bSide, alpha);
 }
-private static void drawSolidCube3D(VertexConsumer vc, Matrix4f mat, float x1, float y1, float z1, float x2, float y2, float z2, int r, int g, int b, int a) {
-vc.vertex(mat, x1, y1, z2).color(r, g, b, a); vc.vertex(mat, x2, y1, z2).color(r, g, b, a);
-vc.vertex(mat, x2, y2, z2).color(r, g, b, a); vc.vertex(mat, x1, y2, z2).color(r, g, b, a);
-vc.vertex(mat, x2, y1, z1).color(r, g, b, a); vc.vertex(mat, x1, y1, z1).color(r, g, b, a);
-vc.vertex(mat, x1, y2, z1).color(r, g, b, a); vc.vertex(mat, x2, y2, z1).color(r, g, b, a);
-vc.vertex(mat, x1, y2, z2).color(r, g, b, a); vc.vertex(mat, x2, y2, z2).color(r, g, b, a);
-vc.vertex(mat, x2, y2, z1).color(r, g, b, a); vc.vertex(mat, x1, y2, z1).color(r, g, b, a);
-vc.vertex(mat, x1, y1, z1).color(r, g, b, a); vc.vertex(mat, x2, y1, z1).color(r, g, b, a);
-vc.vertex(mat, x2, y1, z2).color(r, g, b, a); vc.vertex(mat, x1, y1, z2).color(r, g, b, a);
-vc.vertex(mat, x1, y1, z1).color(r, g, b, a); vc.vertex(mat, x1, y1, z2).color(r, g, b, a);
-vc.vertex(mat, x1, y2, z2).color(r, g, b, a); vc.vertex(mat, x1, y2, z1).color(r, g, b, a);
-vc.vertex(mat, x2, y1, z2).color(r, g, b, a); vc.vertex(mat, x2, y1, z1).color(r, g, b, a);
-vc.vertex(mat, x2, y2, z1).color(r, g, b, a); vc.vertex(mat, x2, y2, z2).color(r, g, b, a);
-}
-// ПРОРАБОТАННЫЕ ПРИЗЕМЛЁННЫЕ АНИМАЦИИ ЖЕРТВЫ (без зависания в воздухе, прямое тело при беге, плавное падение на землю)
 @SuppressWarnings({"unchecked", "rawtypes"})
 private static void renderRealVictimEntities3D(WorldRenderContext context, MatrixStack matrices, MinecraftClient client,
 Vec3d camPos, long now, float kScale) {
@@ -680,7 +769,7 @@ float limbAmp = 0f;
 float deathTimeVal = 0f;
 boolean visible = true;
 switch (ka.type) {
-case 1 -> { // Копьё: стоит ровно до удара, затем плавно откидывается и ложится на землю
+case 1 -> {
 double flight = Math.min(1.0, age / 0.25);
 double dx = ka.x - ka.farX, dz = ka.z - ka.farZ;
 double len = Math.max(0.01, Math.sqrt(dx * dx + dz * dz));
@@ -688,29 +777,28 @@ double nx = dx / len, nz = dz / len;
 float fallProg = flight >= 1.0 ? Math.min(1.0f, (age - 0.25f) / 0.35f) : 0.0f;
 offX = nx * fallProg * 1.15 * kScale;
 offZ = nz * fallProg * 1.15 * kScale;
-offY = fallProg * 0.14 * kScale; // Чтобы лежачее тело лежало на поверхности, а не проваливалось под текстуру
+offY = fallProg * 0.14 * kScale;
 tiltBack = fallProg * 90.0f;
 }
-case 2 -> { // Чёрная дыра: плавно затягивает в центр воронки
+case 2 -> {
 float pullProg = Math.min(1.0f, age / 0.85f);
 if (pullProg >= 0.98f) { visible = false; break; }
 scale = Math.max(0.05f, (1.0f - pullProg * 0.94f)) * kScale;
 double spinAng = pullProg * Math.PI * 5.0;
 double orbitR = (1.0f - pullProg) * 0.45 * kScale;
 offX = fastCos(spinAng) * orbitR;
-offY = pullProg * (Math.max(1
-.5f, ka.height) * 0.65 * kScale);
+offY = pullProg * (Math.max(1.5f, ka.height) * 0.65 * kScale);
 offZ = fastSin(spinAng) * orbitR;
 spinYaw = ka.yaw + pullProg * 720f;
 tiltBack = pullProg * 65f;
 }
-case 3 -> { // Удар молнией: падает на землю и обугливается
+case 3 -> {
 float fall = Math.min(1.0f, age / 0.35f);
 tiltBack = fall * 90f;
 offY = fall * 0.14 * kScale;
 scale = kScale * Math.max(0.05f, 1.0f - Math.max(0f, (age - 0.55f) * 2.1f));
 }
-case 4 -> { // Сверхновая: дуга с приземлением строго на землю (offY >= 0.14 в конце)
+case 4 -> {
 double dx = ka.x - ka.srcX, dz = ka.z - ka.srcZ;
 double len = Math.max(0.01, Math.sqrt(dx * dx + dz * dz));
 float fly = Math.min(1.0f, age / 0.50f);
@@ -719,21 +807,19 @@ offZ = (dz / len) * fly * 2.8 * kScale;
 offY = fastSin(fly * Math.PI) * 1.65 * kScale + (fly * 0.14 * kScale);
 tiltBack = fly * 90f;
 }
-case 5 -> { // Вознесение в луче
+case 5 -> {
 offY = age * 3.5 * kScale;
 spinYaw = ka.yaw + age * 360f;
 scale = kScale * Math.max(0.05f, 1.0f - age * 0.75f);
 }
-case 6 -> { // Заморозка в клетке: стоит прямо на земле
-scale = kScale;
-}
-case 7 -> { // Орбитальный лазер: плавно падает и испаряется на земле
+case 6 -> scale = kScale;
+case 7 -> {
 float bAge = Math.min(1.0f, age / 0.75f);
 tiltBack = Math.min(90f, bAge * 130f);
 offY = (tiltBack / 90f) * 0.14 * kScale;
 scale = kScale * Math.max(0.05f, 1.0f - Math.max(0f, (age - 0.35f) * 1.5f));
 }
-case 8 -> { // Кровавый торнадо: крутит и плавно кладёт на землю
+case 8 -> {
 float swirl = Math.min(1.0f, age / 0.65f);
 offY = fastSin(swirl * Math.PI) * 1.5 * kScale + (swirl * 0.14 * kScale);
 double spin = swirl * 12.0;
@@ -743,7 +829,7 @@ offZ = fastSin(spin) * radOff;
 spinYaw = ka.yaw + swirl * 720f;
 tiltBack = swirl * 90f;
 }
-case 9 -> { // Метеорит: прижимает к земле
+case 9 -> {
 float fall = Math.min(1.0f, age / 0.32f);
 if (fall >= 1.0f) {
 tiltBack = 90f;
@@ -751,29 +837,29 @@ offY = 0.14 * kScale;
 scale = kScale * Math.max(0.05f, 1.0f - (age - 0.32f) * 1.4f);
 }
 }
-case 10 -> { // Цепи бездны: утягивают ровно вниз под землю
+case 10 -> {
 float dragProgress = 0.35f > age ? 0.0f : ((age - 0.35f) / 0.65f);
 offY = -dragProgress * (Math.max(1.5f, ka.height) + 0.35);
 }
-case 11 -> { // Сакура: плавно уходит в корни
+case 11 -> {
 float sinkProg = Math.min(1.0f, age / 0.55f);
 offY = -sinkProg * Math.max(1.5f, ka.height);
 }
-case 12 -> { // Разлом измерения: затягивает в портал
+case 12 -> {
 float pull = Math.min(1.0f, age / 0.85f);
 scale = kScale * Math.max(0.05f, 1.0f - pull * 0.92f);
 spinYaw = ka.yaw + pull * 540f;
 }
-case 13 -> { // Тюремное царство (Куб Годжо)
+case 13 -> {
 float seal = 0.35f > age ? 0.0f : Math.min(1.0f, (age - 0.35f) / 0.60f);
 scale = kScale * Math.max(0.05f, 1.0f - seal * 0.85f);
 offY = seal * 0.45 * kScale;
 spinYaw = ka.yaw + seal * 180f;
 }
-case 14 -> { // Кибер-дезинтеграция: стоит прямо и распадается
+case 14 -> {
 scale = kScale * Math.max(0.05f, 1.0f - age * 0.95f);
 }
-case 15 -> { // ШАХЕД: 1) Жертва бежит РОВНО ПО ЗЕМЛЕ с прямым телом и шагом, 2) После взрыва отлетает по дуге и падает строго на землю!
+case 15 -> {
 float yawRad = (float) Math.toRadians(ka.yaw);
 double runDirX = -Math.sin(yawRad);
 double runDirZ = Math.cos(yawRad);
@@ -782,20 +868,20 @@ float runPhase = age / 0.40f;
 double runDist = runPhase * 3.5 * kScale;
 offX = runDirX * runDist;
 offZ = runDirZ * runDist;
-offY = 0.0; // Строго по земле, без подпрыгивания в воздух!
-tiltBack = 0f; // Тело прямое при беге!
+offY = 0.0;
+tiltBack = 0f;
 spinYaw = ka.yaw;
 limbProg = runPhase * 26.0f;
 limbAmp = 1.0f;
 deathTimeVal = 0.0f;
 } else {
 float boom = (age - 0.40f) / 0.60f;
-float flyArc = Math.min(1.0f, boom / 0.55f); // За первые 55% после взрыва перелетает и приземляется на землю
+float flyArc = Math.min(1.0f, boom / 0.55f);
 double baseRun = 3.5 * kScale;
 offX = runDirX * (baseRun + flyArc * 2.8 * kScale);
 offZ = runDirZ * (baseRun + flyArc * 2.8 * kScale);
 offY = fastSin(flyArc * Math.PI) * 1.45 * kScale + (flyArc * 0.14 * kScale);
-tiltBack = flyArc * 90.0f; // Ложится ровно на спину на землю!
+tiltBack = flyArc * 90.0f;
 rollSide = 0f;
 spinYaw = ka.yaw;
 limbProg = 0f;
@@ -1625,7 +1711,8 @@ float sScale = kScale * 1.48f;
 int rows = opt ? 14 : 20;
 for (int r = 0; rows >= r; r++) {
 double t = r / (double) rows;
-double cx = dx + dirX * (1.15 - t * 2.10) * sScale;
+double cx = dx + dirX * (1.15 - t * 2.10
+) * sScale;
 double cy = dy + dirY * (1.15 - t * 2.10) * sScale;
 double cz = dz + dirZ * (1.15 - t * 2.10) * sScale;
 double halfSpan = t * 1.35 * sScale;
