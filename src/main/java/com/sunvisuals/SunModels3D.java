@@ -338,7 +338,6 @@ vc.vertex(mat, 0f, 0f, 0f).color(r, g, b, cAlpha);
 matrices.pop();
 }
 }
-// ПОЛНАЯ ТЕКСТУРА СНЕГА (minecraft:textures/block/snow.png) С ОБЪЁМНЫМ СЛОЕМ НА ВЕРХНИХ БЛОКАХ
 private static void renderSnowTextureOnBlocks(MatrixStack matrices, VertexConsumerProvider consumers, MinecraftClient client,
 Vec3d camPos, boolean opt) {
 int px = client.player.getBlockX();
@@ -374,9 +373,7 @@ float yTop = (float) (bp.getY() + 1.065 - camPos.y);
 float z1 = (float) (bp.getZ() - camPos.z);
 float x2 = x1 + 1.0f;
 float z2 = z1 + 1.0f;
-// Верхняя текстура снежного покрова
 addTexQuad(vc, mat, x1, yTop, z1, x1, yTop, z2, x2, yTop, z2, x2, yTop, z1, 0f, 0f, 1f, 1f, 0f, 1f, 0f, light);
-// Боковые кантики снежного покрова (0..2px по V текстуры snow.png)
 addTexQuad(vc, mat, x1, yBot, z2, x2, yBot, z2, x2, yTop, z2, x1, yTop, z2, 0f, 0f, 1f, 0.125f, 0f, 0f, 1f, light);
 addTexQuad(vc, mat, x2, yBot, z1, x1, yBot, z1, x1, yTop, z1, x2, yTop, z1, 0f, 0f, 1f, 0.125f, 0f, 0f, -1f, light);
 addTexQuad(vc, mat, x1, yBot, z1, x1, yBot, z2, x1, yTop, z2, x1, yTop, z1, 0f, 0f, 1f, 0.125f, -1f, 0f, 0f, light);
@@ -660,6 +657,7 @@ vc.vertex(mat, x1, y2, z2).color(r, g, b, a); vc.vertex(mat, x1, y2, z1).color(r
 vc.vertex(mat, x2, y1, z2).color(r, g, b, a); vc.vertex(mat, x2, y1, z1).color(r, g, b, a);
 vc.vertex(mat, x2, y2, z1).color(r, g, b, a); vc.vertex(mat, x2, y2, z2).color(r, g, b, a);
 }
+// ПРОРАБОТАННЫЕ ПРИЗЕМЛЁННЫЕ АНИМАЦИИ ЖЕРТВЫ (без зависания в воздухе, прямое тело при беге, плавное падение на землю)
 @SuppressWarnings({"unchecked", "rawtypes"})
 private static void renderRealVictimEntities3D(WorldRenderContext context, MatrixStack matrices, MinecraftClient client,
 Vec3d camPos, long now, float kScale) {
@@ -677,119 +675,139 @@ float scale = kScale;
 float tiltBack = 0f;
 float rollSide = 0f;
 float spinYaw = ka.yaw;
+float limbProg = 0f;
+float limbAmp = 0f;
+float deathTimeVal = 0f;
 boolean visible = true;
 switch (ka.type) {
-case 1 -> {
+case 1 -> { // Копьё: стоит ровно до удара, затем плавно откидывается и ложится на землю
 double flight = Math.min(1.0, age / 0.25);
 double dx = ka.x - ka.farX, dz = ka.z - ka.farZ;
 double len = Math.max(0.01, Math.sqrt(dx * dx + dz * dz));
 double nx = dx / len, nz = dz / len;
-float hitKick = flight >= 1.0 ? Math.min(90.0f, (age - 0.25f) * 140.0f) : 0.0f;
-offX = nx * (hitKick / 90.0) * 1.15 * kScale;
-offZ = nz * (hitKick / 90.0) * 1.15 * kScale;
-tiltBack = hitKick;
+float fallProg = flight >= 1.0 ? Math.min(1.0f, (age - 0.25f) / 0.35f) : 0.0f;
+offX = nx * fallProg * 1.15 * kScale;
+offZ = nz * fallProg * 1.15 * kScale;
+offY = fallProg * 0.14 * kScale; // Чтобы лежачее тело лежало на поверхности, а не проваливалось под текстуру
+tiltBack = fallProg * 90.0f;
 }
-case 2 -> {
+case 2 -> { // Чёрная дыра: плавно затягивает в центр воронки
 float pullProg = Math.min(1.0f, age / 0.85f);
 if (pullProg >= 0.98f) { visible = false; break; }
 scale = Math.max(0.05f, (1.0f - pullProg * 0.94f)) * kScale;
 double spinAng = pullProg * Math.PI * 5.0;
 double orbitR = (1.0f - pullProg) * 0.45 * kScale;
 offX = fastCos(spinAng) * orbitR;
-offY = pullProg * (Math.max(1.5f, ka.height) * 0.65 * kScale);
+offY = pullProg * (Math.max(1
+.5f, ka.height) * 0.65 * kScale);
 offZ = fastSin(spinAng) * orbitR;
 spinYaw = ka.yaw + pullProg * 720f;
-tiltBack = pullProg * 55f;
+tiltBack = pullProg * 65f;
 }
-case 3 -> {
-float burnFade = Math.max(0.0f, 1.0f - age);
-scale = kScale * (0.35f + burnFade * 0.65f);
-tiltBack = Math.min(90f, age * 120f);
+case 3 -> { // Удар молнией: падает на землю и обугливается
+float fall = Math.min(1.0f, age / 0.35f);
+tiltBack = fall * 90f;
+offY = fall * 0.14 * kScale;
+scale = kScale * Math.max(0.05f, 1.0f - Math.max(0f, (age - 0.55f) * 2.1f));
 }
-case 4 -> {
+case 4 -> { // Сверхновая: дуга с приземлением строго на землю (offY >= 0.14 в конце)
 double dx = ka.x - ka.srcX, dz = ka.z - ka.srcZ;
 double len = Math.max(0.01, Math.sqrt(dx * dx + dz * dz));
-offX = (dx / len) * age * 2.8 * kScale;
-offY = fastSin(Math.min(1.0f, age * 1.3f) * Math.PI) * 1.9 * kScale;
-offZ = (dz / len) * age * 2.8 * kScale;
-tiltBack = Math.min(92f, age * 135f);
+float fly = Math.min(1.0f, age / 0.50f);
+offX = (dx / len) * fly * 2.8 * kScale;
+offZ = (dz / len) * fly * 2.8 * kScale;
+offY = fastSin(fly * Math.PI) * 1.65 * kScale + (fly * 0.14 * kScale);
+tiltBack = fly * 90f;
 }
-case 5 -> {
+case 5 -> { // Вознесение в луче
 offY = age * 3.5 * kScale;
 spinYaw = ka.yaw + age * 360f;
-scale = kScale * (1.0f - age * 0.45f);
+scale = kScale * Math.max(0.05f, 1.0f - age * 0.75f);
 }
-case 6 -> scale = kScale;
-case 7 -> {
-float bAge = Math.min(1.0f, age / 0.85f);
-scale = kScale * Math.max(0.08f, 1.0f - bAge * 0.90f);
-tiltBack = bAge * 85f;
+case 6 -> { // Заморозка в клетке: стоит прямо на земле
+scale = kScale;
 }
-case 8 -> {
-offY = fastSin(age * Math.PI) * 1.9 * kScale;
-double spin = age * 14.0;
-double radOff = age * 0.55 * kScale;
+case 7 -> { // Орбитальный лазер: плавно падает и испаряется на земле
+float bAge = Math.min(1.0f, age / 0.75f);
+tiltBack = Math.min(90f, bAge * 130f);
+offY = (tiltBack / 90f) * 0.14 * kScale;
+scale = kScale * Math.max(0.05f, 1.0f - Math.max(0f, (age - 0.35f) * 1.5f));
+}
+case 8 -> { // Кровавый торнадо: крутит и плавно кладёт на землю
+float swirl = Math.min(1.0f, age / 0.65f);
+offY = fastSin(swirl * Math.PI) * 1.5 * kScale + (swirl * 0.14 * kScale);
+double spin = swirl * 12.0;
+double radOff = swirl * 0.55 * kScale;
 offX = fastCos(spin) * radOff;
 offZ = fastSin(spin) * radOff;
-spinYaw = ka.yaw + age * 1080f;
-tiltBack = 45f;
-scale = kScale * (1.0f - age * 0.45f);
+spinYaw = ka.yaw + swirl * 720f;
+tiltBack = swirl * 90f;
 }
-case 9 -> {
-if (age >= 0.45f) {
+case 9 -> { // Метеорит: прижимает к земле
+float fall = Math.min(1.0f, age / 0.32f);
+if (fall >= 1.0f) {
 tiltBack = 90f;
-scale = kScale * Math.max(0.05f
-, 1.0f - (age - 0.45f) * 1.8f);
+offY = 0.14 * kScale;
+scale = kScale * Math.max(0.05f, 1.0f - (age - 0.32f) * 1.4f);
 }
 }
-case 10 -> {
+case 10 -> { // Цепи бездны: утягивают ровно вниз под землю
 float dragProgress = 0.35f > age ? 0.0f : ((age - 0.35f) / 0.65f);
 offY = -dragProgress * (Math.max(1.5f, ka.height) + 0.35);
-tiltBack = dragProgress * 45f;
 }
-case 11 -> {
+case 11 -> { // Сакура: плавно уходит в корни
 float sinkProg = Math.min(1.0f, age / 0.55f);
 offY = -sinkProg * Math.max(1.5f, ka.height);
 }
-case 12 -> {
+case 12 -> { // Разлом измерения: затягивает в портал
 float pull = Math.min(1.0f, age / 0.85f);
 scale = kScale * Math.max(0.05f, 1.0f - pull * 0.92f);
 spinYaw = ka.yaw + pull * 540f;
 }
-case 13 -> {
+case 13 -> { // Тюремное царство (Куб Годжо)
 float seal = 0.35f > age ? 0.0f : Math.min(1.0f, (age - 0.35f) / 0.60f);
 scale = kScale * Math.max(0.05f, 1.0f - seal * 0.85f);
-offY = seal * 0.55 * kScale;
+offY = seal * 0.45 * kScale;
 spinYaw = ka.yaw + seal * 180f;
 }
-case 14 -> {
+case 14 -> { // Кибер-дезинтеграция: стоит прямо и распадается
 scale = kScale * Math.max(0.05f, 1.0f - age * 0.95f);
 }
-case 15 -> {
+case 15 -> { // ШАХЕД: 1) Жертва бежит РОВНО ПО ЗЕМЛЕ с прямым телом и шагом, 2) После взрыва отлетает по дуге и падает строго на землю!
 float yawRad = (float) Math.toRadians(ka.yaw);
 double runDirX = -Math.sin(yawRad);
 double runDirZ = Math.cos(yawRad);
 if (0.40f > age) {
-double runDist = (age / 0.40f) * 3.5 * kScale;
+float runPhase = age / 0.40f;
+double runDist = runPhase * 3.5 * kScale;
 offX = runDirX * runDist;
 offZ = runDirZ * runDist;
-offY = Math.abs(fastSin((age / 0.40f) * Math.PI * 8.0)) * 0.08 * kScale;
-tiltBack = -12f;
+offY = 0.0; // Строго по земле, без подпрыгивания в воздух!
+tiltBack = 0f; // Тело прямое при беге!
 spinYaw = ka.yaw;
+limbProg = runPhase * 26.0f;
+limbAmp = 1.0f;
+deathTimeVal = 0.0f;
 } else {
 float boom = (age - 0.40f) / 0.60f;
+float flyArc = Math.min(1.0f, boom / 0.55f); // За первые 55% после взрыва перелетает и приземляется на землю
 double baseRun = 3.5 * kScale;
-offX = runDirX * (baseRun + Math.min(1.0f, boom * 1.4f) * 3.4 * kScale);
-offZ = runDirZ * (baseRun + Math.min(1.0f, boom * 1.4f) * 3.4 * kScale);
-offY = fastSin(Math.min(1.0, boom * 1.5) * Math.PI) * 2.1 * kScale;
-tiltBack = Math.min(90f, boom * 165f);
-rollSide = Math.min(45f, boom * 65f);
-scale = kScale * Math.max(0.05f, 1.0f - Math.max(0f, (boom - 0.55f)) * 2.1f);
+offX = runDirX * (baseRun + flyArc * 2.8 * kScale);
+offZ = runDirZ * (baseRun + flyArc * 2.8 * kScale);
+offY = fastSin(flyArc * Math.PI) * 1.45 * kScale + (flyArc * 0.14 * kScale);
+tiltBack = flyArc * 90.0f; // Ложится ровно на спину на землю!
+rollSide = 0f;
+spinYaw = ka.yaw;
+limbProg = 0f;
+limbAmp = 0f;
+deathTimeVal = Math.min(20.0f, flyArc * 20.0f);
+scale = kScale * Math.max(0.05f, 1.0f - Math.max(0f, (boom - 0.68f)) * 3.1f);
 }
 }
 default -> {
-scale = kScale * (1.0f - age * 0.45f);
-tiltBack = Math.min(90f, age * 120f);
+float fall = Math.min(1.0f, age / 0.45f);
+tiltBack = fall * 90f;
+offY = fall * 0.14 * kScale;
 }
 }
 if (!visible || 0.03f >= scale) continue;
@@ -801,15 +819,9 @@ state.y = ka.y + offY;
 state.z = ka.z + offZ;
 if (state instanceof LivingEntityRenderState livingState) {
 if (ka.type == 15) {
-if (0.40f > age) {
-livingState.limbSwingAnimationProgress = (age / 0.40f) * 24.0f;
-livingState.limbSwingAmplitude = 1.0f;
-livingState.deathTime = 0.0f;
-} else {
-float boom = (age - 0.40f) / 0.60f;
-livingState.limbSwingAmplitude = 0.0f;
-livingState.deathTime = Math.min(20.0f, boom * 22.0f);
-}
+livingState.limbSwingAnimationProgress = limbProg;
+livingState.limbSwingAmplitude = limbAmp;
+livingState.deathTime = deathTimeVal;
 } else {
 livingState.limbSwingAmplitude = 0.0f;
 livingState.deathTime = Math.min(20.0f, age * 20.0f);
@@ -1217,11 +1229,7 @@ int tx = sp[0] - tw / 2;
 int ty = sp[1];
 SunVisualsClient.drawSmoothRect(ctx, tx - 12, ty - 6, tw + 24, 24, 10, withAlpha(alpha / 5, accent));
 SunVisualsClient.drawSmoothRect(ctx, tx - 6, ty - 3, tw + 12, 18, 8, withAlpha(alpha / 3, accent));
-ctx.getMatrices().pushMatrix();
-ctx.getMatrices().translate(tx, ty);
-ctx.getMatrices().scale(scale, scale);
-SunVisualsClient.drawCleanText(ctx, client, word, 0, 0, withAlpha(alpha, 0xFFFFFFFF), false);
-ctx.getMatrices().popMatrix();
+SunFont.drawScaledText(ctx, client, word, tx, ty, scale, withAlpha(alpha, 0xFFFFFFFF), false);
 }
 }
 private static void renderTargetEsp3D(DrawContext ctx, Projector proj, LivingEntity t, int style, long now, int accent, boolean opt) {
