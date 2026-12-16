@@ -5,89 +5,55 @@ import com.sunvisuals.SunModels3D;
 import com.sunvisuals.SunVisualsClient;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Overlay;
 import net.minecraft.client.gui.screen.SplashOverlay;
-import net.minecraft.resource.ResourceReload;
 import net.minecraft.util.Util;
-import net.minecraft.util.math.MathHelper;
-import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.Redirect;
 
-import java.util.Optional;
-import java.util.function.Consumer;
-
-@Mixin(SplashOverlay.class)
+@Mixin(MinecraftClient.class)
 public abstract class SplashOverlayMixin {
 
-    @Shadow @Final private MinecraftClient client;
-    @Shadow @Final private ResourceReload reload;
-    @Shadow @Final private Consumer<Optional<Throwable>> exceptionHandler;
-    @Shadow @Final private boolean reloading;
-    @Shadow private float progress;
-    @Shadow private long reloadCompleteTime;
-    @Shadow private long reloadStartTime;
+    @Redirect(
+            method = "render",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/client/gui/screen/Overlay;render(Lnet/minecraft/client/gui/DrawContext;IIF)V"
+            )
+    )
+    private void redirectSplashOverlayRender(Overlay overlay, DrawContext ctx, int mouseX, int mouseY, float delta) {
+        overlay.render(ctx, mouseX, mouseY, delta);
 
-    @Inject(method = "render", at = @At("HEAD"), cancellable = true, require = 0)
-    private void renderCustomSunSplash(DrawContext ctx, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-        int sw = this.client.getWindow().getScaledWidth();
-        int sh = this.client.getWindow().getScaledHeight();
-        long now = Util.getMeasuringTimeMs();
+        if (overlay instanceof SplashOverlay) {
+            MinecraftClient client = (MinecraftClient) (Object) this;
+            int sw = client.getWindow().getScaledWidth();
+            int sh = client.getWindow().getScaledHeight();
+            long now = Util.getMeasuringTimeMs();
+            int accent = SunVisualsClient.getAccentColor() | 0xFF000000;
 
-        if (this.reloading && this.reloadStartTime == -1L) {
-            this.reloadStartTime = now;
+            ctx.fill(0, 0, sw, sh, 0xFF07080C);
+
+            int cx = sw / 2;
+            int cy = sh / 2;
+
+            int pulse = (int) (Math.abs(Math.sin(now * 0.004)) * 6);
+            SunModels3D.drawPlayerBadge2D(ctx, cx - 26 - pulse / 2, cy - 68 - pulse / 2, 52 + pulse, accent);
+
+            SunFont.drawScaledText(ctx, client, "SUN VISUALS", cx, cy - 4, 1.45f, 0xFFFFFFFF, true);
+            String sub = "Загрузка клиента 1.21.11...";
+            SunFont.drawText(ctx, client, sub, cx - SunFont.getWidth(client, sub) / 2, cy + 16, 0xFF94A3B8);
+
+            int barW = 230;
+            int barH = 8;
+            int barX = cx - barW / 2;
+            int barY = cy + 36;
+            SunVisualsClient.drawSmoothRect(ctx, barX, barY, barW, barH, 4, 0xFF161923);
+
+            float cycle = (float) ((now % 1600L) / 1600.0);
+            int runnerW = 84;
+            int runnerX = barX + (int) ((barW - runnerW) * (0.5 - 0.5 * Math.cos(cycle * Math.PI * 2.0)));
+            SunVisualsClient.drawSmoothRect(ctx, runnerX, barY, runnerW, barH, 4, accent);
         }
-
-        float fadeOut = this.reloadCompleteTime > -1L ? (float) (now - this.reloadCompleteTime) / 600.0F : -1.0F;
-        if (fadeOut >= 1.0F) {
-            this.client.setOverlay(null);
-            ci.cancel();
-            return;
-        }
-
-        float targetProgress = this.reload.getProgress();
-        this.progress = MathHelper.clamp(this.progress * 0.90F + targetProgress * 0.10F, 0.0F, 1.0F);
-        int alpha = (int) ((1.0F - MathHelper.clamp(fadeOut, 0.0F, 1.0F)) * 255.0F);
-        int accent = SunVisualsClient.getAccentColor();
-
-        ctx.fill(0, 0, sw, sh, SunModels3D.withAlpha(alpha, 0xFF07080C));
-
-        int cx = sw / 2;
-        int cy = sh / 2;
-
-        int pulse = (int) (Math.abs(Math.sin(now * 0.004)) * 5);
-        SunModels3D.drawPlayerBadge2D(ctx, cx - 24 - pulse / 2, cy - 64 - pulse / 2, 48 + pulse, accent);
-
-        SunFont.drawScaledText(ctx, this.client, "SUN VISUALS", cx, cy - 4, 1.35f, SunModels3D.withAlpha(alpha, 0xFFFFFFFF), true);
-        String sub = "Загрузка модулей 1.21.11...";
-        SunFont.drawText(ctx, this.client, sub, cx - SunFont.getWidth(this.client, sub) / 2, cy + 14, SunModels3D.withAlpha(alpha, 0xFF94A3B8));
-
-        int barW = 220;
-        int barH = 7;
-        int barX = cx - barW / 2;
-        int barY = cy + 32;
-        SunVisualsClient.drawSmoothRect(ctx, barX, barY, barW, barH, 3, SunModels3D.withAlpha(alpha, 0xFF161923));
-        int fillW = Math.max(8, (int) (barW * this.progress));
-        SunVisualsClient.drawSmoothRect(ctx, barX, barY, fillW, barH, 3, SunModels3D.withAlpha(alpha, accent));
-
-        String pct = (int) (this.progress * 100) + "%";
-        SunFont.drawText(ctx, this.client, pct, cx - SunFont.getWidth(this.client, pct) / 2, barY + 13, SunModels3D.withAlpha(alpha, accent));
-
-        if (this.reload.isComplete() && this.reloadCompleteTime == -1L) {
-            this.reloadCompleteTime = now;
-            try {
-                this.reload.throwException();
-                this.exceptionHandler.accept(Optional.empty());
-            } catch (Throwable t) {
-                this.exceptionHandler.accept(Optional.of(t));
-            }
-            if (this.client.currentScreen != null) {
-                this.client.currentScreen.init(sw, sh);
-            }
-        }
-
-        ci.cancel();
     }
 }
