@@ -59,31 +59,10 @@ public class SunModels3D {
         return COS_TABLE[idx];
     }
 
-    public static final String[] WING_NAMES = {
-            "Выкл", "Феникс", "Сакура", "Демон Бездны",
-            "Серафим Света", "Кибер-Вектор", "Дракон Края", "Ледяной Валькирия",
-            "Кристалл Аметиста", "Неоновый Импульс", "Теневой Ворон", "Изумрудный Вихрь",
-            "Кровавый Серафим", "Звёздная Пыль", "Меха-Турбины"
-    };
-
-    public static final String[] HAT_NAMES = {
-            "Выкл", "Шляпа Лягушки", "Корона Императора", "Нимб Ангела",
-            "Рога Демона", "Кибер-Визор", "Ушки Неко", "Шляпа Мага",
-            "Самурайский Шлем", "Кристалл Над Головой", "Чёртик-Рожки", "Пламенный Венец",
-            "Ледяная Диадема", "Орбита Сатурна", "Корона Бездны"
-    };
-
-    public static final String[] CAPE_NAMES = {
-            "Выкл", "Золотой Градиент", "Лепестки Сакуры", "Звёздный Космос",
-            "Неон Киберпанк", "Пламя Феникса", "Кровавая Луна", "Изумрудная Матрица",
-            "Ледяной Кристалл", "Фиолетовая Бездна", "Золотой Слиток", "Тень Ниндзя",
-            "Радужный Перелив", "Снежный Вихрь", "Электрический Разряд"
-    };
-
-    public static final String[] PET_NAMES = {
-            "Выкл", "Огненный Чёртик", "Дракончик Энда", "Мини-Призрак",
-            "Сфера Дрона", "Огненный Блейз", "Кристальный Куб", "Снеговичок"
-    };
+    public static final String[] WING_NAMES = SunGeoEngine.GEO_WING_NAMES;
+    public static final String[] HAT_NAMES = SunGeoEngine.GEO_HAT_NAMES;
+    public static final String[] CAPE_NAMES = SunGeoEngine.GEO_CAPE_NAMES;
+    public static final String[] PET_NAMES = SunGeoEngine.GEO_PET_NAMES;
 
     public static final String[] TARGET_ESP_NAMES = {
             "1. Цепи (Shackles)",
@@ -247,23 +226,28 @@ public class SunModels3D {
     }
 
     private static void renderNativeWorldEffects(WorldRenderContext context) {
-MinecraftClient client = MinecraftClient.getInstance();
-if (client == null || client.player == null || client.world == null) return;
-MatrixStack matrices = context.matrices();
-VertexConsumerProvider consumers = context.consumers();
-if (matrices == null || consumers == null) return;
-SunVisualsClient.ModConfig cfg = SunVisualsClient.cfg;
-int accent = SunVisualsClient.getAccentColor() | 0xFF000000;
-long now = System.currentTimeMillis();
-float tickDelta = client.getRenderTickCounter().getTickProgress(true);
-Camera cam = client.gameRenderer.getCamera();
-Vec3d camPos = cam.getCameraPos();
-if (cfg.atmosphereEnabled && cfg.customSkyMode > 0) {
-renderVolumetricClouds3D(matrices, consumers, camPos, cfg, accent, now);
-}
-if (cfg.atmosphereEnabled && cfg.fogEnabled) {
-renderIndependentWorldFog(matrices, consumers, camPos, cfg, accent);
-}
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.player == null || client.world == null) return;
+
+        MatrixStack matrices = context.matrices();
+        VertexConsumerProvider consumers = context.consumers();
+        if (matrices == null || consumers == null) return;
+
+        SunVisualsClient.ModConfig cfg = SunVisualsClient.cfg;
+        int accent = SunVisualsClient.getAccentColor() | 0xFF000000;
+        long now = System.currentTimeMillis();
+        float tickDelta = client.getRenderTickCounter().getTickProgress(true);
+
+        Camera cam = client.gameRenderer.getCamera();
+        Vec3d camPos = cam.getCameraPos();
+
+        if (cfg.atmosphereEnabled && cfg.customSkyMode > 0) {
+            renderVolumetricClouds3D(matrices, consumers, camPos, cfg, accent, now);
+        }
+
+        if (cfg.atmosphereEnabled && cfg.fogEnabled) {
+            renderIndependentWorldFog(matrices, consumers, camPos, cfg, accent);
+        }
 if (cfg.atmosphereEnabled) {
 if (cfg.snowOnBlocks && (cfg.atmosphereWeatherMode == 1 || cfg.atmosphereWeatherMode == 2)) {
 renderSnowTextureOnBlocks(matrices, consumers, client, camPos, cfg.optimizeVisuals);
@@ -273,13 +257,12 @@ renderTruePuddles3D(matrices, consumers, camPos, now);
 }
 }
 if (cfg.cosmeticsEnabled && !client.options.getPerspective().isFirstPerson()) {
-renderZeroLagCosmetics3D(matrices, consumers, client.player, camPos, cfg, now, tickDelta, accent);
+SunGeoEngine.renderAllGeoCosmetics(matrices, consumers, client.player, camPos, cfg, now, tickDelta, accent);
 }
 if (!killAnims.isEmpty()) {
 renderRealVictimEntities3D(context, matrices, client, camPos, now, cfg.killEffectScale);
 }
 }
-// ОБЪЁМНЫЕ 3D-ОБЛАКА В НЕБЕ (медленно плывут по мировым координатам, не зависят от поворотов игрока!)
 private static void renderVolumetricClouds3D(MatrixStack matrices, VertexConsumerProvider consumers, Vec3d camPos,
 SunVisualsClient.ModConfig cfg, int accent, long now) {
 VertexConsumer vc = consumers.getBuffer(RenderLayers.debugQuads());
@@ -308,13 +291,12 @@ float z1 = (float) (wz - camPos.z);
 float w = 14.0f + (hash % 12);
 float d = 10.0f + ((hash / 5) % 10);
 float h = 2.6f + (hash % 3) * 0.7f;
-drawDetailedBox3D(vc, mat, x1, cloudY, z1, x1 + w, cloudY + h, z1 + d, cloudBaseCol, 175);
-drawDetailedBox3D(vc, mat, x1 + 2.5f, cloudY + h, z1 + 2.0f, x1 + w - 2.5f, cloudY + h + 1.4f, z1 + d - 2.0f,
+SunGeoEngine.drawShadedBox3D(vc, mat, x1, cloudY, z1, x1 + w, cloudY + h, z1 + d, cloudBaseCol, 175);
+SunGeoEngine.drawShadedBox3D(vc, mat, x1 + 2.5f, cloudY + h, z1 + 2.0f, x1 + w - 2.5f, cloudY + h + 1.4f, z1 + d - 2.0f,
 blendColor(cloudBaseCol, 0xFFFFFFFF, 0.4f), 190);
 }
 }
 }
-// НЕЗАВИСИМЫЙ АТМОСФЕРНЫЙ ТУМАН (привязан к координатам мира вокруг точки дымки, не крутится за головой игрока!)
 private static void renderIndependentWorldFog(MatrixStack matrices, VertexConsumerProvider consumers, Vec3d camPos,
 SunVisualsClient.ModConfig cfg, int accent) {
 int fogCol = (cfg.fogColorMode == 1) ? (cfg.fogCustomColor | 0xFF000000) : accent;
@@ -323,7 +305,6 @@ int g = (fogCol >> 8) & 0xFF;
 int b = fogCol & 0xFF;
 VertexConsumer vc = consumers.getBuffer(RenderLayers.debugQuads());
 float baseAlpha = MathHelper.clamp(cfg.fogAlpha, 0.08f, 1.0f);
-// Привязываем центры туманных слоёв к мировой сетке 16x16 блоков (не дёргается при каждом шаге!)
 double anchorX = Math.floor(camPos.x / 16.0) * 16.0 + 8.0;
 double anchorY = Math.floor(camPos.y / 8.0) * 8.0;
 double anchorZ = Math.floor(camPos.z / 16.0) * 16.0 + 8.0;
@@ -431,311 +412,6 @@ vc.vertex(mat, cx + fastCos(a2) * r, cy, cz + fastSin(a2) * r).color(56, 189, 24
 vc.vertex(mat, cx, cy, cz).color(14, 116, 144, alpha);
 }
 }
-}
-private static void renderZeroLagCosmetics3D(MatrixStack matrices, VertexConsumerProvider consumers, PlayerEntity p,
-Vec3d camPos, SunVisualsClient.ModConfig cfg, long now, float tickDelta, int accent) {
-double px = MathHelper.lerp(tickDelta, p.lastRenderX, p.getX());
-double py = MathHelper.lerp(tickDelta, p.lastRenderY, p.getY());
-double pz = MathHelper.lerp(tickDelta, p.lastRenderZ, p.getZ());
-boolean gliding = p.isGliding() || p.isSwimming();
-float bodyYaw = gliding ? MathHelper.lerpAngleDegrees(tickDelta, p.lastYaw, p.getYaw())
-: MathHelper.lerpAngleDegrees(tickDelta, p.lastBodyYaw, p.bodyYaw);
-float headYaw = MathHelper.lerpAngleDegrees(tickDelta, p.lastHeadYaw, p.headYaw);
-float headPitch = MathHelper.lerp(tickDelta, p.lastPitch, p.getPitch());
-float sc = cfg.cosmeticScale;
-double sneakY = (!gliding && p.isSneaking()) ? -0.22 : 0.0;
-VertexConsumer vc = consumers.getBuffer(RenderLayers.debugQuads());
-if (cfg.wingType > 0) {
-int pCol = resolvePartColor(cfg.wingColorMode, cfg.wingCustomColor, getWingPresetPrimary(cfg.wingType, accent), 0.0f);
-int sCol = resolvePartColor(cfg.wingColorMode, blendColor(cfg.wingCustomColor, 0xFFFFFFFF, 0.45f), getWingPresetSecondary(cfg.wingType, accent), 0.25f);
-float flap = fastSin(now / (gliding ? 140.0 : 210.0)) * (gliding ? 14.0f : 22.0f);
-matrices.push();
-matrices.translate(px - camPos.x, py + (gliding ? 0.35 : 1.38 + sneakY) - camPos.y, pz - camPos.z);
-matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-bodyYaw));
-if (gliding) matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(78.0f));
-matrices.scale(sc, sc, sc);
-Matrix4f spineMat = matrices.peek().getPositionMatrix();
-drawDetailedBox3D(vc, spineMat, -0.09f, -0.14f, -0.18f, 0.09f, 0.12f, -0.12f, blendColor(pCol, 0xFF111827, 0.4f), 255);
-int pairs = (cfg.wingType == 4) ? 3 : 1;
-for (int pair = 0; pairs > pair; pair++) {
-float pairYOff = (pair == 0) ? 0.0f : (pair == 1 ? 0.25f : -0.25f);
-float pairScale = (pair == 0) ? 1.0f : (pair == 1 ? 0.85f : 0.72f);
-float pairAngle = (pair == 0) ? 0.0f : (pair == 1 ? 20.0f : -24.0f);
-for (int side : new int[]{-1, 1}) {
-matrices.push();
-matrices.translate(side * 0.09f, pairYOff, -0.15f);
-matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * (24.0f + flap)));
-matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(side * pairAngle));
-matrices.scale(pairScale, pairScale, pairScale);
-Matrix4f mat = matrices.peek().getPositionMatrix();
-if (cfg.wingType == 14) {
-drawDetailedBox3D(vc, mat, 0.0f, 0.04f, -0.04f, side * 1.15f, 0.14f, 0.04f, 0xFF334155, 255);
-for (int jet = 0; 3 > jet; jet++) {
-float jx = side * (0.34f + jet * 0.36f);
-float jy = 0.06f - jet * 0.08f;
-drawDetailedBox3D(vc, mat, jx - 0.10f, jy - 0.10f, -0.20f, jx + 0.10f, jy + 0.10f, 0.08f, 0xFF1E293B, 255);
-drawDetailedBox3D(vc, mat, jx - 0.06f, jy - 0.06f, -0.42f, jx + 0.06f, jy + 0.06f, -0.20f, pCol, 245);
-}
-} else if (cfg.wingType == 3 || cfg.wingType == 6) {
-drawDetailedBox3D(vc, mat, 0.0f, 0.0f, -0.03f, side * 0.65f, 0.34f, 0.03f, blendColor(pCol, 0xFF09090B, 0.45f), 255);
-drawDetailedBox3D(vc, mat, side * 0.62f, 0.28f, -0.03f, side * 1.48f, 0.48f, 0.03f, blendColor(pCol, 0xFF09090B, 0.45f), 255);
-drawDetailedBox3D(vc, mat, side * 0.60f, 0.34f, -0.02f, side * 0.68f, 0.52f, 0.02f, 0xFFF8FAFC, 255);
-for (int f = 0; 8 > f; f++) {
-float fx1 = side * (0.12f + f * 0.16f);
-float fx2 = fx1 + side * 0.15f;
-float topY = (4 > f) ? (0.04f + f * 0.08f) : (0.36f - (f - 4) * 0.04f);
-float botY = topY - (0.68f - (f % 2) * 0.12f);
-drawDetailedBox3D(vc, mat, fx1, botY, -0.015f, fx2, topY, 0.015f, (f % 2 == 0) ? pCol : sCol, 248);
-}
-} else {
-drawDetailedBox3D(vc, mat, 0.0f, 0.02f, -0.035f, side * 0.85f, 0.26f, 0.035f, sCol, 255);
-int feathers = cfg.optimizeVisuals ? 9 : 13;
-for (int f = 0; feathers > f; f++) {
-float t = f / (float) feathers;
-float fx1 = side * (0.08f + t * 1.38f);
-float fx2 = fx1 + side * (1.38f / feathers + 0.015f);
-float topY = fastSin(t * Math.PI * 0.78) * 0.52f + 0.08f;
-float botY = topY - (0.82f * (1.0f - t * 0.38f));
-int fCol = (f % 3 == 0) ? sCol : pCol;
-drawDetailedBox3D(vc, mat, fx1, botY, -0.02f, fx2, topY, 0.02f, fCol, 252);
-}
-}
-matrices.pop();
-}
-}
-matrices.pop();
-}
-if (cfg.capeType > 0 && !gliding) {
-int cCol = resolvePartColor(cfg.capeColorMode, cfg.capeCustomColor, getCapePresetColor(cfg.capeType, accent), 0.1f);
-int trimCol = blendColor(cCol, 0xFFFFFFFF, 0.65f);
-double speed = Math.sqrt(p.getVelocity().horizontalLengthSquared());
-float swing = 12.0f + (float) Math.min(52.0, speed * 190.0) + fastSin(now / 260.0) * 3.0f;
-matrices.push();
-matrices.translate(px - camPos.x, py + 1.42 + sneakY - camPos.y, pz - camPos.z);
-matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-bodyYaw));
-matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(swing));
-matrices.scale(sc, sc, sc);
-Matrix4f mat = matrices.peek().getPositionMatrix();
-drawDetailedBox3D(vc, mat, -0.26f, -0.94f, -0.175f, 0.26f, 0.0f, -0.145f, cCol, 255);
-drawDetailedBox3D(vc, mat, -0.28f, -0.97f, -0.18f, 0.28f, -0.91f, -0.14f, trimCol, 255);
-drawDetailedBox3D(vc, mat, -0.06f, -0.56f, -0.182f, 0.06f, -0.34f, -0.142f, trimCol, 255);
-matrices.pop();
-}
-if (cfg.hatType > 0) {
-int hCol = resolvePartColor(cfg.hatColorMode, cfg.hatCustomColor, getHatPresetColor(cfg.hatType, accent), 0.15f);
-matrices.push();
-matrices.translate(px - camPos.x, py + (gliding ? 0.42 : p.getHeight() - 0.22 + sneakY) - camPos.y, pz - camPos.z);
-matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-headYaw));
-matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(headPitch * 0.65f));
-matrices.translate(0.0f, 0.22f, 0.0f);
-matrices.scale(sc, sc, sc);
-Matrix4f mat = matrices.peek().getPositionMatrix();
-switch (cfg.hatType) {
-case 1 -> {
-drawDetailedBox3D(vc, mat, -0.27f, -0.03f, -0.27f, 0.27f, 0.08f, 0.27f, hCol, 255);
-drawDetailedBox3D(vc, mat, -0.24f, 0.08f, -0.24f, 0.24f, 0.12f, 0.24f, blendColor(hCol, 0xFFFFFFFF, 0.15f), 255);
-for (int side : new int[]{-1, 1}) {
-float ex = side * 0.15f;
-drawDetailedBox3D(vc, mat, ex - 0.08f, 0.08f, 0.02f, ex + 0.08f, 0.21f, 0.19f, hCol, 255);
-drawDetailedBox3D(vc, mat, ex - 0.06f, 0.10f, 0.17f, ex + 0.06f, 0.19f, 0.215f, 0xFFFFFFFF, 255);
-drawDetailedBox3D(vc, mat, ex - 0.03f, 0.12f, 0.205f, ex + 0.03f, 0.17f, 0.225f, 0xFF0F172A, 255);
-drawDetailedBox3D(vc, mat, side * 0.26f, -0.01f, 0.06f, side * 0.285f, 0.04f, 0.16f, 0xFFF472B6, 255);
-}
-}
-case 2 -> {
-drawDetailedBox3D(vc, mat, -0.22f, 0.02f, -0.22f, 0.22f, 0.15f, 0.22f, 0xFF991B1B, 255);
-drawDetailedBox3D(vc, mat, -0.27f, 0.0f, -0.27f, 0.27f, 0.09f, 0.27f, hCol, 255);
-float[][] spikes = {{-0.24f, 0.24f}, {0f, 0.25f}, {0.24f, 0.24f}, {0.25f, 0f}, {0.24f, -0.24f}, {0f, -0.25f}, {-0.24f, -0.24f}, {-0.25f, 0f}};
-for (int i = 0; spikes.length > i; i++) {
-float sx = spikes[i][0], sz = spikes[i][1];
-drawDetailedBox3D(vc, mat, sx - 0.035f, 0.09f, sz - 0.035f, sx + 0.035f, 0.21f, sz + 0.035f, hCol, 255);
-drawDetailedBox3D(vc, mat, sx - 0.02f, 0.21f, sz - 0.02f, sx + 0.02f, 0.25f, sz + 0.02f, 0xFFFFFFFF, 255);
-}
-drawDetailedBox3D(vc, mat, -0.03f, 0.025f, 0.265f, 0.03f, 0.075f, 0.285f, 0xFFEF4444, 255);
-drawDetailedBox3D(vc, mat, -0.285f, 0.025f, -0.03f, -0.265f, 0.075f, 0.03f, 0xFF38BDF8, 255);
-drawDetailedBox3D(vc, mat, 0.265f, 0.025f, -0.03f, 0.285f, 0.075f, 0.03f, 0xFF38BDF8, 255);
-}
-case 3 -> {
-int segs = 16;
-for (int i = 0; segs > i; i++) {
-double a = (Math.PI * 2.0 * i) / segs + now * 0.002;
-float nx = fastCos(a) * 0.24f;
-float nz = fastSin(a) * 0.24f;
-drawDetailedBox3D(vc, mat, nx - 0.035f, 0.19f, nz - 0.035f, nx + 0.035f, 0.24f, nz + 0.035f, i % 2 == 0 ? 0xFFFFFFFF : hCol, 255);
-}
-}
-case 4, 10 -> {
-for (int side : new int[]{-1, 1}) {
-drawDetailedBox3D(vc, mat, side * 0.15f - 0.05f, 0.0f, -0.02f, side * 0.15f + 0.05f, 0.11f, 0.08f, 0xFF27272A, 255);
-drawDetailedBox3D(vc, mat, side * 0.21f - 0.045f, 0.10f, 0.02f, side * 0.21f + 0.045f, 0.21f, 0.11f, hCol, 255);
-drawDetailedBox3D(vc, mat, side * 0.25f - 0.035f, 0.20f, 0.07f, side * 0.25f + 0.035f, 0.31f, 0.15f, hCol, 255);
-drawDetailedBox3D(vc, mat, side * 0.23f - 0.025f, 0.30f, 0.13f, side * 0.23f + 0.025f, 0.40f, 0.19f, 0xFFF8FAFC, 255);
-}
-}
-case 5 -> {
-drawDetailedBox3D(vc, mat, -0.27f, -0.25f, 0.245f, 0.27f, -0.12f, 0.285f, hCol, 240);
-drawDetailedBox3D(vc, mat, -0.25f, -0.23f, 0.275f, 0.25f, -0.14f, 0.295f, 0xFFFFFFFF, 200);
-drawDetailedBox3D(vc, mat, -0.28f, -0.21f, -0.18f, -0.25f, -0.15f, 0.27f, 0xFF1E293B, 255);
-drawDetailedBox3D(vc, mat, 0.25f, -0.21f, -0.18f, 0.28f, -0.15f, 0.27f, 0xFF1E293B, 255);
-drawDetailedBox3D(vc, mat, 0.27f, -0.16f, 0.02f, 0.30f, 0.12f, 0.06f, hCol, 255);
-}
-case 6 -> {
-for (int side : new int[]{-1, 1}) {
-float cx = side * 0.16f;
-drawDetailedBox3D(vc, mat, cx - 0.08f, 0.0f, 0.02f, cx + 0.08f, 0.08f, 0.08f, hCol, 255);
-drawDetailedBox3D(vc, mat, cx - 0.06f, 0.08f, 0.025f, cx + 0.06f, 0.16f, 0.075f, hCol, 255);
-drawDetailedBox3D(vc, mat, cx - 0.035f, 0.16f, 0.03f, cx + 0.035f, 0.23f, 0.07f, hCol, 255);
-drawDetailedBox3D(vc, mat, cx - 0.04f, 0.03f, 0.072f, cx + 0.04f, 0.14f, 0.085f, 0xFFF472B6, 255);
-}
-}
-case 7 -> {
-drawDetailedBox3D(vc, mat, -0.44f, 0.0f, -0.44f, 0.44f, 0.045f, 0.44f, hCol, 255);
-drawDetailedBox3D(vc, mat, -0.24f, 0.045f, -0.24f, 0.24f, 0.11f, 0.24f, 0xFFFACC15, 255);
-drawDetailedBox3D(vc, mat, -0.22f, 0.11f, -0.22f, 0.22f, 0.25f, 0.22f, hCol, 255);
-drawDetailedBox3D(vc, mat, -0.15f, 0.25f, -0.17f, 0.15f, 0.40f, 0.13f, hCol, 255);
-drawDetailedBox3D(vc, mat, -0.08f, 0.40f, -0.14f, 0.08f, 0.54f, 0.04f, hCol, 255);
-drawDetailedBox3D(vc, mat, -0.04f, 0.52f, -0.18f, 0.04f, 0.60f, -0.10f, 0xFFFEF08A, 255);
-}
-case 8 -> {
-drawDetailedBox3D(vc, mat, -0.28f, -0.03f, -0.28f, 0.28f, 0.13f, 0.28f, hCol, 255);
-drawDetailedBox3D(vc, mat, -0.22f, 0.13f, -0.22f, 0.22f, 0.19f, 0.22f, blendColor(hCol, 0xFF09090B, 0.35f), 255);
-drawDetailedBox3D(vc, mat, -0.30f, -0.12f, -0.30f, 0.30f, -0.03f, 0.08f, 0xFF1E293B, 255);
-drawDetailedBox3D(vc, mat, -0.04f, 0.11f, 0.27f, 0.04f, 0.20f, 0.31f, 0xFFFACC15, 255);
-drawDetailedBox3D(vc, mat, -0.22f, 0.18f, 0.27f, -0.04f, 0.25f, 0.30f, 0xFFFACC15, 255);
-drawDetailedBox3D(vc, mat, 0.04f, 0.18f, 0.27f, 0.22f, 0.25f, 0.30f, 0xFFFACC15, 255);
-}
-case 9 -> {
-float spin = (now % 3000L) / 3000.0f * 360.0f;
-matrices.translate(0.0f, 0.34f + fastSin(now / 250.0) * 0.04f, 0.0f);
-matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(spin));
-Matrix4f cMat = matrices.peek().getPositionMatrix();
-drawDetailedBox3D(vc, cMat, -0.11f, -0.11f, -0.11f, 0.11f, 0.11f, 0.11f, hCol, 255);
-drawDetailedBox3D(vc, cMat, -0.06f, 0.11f, -0.06f, 0.06f, 0.21f, 0.06f, 0xFFFFFFFF, 255);
-drawDetailedBox3D(vc, cMat, -0.06f, -0.21f, -0.06f, 0.06f, -0.11f, 0.06f, 0xFFFFFFFF, 255);
-drawDetailedBox3D(vc, cMat, 0.22f, -0.03f, -0.03f, 0.28f, 0.03f, 0.03f, hCol, 255);
-drawDetailedBox3D(vc, cMat, -0.28f, -0.03f, -0.03f, -0.22f, 0.03f, 0.03f, hCol, 255);
-}
-case 11 -> {
-drawDetailedBox3D(vc, mat, -0.27f, 0.0f, -0.27f, 0.27f, 0.06f, 0.27f, 0xFFEA580C, 255);
-for (int i = 0; 12 > i; i++) {
-double a = (Math.PI * 2.0 * i) / 12.0;
-float fx = fastCos(a) * 0.25f, fz = fastSin(a) * 0.25f;
-float fh = 0.14f + Math.abs(fastSin(now * 0.008 + i * 1.3)) * 0.14f;
-drawDetailedBox3D(vc, mat, fx - 0.03f, 0.06f, fz - 0.03f, fx + 0.03f, 0.06f + fh, fz + 0.03f, i % 2 == 0 ? 0xFFFACC15 : 0xFFEF4444, 250);
-}
-}
-case 13 -> {
-drawDetailedBox3D(vc, mat, -0.13f, 0.15f, -0.13f, 0.13f, 0.37f, 0.13f, hCol, 255);
-for (int i = 0; 16 > i; i++) {
-double a = (Math.PI * 2.0 * i) / 16.0 + now * 0.0015;
-float rx = fastCos(a) * 0.29f, rz = fastSin(a) * 0.29f;
-drawDetailedBox3D(vc, mat, rx - 0.045f, 0.24f, rz - 0.045f, rx + 0.045f, 0.27f, rz + 0.045f, 0xFFFFFFFF, 240);
-}
-}
-default -> {
-drawDetailedBox3D(vc, mat, -0.27f, 0.0f, -0.27f, 0.27f, 0.08f, 0.27f, hCol, 255);
-drawDetailedBox3D(vc, mat, -0.05f, 0.08f, 0.23f, 0.05f, 0.25f, 0.28f, 0xFFFFFFFF, 255);
-drawDetailedBox3D(vc, mat, -0.15f, 0.08f, 0.22f, -0.08f, 0.19f, 0.27f, hCol, 255);
-drawDetailedBox3D(vc, mat, 0.08f, 0.08f, 0.22f, 0.15f, 0.19f, 0.27f, hCol, 255);
-}
-}
-matrices.pop();
-}
-if (cfg.petType > 0) {
-int pCol = resolvePartColor(cfg.petColorMode, cfg.petCustomColor, getPetPresetColor(cfg.petType, accent), 0.35f);
-float bob = fastSin(now / 190.0) * 0.05f;
-matrices.push();
-matrices.translate(px - camPos.x, py + (gliding ? 0.52 : 1.52 + sneakY) + bob - camPos.y, pz - camPos.z);
-matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-bodyYaw));
-matrices.translate(-0.46f * sc, 0.0f, 0.0f);
-matrices.scale(sc, sc, sc);
-Matrix4f mat = matrices.peek().getPositionMatrix();
-switch (cfg.petType) {
-case 1 -> {
-drawDetailedBox3D(vc, mat, -0.08f, -0.10f, -0.07f, 0.08f, 0.07f, 0.07f, pCol, 255);
-drawDetailedBox3D(vc, mat, -0.085f, 0.07f, -0.085f, 0.085f, 0.22f, 0.085f, pCol, 255);
-drawDetailedBox3D(vc, mat, -0.06f, 0.12f, 0.08f, -0.02f, 0.16f, 0.095f, 0xFFFEF08A, 255);
-drawDetailedBox3D(vc, mat, 0.02f, 0.12f, 0.08f, 0.06f, 0.16f, 0.095f, 0xFFFEF08A, 255);
-drawDetailedBox3D(vc, mat, -0.07f, 0.22f, -0.02f, -0.03f, 0.30f, 0.03f, 0xFF18181B, 255);
-drawDetailedBox3D(vc, mat, 0.03f, 0.22f, -0.02f, 0.07f, 0.30f, 0.03f, 0xFF18181B, 255);
-drawDetailedBox3D(vc, mat, -0.02f, -0.06f, -0.18f, 0.02f, -0.02f, -0.07f, pCol, 255);
-}
-case 2 -> {
-drawDetailedBox3D(vc, mat, -0.08f, -0.08f, -0.12f, 0.08f, 0.06f, 0.10f, 0xFF18181B, 255);
-drawDetailedBox3D(vc, mat, -0.075f, 0.06f, 0.02f, 0.075f, 0.19f, 0.16f, 0xFF18181B, 255);
-drawDetailedBox3D(vc, mat, -0.06f, 0.10f, 0.155f, -0.02f, 0.14f, 0.17f, 0xFFD946EF, 255);
-drawDetailedBox3D(vc, mat, 0.02f, 0.10f, 0.155f, 0.06f, 0.14f, 0.17f, 0xFFD946EF, 255);
-float dFlap = fastSin(now / 110.0) * 0.08f;
-drawDetailedBox3D(vc, mat, -0.26f, 0.03f + dFlap, -0.06f, -0.08f, 0.06f + dFlap, 0.04f, pCol, 255);
-drawDetailedBox3D(vc, mat, 0.08f, 0.03f + dFlap, -0.06f, 0.26f, 0.06f + dFlap, 0.04f, pCol, 255);
-drawDetailedBox3D(vc, mat, -0.03f, -0.05f, -0.26f, 0.03f, 0.01f, -0.12f, 0xFF27272A, 255);
-}
-case 3 -> {
-drawDetailedBox3D(vc, mat, -0.09f, -0.04f, -0.09f, 0.09f, 0.20f, 0.09f, 0xFFF8FAFC, 235);
-drawDetailedBox3D(vc, mat, -0.06f, 0.10f, 0.085f, -0.025f, 0.15f, 0.10f, 0xFF0F172A, 255);
-drawDetailedBox3D(vc, mat, 0.025f, 0.10f, 0.085f, 0.06f, 0.15f, 0.10f, 0xFF0F172A, 255);
-drawDetailedBox3D(vc, mat, -0.14f, 0.03f, -0.03f, -0.09f, 0.09f, 0.03f, 0xFFE2E8F0, 230);
-drawDetailedBox3D(vc, mat, 0.09f, 0.03f, -0.03f, 0.14f, 0.09f, 0.03f, 0xFFE2E8F0, 230);
-}
-case 4 -> {
-drawDetailedBox3D(vc, mat, -0.09f, -0.02f, -0.09f, 0.09f, 0.14f, 0.09f, 0xFF334155, 255);
-drawDetailedBox3D(vc, mat, -0.045f, 0.03f, 0.085f, 0.045f, 0.09f, 0.105f, pCol, 255);
-drawDetailedBox3D(vc, mat, -0.02f, 0.14f, -0.02f, 0.02f, 0.19f, 0.02f, 0xFF94A3B8, 255);
-float rot = (now % 400L) / 400.0f * 360.0f;
-matrices.translate(0.0f, 0.19f, 0.0f);
-matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(rot));
-Matrix4f rMat = matrices.peek().getPositionMatrix();
-drawDetailedBox3D(vc, rMat, -0.18f, 0.0f, -0.02f, 0.18f, 0.02f, 0.02f, 0xFFFFFFFF, 255);
-drawDetailedBox3D(vc, rMat, -0.02f, 0.0f, -0.18f, 0.02f, 0.02f, 0.18f, 0xFFFFFFFF, 255);
-}
-case 5 -> {
-drawDetailedBox3D(vc, mat, -0.08f, 0.05f, -0.08f, 0.08f, 0.21f, 0.08f, 0xFFF59E0B, 255);
-drawDetailedBox3D(vc, mat, -0.05f, 0.11f, 0.075f, -0.02f, 0.14f, 0.09f, 0xFF0F172A, 255);
-drawDetailedBox3D(vc, mat, 0.02f, 0.11f, 0.075f, 0.05f, 0.14f, 0.09f, 0xFF0F172A, 255);
-for (int s = 0; 4 > s; s++) {
-double a = (Math.PI * 0.5 * s) + now * 0.006;
-float rx = fastCos(a) * 0.16f, rz = fastSin(a) * 0.16f;
-drawDetailedBox3D(vc, mat, rx - 0.02f, -0.08f, rz - 0.02f, rx + 0.02f, 0.08f, rz + 0.02f, 0xFFFACC15, 255);
-}
-}
-case 6 -> {
-float spin = (now % 2400L) / 2400.0f * 360.0f;
-matrices.translate(0.0f, 0.06f, 0.0f);
-matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(spin));
-Matrix4f cMat = matrices.peek().getPositionMatrix();
-drawDetailedBox3D(vc, cMat, -0.06f, -0.06f, -0.06f, 0.06f, 0.06f, 0.06f, 0xFFFFFFFF, 255);
-drawDetailedBox3D(vc, cMat, -0.11f, -0.11f, -0.11f, 0.11f, 0.11f, 0.11f, pCol, 150);
-}
-default -> {
-drawDetailedBox3D(vc, mat, -0.08f, -0.10f, -0.08f, 0.08f, 0.04f, 0.08f, 0xFFF8FAFC, 255);
-drawDetailedBox3D(vc, mat, -0.065f, 0.04f, -0.065f, 0.065f, 0.16f, 0.065f, 0xFFF8FAFC, 255);
-drawDetailedBox3D(vc, mat, -0.015f, 0.09f, 0.06f, 0.015f, 0.115f, 0.12f, 0xFFF97316, 255);
-drawDetailedBox3D(vc, mat, -0.09f, 0.16f, -0.09f, 0.09f, 0.18f, 0.09f, 0xFF18181B, 255);
-drawDetailedBox3D(vc, mat, -0.06f, 0.18f, -0.06f, 0.06f, 0.25f, 0.06f, 0xFF18181B, 255);
-}
-}
-matrices.pop();
-}
-}
-private static void drawDetailedBox3D(VertexConsumer vc, Matrix4f mat, float x1, float y1, float z1, float x2, float y2, float z2, int argb, int alpha) {
-int r = (argb >> 16) & 0xFF;
-int g = (argb >> 8) & 0xFF;
-int b = argb & 0xFF;
-int rTop = Math.min(255, (int) (r * 1.15f)), gTop = Math.min(255, (int) (g * 1.15f)), bTop = Math.min(255, (int) (b * 1.15f));
-int rSide = (int) (r * 0.85f), gSide = (int) (g * 0.85f), bSide = (int) (b * 0.85f);
-int rBot = (int) (r * 0.68f), gBot = (int) (g * 0.68f), bBot = (int) (b * 0.68f);
-vc.vertex(mat, x1, y1, z2).color(r, g, b, alpha); vc.vertex(mat, x2, y1, z2).color(r, g, b, alpha);
-vc.vertex(mat, x2, y2, z2).color(r, g, b, alpha); vc.vertex(mat, x1, y2, z2).color(r, g, b, alpha);
-vc.vertex(mat, x2, y1, z1).color(rBot, gBot, bBot, alpha); vc.vertex(mat, x1, y1, z1).color(rBot, gBot, bBot, alpha);
-vc.vertex(mat, x1, y2, z1).color(rBot, gBot, bBot, alpha); vc.vertex(mat, x2, y2, z1).color(rBot, gBot, bBot, alpha);
-vc.vertex(mat, x1, y2, z2).color(rTop, gTop, bTop, alpha); vc.vertex(mat, x2, y2, z2).color(rTop, gTop, bTop, alpha);
-vc.vertex(mat, x2, y2, z1).color(rTop, gTop, bTop, alpha); vc.vertex(mat, x1, y2, z1).color(rTop, gTop, bTop, alpha);
-vc.vertex(mat, x1, y1, z1).color(rBot, gBot, bBot, alpha); vc.vertex(mat, x2, y1, z1).color(rBot, gBot, bBot, alpha);
-vc.vertex(mat, x2, y1, z2).color(rBot, gBot, bBot, alpha); vc.vertex(mat, x1, y1, z2).color(rBot, gBot, bBot, alpha);
-vc.vertex(mat, x1, y1, z1).color(rSide, gSide, bSide, alpha); vc.vertex(mat, x1, y1, z2).color(rSide, gSide, bSide, alpha);
-vc.vertex(mat, x1, y2, z2).color(rSide, gSide, bSide, alpha); vc.vertex(mat, x1, y2, z1).color(rSide, gSide, bSide, alpha);
-vc.vertex(mat, x2, y1, z2).color(rSide, gSide, bSide, alpha); vc.vertex(mat, x2, y1, z1).color(rSide, gSide, bSide, alpha);
-vc.vertex(mat, x2, y2, z1).color(rSide, gSide, bSide, alpha); vc.vertex(mat, x2, y2, z2).color(rSide, gSide, bSide, alpha);
 }
 @SuppressWarnings({"unchecked", "rawtypes"})
 private static void renderRealVictimEntities3D(WorldRenderContext context, MatrixStack matrices, MinecraftClient client,
@@ -1691,8 +1367,7 @@ double dx = MathHelper.lerp(p, dStartX, targetX);
 double dy = MathHelper.lerp(p, dStartY, targetY);
 double dz = MathHelper.lerp(p, dStartZ, targetZ);
 double dirX = targetX - dStartX, dirY = targetY - dStartY, dirZ = targetZ - dStartZ;
-double dLen = Math.max
-(0.01, Math.sqrt(dirX * dirX + dirY * dirY + dirZ * dirZ));
+double dLen = Math.max(0.01, Math.sqrt(dirX * dirX + dirY * dirY + dirZ * dirZ));
 dirX /= dLen; dirY /= dLen; dirZ /= dLen;
 double wingX = -dirZ, wingZ = dirX;
 int bodyCol = (shahedColorMode == 1) ? 0xFFF8FAFC : 0xFF0B0C10;
@@ -1741,40 +1416,5 @@ targetX + fastCos(a2) * shockR, y + 0.12, targetZ + fastSin(a2) * shockR, 1, 0xF
 }
 }
 }
-}
-private static int getWingPresetPrimary(int type, int fallback) {
-return switch (type) {
-case 1 -> 0xFFF59E0B; case 2 -> 0xFFF472B6; case 3 -> 0xFF991B1B;
-case 4 -> 0xFFFEF08A; case 5 -> 0xFF06B6D4; case 6 -> 0xFFA855F7;
-case 7 -> 0xFF38BDF8; case 8 -> 0xFFC084FC; case 9 -> 0xFF22D3EE;
-case 10 -> 0xFF334155; case 11 -> 0xFF10B981; case 12 -> 0xFFEF4444;
-case 13 -> 0xFF818CF8; default -> fallback;
-};
-}
-private static int getWingPresetSecondary(int type, int fallback) {
-return switch (type) {
-case 1 -> 0xFF312E81; case 2 -> 0xFF881337; case 3 -> 0xFF1E1B4B;
-case 4 -> 0xFFFFFFFF; default -> blendColor(getWingPresetPrimary(type, fallback), 0xFFFFFFFF, 0.4f);
-};
-}
-private static int getHatPresetColor(int type, int fallback) {
-return switch (type) {
-case 1 -> 0xFF65A30D; case 2 -> 0xFFFACC15; case 3 -> 0xFFFEF9C3;
-case 4 -> 0xFFDC2626; case 5 -> 0xFF06B6D4; case 6 -> 0xFFF472B6;
-case 7 -> 0xFF7E22CE; default -> fallback;
-};
-}
-private static int getCapePresetColor(int type, int fallback) {
-return switch (type) {
-case 1 -> 0xFFF59E0B; case 2 -> 0xFFEC4899; case 3 -> 0xFF6366F1;
-case 4 -> 0xFF06B6D4; case 5 -> 0xFFEF4444; default -> fallback;
-};
-}
-private static int getPetPresetColor(int type, int fallback) {
-return switch (type) {
-case 1 -> 0xFFEA580C; case 2 -> 0xFF9333EA; case 3 -> 0xFFE2E8F0;
-case 4 -> 0xFF0EA5E9; case 5 -> 0xFFF97316; case 6 -> 0xFF22D3EE;
-case 7 -> 0xFFBAE6FD; default -> fallback;
-};
 }
 }
