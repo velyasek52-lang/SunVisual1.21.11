@@ -1208,7 +1208,7 @@ SunFont.drawScaledText(ctx, this.client, cur.name, 74, infoY + 14, 1.55f, 0xFFFF
 String onlineStr = (cur.playerCountLabel != null) ? ("Онлайн: " + cur.playerCountLabel.getString()) : ("IP: " + cur.address);
 drawCleanText(ctx, this.client, onlineStr, 74, infoY + 36, accent, false);
 if (cur.label != null) {
-List lines = this.client.textRenderer.wrapLines(cur.label, this.width - 140);
+List<OrderedText> lines = this.client.textRenderer.wrapLines(cur.label, this.width - 140);
 for (int l = 0; Math.min(3, lines.size()) > l; l++) {
 ctx.drawText(this.client.textRenderer, lines.get(l), 74, infoY + 54 + l * 12, 0xFFCBD5E1, false);
 }
