@@ -678,8 +678,7 @@ drawDetailedBox3D(vc, mat, -0.14f, 0.03f, -0.03f, -0.09f, 0.09f, 0.03f, 0xFFE2E8
 drawDetailedBox3D(vc, mat, 0.09f, 0.03f, -0.03f, 0.14f, 0.09f, 0.03f, 0xFFE2E8F0, 230);
 }
 case 4 -> {
-drawDetailedBox3D(vc, mat, -0.09f, -0.02f, -0.09f, 0.09f, 0.14f, 0.09f, 0xFF334155, 25
-5);
+drawDetailedBox3D(vc, mat, -0.09f, -0.02f, -0.09f, 0.09f, 0.14f, 0.09f, 0xFF334155, 255);
 drawDetailedBox3D(vc, mat, -0.045f, 0.03f, 0.085f, 0.045f, 0.09f, 0.105f, pCol, 255);
 drawDetailedBox3D(vc, mat, -0.02f, 0.14f, -0.02f, 0.02f, 0.19f, 0.02f, 0xFF94A3B8, 255);
 float rot = (now % 400L) / 400.0f * 360.0f;
