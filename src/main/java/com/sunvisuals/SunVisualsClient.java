@@ -1251,7 +1251,7 @@ drawCleanText(ctx, this.client, txt, x + w / 2, y + (h - 7) / 2, hov ? 0xFFFFFFF
 // ==================== PS5 HUB: ОДИНОЧНАЯ ИГРА ====================
 public static class PS5SingleplayerScreen extends Screen {
 private final Screen parent;
-private List worlds = new ArrayList<>();
+        private List<LevelSummary> worlds = new ArrayList<>();
 private final Map<String, Identifier> worldIcons = new HashMap<>();
 private int selectedIndex = 0;
 private float smoothScrollIndex = 0f;
