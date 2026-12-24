@@ -434,7 +434,7 @@ drawSmoothRect(ctx, 56, 188, this.width - 96, this.height - 246, 18, 0xE60D0E14)
 SunFont.drawScaledText(ctx, this.client, cur.name, 74, 202, 1.55f, 0xFFFFFFFF, false);
 drawCleanText(ctx, this.client, cur.playerCountLabel != null ? "Онлайн: " + cur.playerCountLabel.getString() : "IP: " + cur.address, 74, 224, accent, false);
 if (cur.label != null) {
-List lines = this.client.textRenderer.wrapLines(cur.label, this.width - 140);
+List<OrderedText> lines = this.client.textRenderer.wrapLines(cur.label, this.width - 140)
 for (int l = 0; Math.min(3, lines.size()) > l; l++) ctx.drawText(this.client.textRenderer, lines.get(l), 74, 242 + l * 12, 0xFFCBD5E1, false);
 }
 }
@@ -472,7 +472,7 @@ drawCleanText(ctx, this.client, txt, x + w / 2, y + (h - 7) / 2, hov ? 0xFFFFFFF
 }
 public static class PS5SingleplayerScreen extends Screen {
 private final Screen parent;
-private List worlds = new ArrayList<>();
+private List<LevelSummary> worlds = new ArrayList<>();
 private final Map<String, Identifier> worldIcons = new HashMap<>();
 private int selectedIndex = 0;
 private float smoothScrollIndex = 0f;
