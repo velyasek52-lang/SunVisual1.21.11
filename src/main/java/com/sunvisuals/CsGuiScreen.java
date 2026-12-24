@@ -689,7 +689,7 @@ SunVisualsClient.drawSmoothRect(ctx, bx - 1, by - 1, cardW + 2, cardH + 2, 12, a
 SunVisualsClient.drawSmoothRect(ctx, bx, by, cardW, cardH, 11, sel ? 0xFF1A151E : (hov ? 0xFF171A26 : 0xFF11131B));
 int iconCol = (i == 0) ? 0xFF475569 : (sel ? accent : SunModels3D.blendColor(accent, 0xFF38BDF8, (i % 4) * 0.25f) | 0xFF000000);
 SunModels3D.drawPlayerBadge2D(ctx, bx + cardW / 2 - 15, by + 10, 30, iconCol);
-String rawName = SunModels3D.KILL_EFFECT_NAMES[i].replaceFirst("^\d+\.\s*", "");
+String rawName = SunModels3D.KILL_EFFECT_NAMES[i].replaceFirst("^\\d+\\.\\s*", "");
 String title = this.client.textRenderer.trimToWidth(rawName, cardW - 12);
 SunVisualsClient.drawCleanText(ctx, this.client, title, bx + cardW / 2, by + 48, sel ? 0xFFFFFFFF : 0xFFCBD5E1, true);
 String sub = (i == 15 && sel) ? ("Цвет: " + (cfg.shahedColorMode == 0 ? "Чёрный" : "Белый")) : (sel ? "АКТИВЕН" : "Нажми для выбора");
