@@ -3,13 +3,14 @@ package com.sunvisuals;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.text.Style;
+import net.minecraft.text.StyleSpriteSource;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
 public class SunFont {
 
     public static final Identifier CUSTOM_FONT_ID = Identifier.of("sunvisuals", "modern");
-    private static final Style CUSTOM_STYLE = Style.EMPTY.withFont(CUSTOM_FONT_ID);
+    private static final Style CUSTOM_STYLE = Style.EMPTY.withFont(new StyleSpriteSource.Font(CUSTOM_FONT_ID));
 
     public static Text styled(String text) {
         if (text == null || text.isEmpty()) return Text.empty();
