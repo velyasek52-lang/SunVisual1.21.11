@@ -11,10 +11,26 @@ public class SunFont {
 
     public static final Identifier CUSTOM_FONT_ID = Identifier.of("sunvisuals", "modern");
     private static final Style CUSTOM_STYLE = Style.EMPTY.withFont(new StyleSpriteSource.Font(CUSTOM_FONT_ID));
+    private static Boolean hasFontResource = null;
+
+    private static boolean isCustomFontAvailable() {
+        if (hasFontResource == null) {
+            MinecraftClient client = MinecraftClient.getInstance();
+            if (client != null && client.getResourceManager() != null) {
+                hasFontResource = client.getResourceManager().getResource(Identifier.of("sunvisuals", "font/modern.ttf")).isPresent();
+            } else {
+                return false;
+            }
+        }
+        return hasFontResource;
+    }
 
     public static Text styled(String text) {
         if (text == null || text.isEmpty()) return Text.empty();
-        return Text.literal(text).setStyle(CUSTOM_STYLE);
+        if (isCustomFontAvailable()) {
+            return Text.literal(text).setStyle(CUSTOM_STYLE);
+        }
+        return Text.literal(text);
     }
 
     public static int getWidth(MinecraftClient client, String text) {
