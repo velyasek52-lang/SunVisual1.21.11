@@ -5,11 +5,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.RenderLayers;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.entity.EntityRenderDispatcher;
-import net.minecraft.client.render.entity.state.WardenEntityRenderState;
 import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.mob.WardenEntity;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
@@ -44,9 +40,6 @@ public class KillEffectsRenderer {
 
     private static final List<ActiveKillEffect> ACTIVE_EFFECTS = new ArrayList<>();
     private static final Random RANDOM = new Random();
-
-    private static WardenEntity dummyWarden = null;
-    private static WardenEntityRenderState wardenState = null;
 
     public static class ActiveKillEffect {
         public final Vec3d pos;
@@ -179,20 +172,15 @@ public class KillEffectsRenderer {
                 : (progress > 0.85f ? smoothstep((1.0f - progress) / 0.15f) * 1.35f : 1.35f);
         drawGlowingRing(matrices, consumers, 0.02f, riftRadius, 0.22f, 0xFF051821, 0xFF00D4E6);
 
-        // Силуэт Вардена + скалк-захват, который вылезает и утаскивает игрока
         matrices.push();
         matrices.translate(0.0f, emergeY, -0.55f);
         matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-yaw));
         matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(bodyPitch));
-        // Тело Вардена
         drawPrismBox(matrices, consumers, 0.0f, 1.35f, 0.0f, 0.52f, 0.75f, 0.32f, 0xFF061E29);
-        // Голова и рога Вардена
         drawPrismBox(matrices, consumers, 0.0f, 2.35f, 0.0f, 0.42f, 0.35f, 0.32f, 0xFF092A38);
         drawPrismBox(matrices, consumers, -0.55f, 2.55f, 0.0f, 0.16f, 0.30f, 0.08f, 0xFF00E5FF);
         drawPrismBox(matrices, consumers, 0.55f, 2.55f, 0.0f, 0.16f, 0.30f, 0.08f, 0xFF00E5FF);
-        // Светящееся скалк-сердце в груди
         drawPrismBox(matrices, consumers, 0.0f, 1.45f, 0.33f, 0.24f, 0.28f, 0.03f, 0xFF00F0FF);
-        // Длинные руки, тянущиеся к жертве
         drawPrismBox(matrices, consumers, -0.68f, 1.25f, 0.35f, 0.16f, 0.75f, 0.18f, 0xFF072330);
         drawPrismBox(matrices, consumers, 0.68f, 1.25f, 0.35f, 0.16f, 0.75f, 0.18f, 0xFF072330);
         matrices.pop();
@@ -218,15 +206,16 @@ public class KillEffectsRenderer {
         drawGlowingRing(matrices, consumers, 0.05f, p * 2.5f, 0.12f, col, withAlpha(0xFFFFFFFF, alpha));
     }
 
-private static void renderSoulAscension(MatrixStack matrices, VertexConsumerProvider consumers, float p, int color) {
-float alpha = 1.0f - p;
-for (int i = 0; i < 6; i++) {
-float angle = p * 8.0f + i * (MathHelper.TAU / 6.0f);
-float r = 0.45f + p * 0.3f;
-float y = p * 3.2f + (i % 3) * 0.25f;
-drawPrismBox(matrices, consumers, MathHelper.cos(angle) * r, y, MathHelper.sin(angle) * r, 0.14f, 0.14f, 0.14f, withAlpha(color, alpha));
-}
-}
+    private static void renderSoulAscension(MatrixStack matrices, VertexConsumerProvider consumers, float p, int color) {
+        float alpha = 1.0f - p;
+        for (int i = 0; i < 6; i++) {
+            float angle = p * 8.0f + i * (MathHelper.TAU / 6.0f);
+            float r = 0.45f + p * 0.3f;
+            float y = p * 3.2f + (i % 3) * 0.25f;
+            drawPrismBox(matrices, consumers, MathHelper.cos(angle) * r, y, MathHelper.sin(angle) * r, 0.14f, 0.14f, 0.14f, withAlpha(color, alpha));
+        }
+    }
+
 private static void renderBlackHole(MatrixStack matrices, VertexConsumerProvider consumers, float p) {
 float scale = (p < 0.7f) ? smoothstep(p / 0.7f) : (1.0f - (p - 0.7f) / 0.3f);
 matrices.push();
