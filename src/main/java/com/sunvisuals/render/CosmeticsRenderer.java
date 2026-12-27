@@ -492,4 +492,43 @@ int g = (int) MathHelper.lerp(t, (c1 >>> 8) & 0xFF, (c2 >>> 8) & 0xFF);
 int b = (int) MathHelper.lerp(t, c1 & 0xFF, c2 & 0xFF);
 return (a << 24) | (r << 16) | (g << 8) | b;
 }
+    /**
+     * Рендерит выбранного ИИ-пета (ChatGPT, Claude, DeepSeek, Gemini) в нижнем левом уголке экрана (HUD).
+     */
+    public static void renderCornerAiPetHud(DrawContext ctx, MinecraftClient client) {
+        int petId = VisualConfig.INSTANCE.selectedPet;
+        if (petId < 1 || petId > 4 || client == null) return;
+
+        int sh = ctx.getScaledWindowHeight();
+        int boxX = 10;
+        int boxY = sh - 54;
+        int boxW = 46;
+        int boxH = 44;
+
+        com.sunvisuals.SunRender2D.drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 10, 0xCC0B0D14);
+        com.sunvisuals.SunRender2D.drawRoundedOutline(ctx, boxX, boxY, boxW, boxH, 10, (0x88 << 24) | (VisualConfig.INSTANCE.accentColor & 0x00FFFFFF));
+
+        float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
+        float bob = MathHelper.sin(time * 3.5f) * 2.0f;
+
+        MatrixStack ms = new MatrixStack();
+        ms.push();
+        ms.translate(boxX + boxW / 2.0f, boxY + 20.0f + bob, 140.0f);
+        ms.scale(48.0f, -48.0f, 48.0f);
+        ms.multiply(RotationAxis.POSITIVE_X.rotationDegrees(12.0f));
+
+        VertexConsumerProvider.Immediate imm = client.getBufferBuilders().getEntityVertexConsumers();
+        renderAiPetModel(ms, imm, petId, time);
+        imm.draw();
+        ms.pop();
+
+        String shortName = switch (petId) {
+            case 1 -> "ChatGPT";
+            case 2 -> "Claude";
+            case 3 -> "DeepSeek";
+            default -> "Gemini";
+        };
+        com.sunvisuals.SunFont.drawScaledText(ctx, client, shortName, boxX + boxW / 2, boxY + boxH - 10, 0.62f, 0xFFFFD54F, true);
+    }
+
 }
