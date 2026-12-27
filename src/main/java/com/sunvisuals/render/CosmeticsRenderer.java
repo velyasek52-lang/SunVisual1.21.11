@@ -3,7 +3,7 @@ package com.sunvisuals.render;
 import com.sunvisuals.core.VisualConfig;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
-import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.RenderLayers;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.entity.model.PlayerEntityModel;
@@ -144,7 +144,7 @@ public class CosmeticsRenderer {
             );
         }
 
-        VertexConsumer vc = consumers.getBuffer(RenderLayer.getDebugQuads());
+        VertexConsumer vc = consumers.getBuffer(RenderLayers.debugQuads());
         Matrix4f mat = matrices.peek().getPositionMatrix();
         float halfW = 0.28f;
         float thickness = 0.025f;
@@ -177,7 +177,7 @@ public class CosmeticsRenderer {
         matrices.translate(0.0f, -0.62f + hover, 0.0f);
         matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-8.0f));
 
-        VertexConsumer vc = consumers.getBuffer(RenderLayer.getDebugQuads());
+        VertexConsumer vc = consumers.getBuffer(RenderLayers.debugQuads());
         Matrix4f mat = matrices.peek().getPositionMatrix();
         int segs = 28;
         float rIn = 0.21f;
@@ -211,7 +211,7 @@ public class CosmeticsRenderer {
     }
 
     private static void drawBox(MatrixStack matrices, VertexConsumerProvider consumers, float hx, float hy, float hz, int color) {
-        VertexConsumer vc = consumers.getBuffer(RenderLayer.getDebugQuads());
+        VertexConsumer vc = consumers.getBuffer(RenderLayers.debugQuads());
         Matrix4f mat = matrices.peek().getPositionMatrix();
         putQuad(vc, mat, -hx, hy, -hz, color, -hx, hy, hz, color, hx, hy, hz, color, hx, hy, -hz, color);
         putQuad(vc, mat, -hx, -hy, -hz, color, hx, -hy, -hz, color, hx, -hy, hz, color, -hx, -hy, hz, color);
