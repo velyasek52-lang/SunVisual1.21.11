@@ -191,7 +191,7 @@ CURRENT_LYRICS.add(new LyricLine(0L, "♪ " + artist + " — " + title + " ♪")
 }, "SunVisuals-Lyrics").start();
 }
 private static void parseLrcLyrics(String lrc, List out) {
-Pattern p = Pattern.compile("\(\d+):(\d+(?:\.\d+)?)\");
+        Pattern p = Pattern.compile("\\[(\\d+):(\\d+(?:\\.\\d+)?)\\](.*)");
 for (String line : lrc.split("\r?\n")) {
 Matcher m = p.matcher(line.trim());
 if (m.find()) {
