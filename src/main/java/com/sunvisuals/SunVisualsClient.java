@@ -37,10 +37,9 @@ public class SunVisualsClient implements ClientModInitializer {
                 KeyBinding.Category.MISC
         ));
 
-        // Перехват атаки по цели для работы TargetESP
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
             if (world.isClient() && entity != null) {
-                AtmosphereAndTargetRenderer.setAttackedTarget(entity);
+                AtmosphereAndTargetRenderer.onPlayerAttackEntity(entity);
             }
             return ActionResult.PASS;
         });
@@ -53,11 +52,12 @@ public class SunVisualsClient implements ClientModInitializer {
             }
 
             if (client.world != null && client.player != null) {
+                AtmosphereAndTargetRenderer.tickClientEffects(client);
+
                 for (Entity entity : client.world.getEntities()) {
                     if (entity instanceof LivingEntity living && entity != client.player) {
                         if (living.isDead() || living.getHealth() <= 0.0f) {
                             if (DEAD_TRACKED.add(living.getId())) {
-                                // Спавн 16 килл-эффектов (Шахед, Варден и т.д.) + Kill Phrases
                                 KillEffectsRenderer.spawn(living);
                             }
                         } else {
@@ -71,7 +71,6 @@ public class SunVisualsClient implements ClientModInitializer {
             }
         });
 
-        // 3D-рендер мира: Атмосфера (Небо, Снег на всю карту, TargetESP), Косметика (75 шт), Килл-эффекты, World Lyrics
         WorldRenderEvents.AFTER_ENTITIES.register(context -> {
             if (context.matrices() == null || context.consumers() == null) return;
             Vec3d camPos = context.worldState().cameraRenderState.pos;
