@@ -231,7 +231,7 @@ public class Ps5SelectScreen extends Screen {
             if (isMultiplayerTab) {
                 client.setScreen(new MultiplayerScreen(this));
             } else {
-                CreateWorldScreen.show(client, this);
+                CreateWorldScreen.show(client, () -> client.setScreen(this));
             }
             return;
         }
