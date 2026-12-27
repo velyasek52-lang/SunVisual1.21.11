@@ -231,7 +231,6 @@ public class AtmosphereAndTargetRenderer {
             for (int dz = -radius; dz <= radius; dz++) {
                 if (dx * dx + dz * dz > rSq) continue;
 
-Используйте код с осторожностью.
 int wx = centerX + dx;
 int wz = centerZ + dz;
 // Берём самый верхний твёрдый блок поверхности (в пещеры и под крыши домов не заходит!)
