@@ -1,5 +1,6 @@
 package com.sunvisuals;
 
+import com.sunvisuals.core.VisualConfig;
 import com.sunvisuals.render.KillEffectsRenderer;
 import com.sunvisuals.render.WorldVisualsRenderer;
 import net.fabricmc.api.ClientModInitializer;
@@ -45,8 +46,7 @@ public class SunVisualsClient implements ClientModInitializer {
                     if (entity instanceof LivingEntity living && entity != client.player) {
                         if (living.isDead() || living.getHealth() <= 0.0f) {
                             if (DEAD_TRACKED.add(living.getId())) {
-                                Vec3d pos = new Vec3d(living.getX(), living.getY(), living.getZ());
-                                KillEffectsRenderer.spawn(pos, living.getYaw());
+                                KillEffectsRenderer.spawn(living.getEntityPos(), living.getYaw());
                             }
                         } else {
                             DEAD_TRACKED.remove(living.getId());
@@ -59,7 +59,7 @@ public class SunVisualsClient implements ClientModInitializer {
             }
         });
 
-        WorldRenderEvents.AFTER_ENTITIES.register(context -> {
+        WorldRenderEvents.AFTER_TRANSLUCENT.register(context -> {
             if (context.matrices() == null || context.consumers() == null) return;
             Vec3d camPos = context.worldState().cameraRenderState.pos;
 
