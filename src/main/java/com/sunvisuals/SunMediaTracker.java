@@ -8,7 +8,6 @@ import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.RotationAxis;
 import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
 
@@ -40,7 +39,6 @@ public class SunMediaTracker {
             return t;
         });
 
-        // Каждые 2 секунды опрашиваем системный медиа-плеер Windows (Spotify, Яндекс Музыка, браузер и т.д.)
         executor.scheduleAtFixedRate(SunMediaTracker::pollSystemMedia, 1, 2, TimeUnit.SECONDS);
     }
 
@@ -86,9 +84,6 @@ public class SunMediaTracker {
         }
     }
 
-    /**
-     * Рендер Dynamic Island («Сейчас играет») в верхней части экрана (вызывать в InGameHudMixin).
-     */
     public static void renderDynamicIsland(DrawContext ctx, MinecraftClient client) {
         if (!VisualConfig.INSTANCE.dynamicIslandEnabled || client == null || client.textRenderer == null) return;
 
@@ -111,14 +106,12 @@ public class SunMediaTracker {
         int x = (screenW - width) / 2;
         int y = 6;
 
-        // Тёмная капсула Dynamic Island с солнечной обводкой
         int bgCol = 0xE60B0D12;
         int borderCol = isPlaying ? VisualConfig.INSTANCE.accentColor : 0x55FFFFFF;
 
         fillRoundedBox(ctx, x, y, width, height, bgCol);
         drawBorderBox(ctx, x, y, width, height, borderCol);
 
-        // Слева — пульсирующий эквалайзер (5 полосок)
         float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
         int eqX = x + 10;
         int eqCenterY = y + height / 2;
@@ -131,7 +124,6 @@ public class SunMediaTracker {
             ctx.fill(eqX + i * 4, eqCenterY - barH / 2, eqX + i * 4 + 2, eqCenterY + barH / 2, barCol);
         }
 
-        // Текст трека и исполнителя
         int textX = eqX + 26;
         if (islandExpandAnim > 0.3f) {
             SunFont.drawText(ctx, client, trimText(client, displayTitle, width - 44), textX, y + 6, 0xFFFFFFFF);
@@ -141,9 +133,6 @@ public class SunMediaTracker {
         }
     }
 
-    /**
-     * Рендер World Lyrics (3D-текст трека в мире над/перед игроком).
-     */
     public static void renderWorldLyrics(MatrixStack matrices, VertexConsumerProvider consumers, Vec3d cameraPos) {
         if (!VisualConfig.INSTANCE.worldLyricsEnabled) return;
         MinecraftClient client = MinecraftClient.getInstance();
@@ -151,17 +140,16 @@ public class SunMediaTracker {
 
         float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
         float floatY = MathHelper.sin(time * 2.2f) * 0.08f;
+        float tickDelta = client.getRenderTickCounter().getTickProgress(true);
 
-        // Позиция текста: на 2.45 блока выше ног игрока (над головой / нимбом)
-        double wx = MathHelper.lerp(client.getRenderTickCounter().getTickProgress(true), client.player.prevX, client.player.getX());
-        double wy = MathHelper.lerp(client.getRenderTickCounter().getTickProgress(true), client.player.prevY, client.player.getY()) + 2.48 + floatY;
-        double wz = MathHelper.lerp(client.getRenderTickCounter().getTickProgress(true), client.player.prevZ, client.player.getZ());
+        double wx = MathHelper.lerp(tickDelta, client.player.lastRenderX, client.player.getX());
+        double wy = MathHelper.lerp(tickDelta, client.player.lastRenderY, client.player.getY()) + 2.48 + floatY;
+        double wz = MathHelper.lerp(tickDelta, client.player.lastRenderZ, client.player.getZ());
 
         matrices.push();
         matrices.translate(wx - cameraPos.x, wy - cameraPos.y, wz - cameraPos.z);
-
-        // Поворачиваем текст строго лицом к камере (Billboard)
         matrices.multiply(client.gameRenderer.getCamera().getRotation());
+
         float baseScale = 0.024f * VisualConfig.INSTANCE.lyricsScale;
         matrices.scale(baseScale, -baseScale, baseScale);
 
