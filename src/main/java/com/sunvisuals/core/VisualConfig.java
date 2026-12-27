@@ -17,25 +17,20 @@ public class VisualConfig {
 
     // === 1. Килл-эффекты (1..16) ===
     public boolean killEffectsEnabled = true;
-    public int killEffectId = 15; // 15 = Шахед, 16 = Захват Вардена
+    public int killEffectId = 15;
     public float killEffectScale = 1.0f;
 
-    // === 2. Cosmetics (всё в одной вкладке: Крылья, Нимбы, Шапки, 4 ИИ-пета, Плащи, 3D-Мечи, 3D-Булавы) ===
+    // === 2. Cosmetics ===
     public int selectedWings = 1;    // 0..15
     public int selectedHalo = 1;     // 0..15
     public int selectedHat = 0;      // 0..15
-    public int selectedPet = 2;      // 0 = выкл, 1 = ChatGPT, 2 = Claude, 3 = DeepSeek, 4 = Gemini
+    public int selectedPet = 2;      // 0 = выкл, 1 = ChatGPT, 2 = Claude, 3 = DeepSeek, 4 = Gemini (в уголке экрана)
     public int selectedCape = 0;     // 0..15
-    public int customSwordStyle = 1; // 0 = ваниль, 1..6 = 3D-Мечи (вкл. Катана и Магическая Коса)
-    public int customMaceStyle = 1;  // 0 = ваниль, 1..5 = 3D-Булавы
+    public int customSwordStyle = 1; // 0 = ваниль, 1..6 = 3D-Мечи с текстурами
+    public int customMaceStyle = 1;  // 0 = ваниль, 1..5 = 3D-Булавы с текстурами
     public boolean autoFitHelmet = true;
 
-    // === 3. Visuals (Волны при прыжке, Шлейфы, Урон и частицы, China Hat, Броня/Тотемы, Punchy! 3D-Руки, Aspect Ratio) ===
-    public boolean jumpWavesEnabled = true;
-    public boolean trailsEnabled = true;
-    public boolean hitParticlesEnabled = true;
-    public boolean chinaHatEnabled = false;
-    public boolean armorTotemHudEnabled = true;
+    // === 3. Visuals ===
     public boolean punchyHandsEnabled = true;
     public float handOffsetX = 0.05f;
     public float handOffsetY = -0.04f;
@@ -43,7 +38,14 @@ public class VisualConfig {
     public float handScale = 1.0f;
     public float punchySpringStiffness = 1.0f;
 
-    // === 4. TargetESP (7 режимов) и Скруглённый TargetHUD ===
+    public boolean jumpWavesEnabled = true;
+    public boolean trailsEnabled = true;
+    public boolean playerAuraEnabled = true;
+    public boolean hitParticlesEnabled = true;
+    public boolean chinaHatEnabled = false;
+    public boolean armorTotemHudEnabled = true;
+
+    // === 4. TargetESP и TargetHUD ===
     public boolean targetEspEnabled = true;
     public boolean targetHudEnabled = true;
     public int targetEspMode = 1; // 1..7
@@ -53,19 +55,19 @@ public class VisualConfig {
     public boolean customSkyEnabled = true;
     public int skyPreset = 1;
     public boolean whiteSnowEnabled = true;
-    public int snowRadius = 64;
+    public int snowRadius = 1000;
     public float snowBrightness = 1.0f;
 
-    // === 6. Медиа, Dynamic Island и World Lyrics ===
+    // === 6. Медиа и HUD ===
     public boolean dynamicIslandEnabled = true;
     public boolean worldLyricsEnabled = true;
     public float lyricsScale = 1.15f;
 
-    // === 7. Интерфейс, Загрузка без лого, Press Any Key, Main Menu + Customization ===
+    // === 7. Интерфейс и Темы ===
     public boolean customSplashEnabled = true;
     public boolean pressAnyKeyEnabled = true;
     public boolean customMainMenuEnabled = true;
-    public int mainMenuBackgroundId = 1; // 1..4 кастом-фоны в Customization
+    public int mainMenuBackgroundId = 1;
     public boolean ps5MenusEnabled = true;
     public String customAccountName = "";
     public int accentColor = 0xFFFF5722;
