@@ -37,7 +37,7 @@ public class HeldItemRendererMixin {
 
         if (HandsAndWeaponsRenderer.shouldRenderCustomWeapon(item)) {
             VertexConsumerProvider.Immediate consumers = MinecraftClient.getInstance().getBufferBuilders().getEntityVertexConsumers();
-            HandsAndWeaponsRenderer.renderCustomWeapon(matrices, consumers, item, arm);
+            HandsAndWeaponsRenderer.renderCustomWeapon(matrices, consumers, item, arm, swingProgress);
             consumers.draw();
             ci.cancel();
         }
