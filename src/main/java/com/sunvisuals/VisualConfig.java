@@ -17,15 +17,15 @@ public class VisualConfig {
 
     // === 1. Килл-эффекты (1..16, русские названия, дубль жертвы, Шахед и Варден) ===
     public boolean killEffectsEnabled = true;
-    public int killEffectId = 15; // 15 = Удар Шахеда, 16 = Захват Вардена
+    public int killEffectId = 15;
     public float killEffectScale = 1.0f;
     public int killEffectColor = 0xFFFF9E00;
 
-    // === 2. Косметика (5 категорий по 15 видов = 75 штук, 0 = выкл, 1..15 = вид) ===
+    // === 2. Косметика (5 категорий по 15 видов = 75 штук) ===
     public int selectedWings = 1;
     public int selectedHalo = 1;
     public int selectedHat = 0;
-    public int selectedPet = 1;
+    public int selectedPet = 2; // 2 = Claude AI по умолчанию
     public int selectedCape = 0;
     public boolean autoFitHelmet = true;
     public int cosmeticPrimaryColor = 0xFFFF9E00;
@@ -39,23 +39,23 @@ public class VisualConfig {
     public float handScale = 1.0f;
     public float swingSpeed = 1.15f;
 
-    public int customSwordStyle = 1; // 0 = Ваниль, 1..6 = Кастом 3D-мечи
-    public int customMaceStyle = 1;  // 0 = Ваниль, 1..5 = Кастом 3D-булавы
+    public int customSwordStyle = 1;
+    public int customMaceStyle = 1;
 
     // === 4. TargetESP ===
     public boolean targetEspEnabled = true;
-    public int targetEspMode = 1; // 1 = Кольцо, 2 = Призраки, 3 = Ромб
+    public int targetEspMode = 1;
     public int targetEspColor = 0xFFFF9E00;
 
-    // === 5. Атмосфера и Мир (Небо, Снег на всю карту, Время, Погода, Туман) ===
+    // === 5. Атмосфера и Мир ===
     public boolean customSkyEnabled = true;
-    public int skyPreset = 1; // 1 = Закат Солнца, 2 = Глубокий Космос, 3 = Киберпанк, 4 = Северное Сияние, 5 = Ночь
+    public int skyPreset = 1;
     public boolean whiteSnowEnabled = true;
-    public int snowRadius = 64; // Радиус снега по карте (32..96 блоков)
-    public boolean snowfallParticles = true; // Падающий снег в атмосфере
+    public int snowRadius = 64;
+    public boolean snowfallParticles = true;
 
     public boolean customTimeEnabled = false;
-    public long customWorldTime = 13000L; // Закат/ночь
+    public long customWorldTime = 13000L;
     public boolean customFogEnabled = true;
     public int customFogColor = 0xFF1A1423;
     public float fogDistanceMultiplier = 1.2f;
@@ -74,12 +74,13 @@ public class VisualConfig {
     public String customAccountName = "";
     public int accentColor = 0xFFFF9E00;
 
-    public static void load() {
-            // === 8. Kill Phrases (Фразы после убийства) ===
+    // === 8. Kill Phrases (Фразы после убийства) ===
     public boolean killPhrasesEnabled = true;
-    public boolean killPhrasesSendToChat = false; // false = показывать красивым баннером на экране, true = писать в чат
-    public int selectedPhraseIndex = 0; // 0 = случайная из списка, 1..N = конкретная, или своя
+    public boolean killPhrasesSendToChat = false;
+    public int selectedPhraseIndex = 0;
     public String customKillPhrase = "Свет придаёт мне силу! Короля не убить.";
+
+    public static void load() {
         try {
             if (Files.exists(CONFIG_PATH)) {
                 try (Reader reader = Files.newBufferedReader(CONFIG_PATH)) {
