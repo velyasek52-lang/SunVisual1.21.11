@@ -29,24 +29,19 @@ public class CosmeticsRenderer {
         long lastUpdateNs = System.nanoTime();
     }
 
-    /**
-     * Вызывать внутри PlayerEntityRenderer / FeatureRenderer после синхронизации углов модели!
-     * Жёстко привязывает косметику к костям body и head, поэтому она не крутится независимо от игрока.
-     */
     public static void renderOnPlayer(MatrixStack matrices, VertexConsumerProvider consumers, PlayerEntityRenderState state, PlayerEntityModel model, AbstractClientPlayerEntity player) {
         VisualConfig cfg = VisualConfig.INSTANCE;
         if (!cfg.wingsEnabled && !cfg.haloEnabled && !cfg.hatEnabled && !cfg.capeEnabled) return;
 
-        int entityId = (player != null) ? player.getId() : 0;
+        int entityId = (player != null) ? player.getId() : state.id;
         PlayerAnimState anim = ANIM_STATES.computeIfAbsent(entityId, id -> new PlayerAnimState());
 
         long now = System.nanoTime();
         float dt = MathHelper.clamp((now - anim.lastUpdateNs) / 1_000_000_000.0f, 0.0f, 0.1f);
         anim.lastUpdateNs = now;
 
-        // Определяем целевое состояние (полёт / бег / покой) и плавно интерполируем (AnimBlender)
-        boolean isFlying = state.gliding || (player != null && player.getAbilities().flying);
-        boolean isMoving = state.limbAmplitudeMultiplier > 0.15f;
+        boolean isFlying = state.isGliding || (player != null && player.getAbilities().flying);
+        boolean isMoving = state.limbSwingAmplitude > 0.15f;
 
         float targetSpeed = isFlying ? 7.5f : (isMoving ? 4.2f : 2.0f);
         float targetSpread = isFlying ? 0.85f : (isMoving ? 0.52f : 0.32f);
@@ -59,12 +54,8 @@ public class CosmeticsRenderer {
 
         float timeSec = (System.currentTimeMillis() % 100_000L) / 1000.0f;
 
-        // =====================================================================
-        // 1. КОСМЕТИКА НА СПИНЕ (КРЫЛЬЯ И ТКАНЕВЫЙ ПЛАЩ) — ПРИВЯЗКА К КОСТИ BODY
-        // =====================================================================
         if (cfg.wingsEnabled || cfg.capeEnabled) {
             matrices.push();
-            // Применяем трансформацию кости тела (учитывает приседание, наклоны и поворот корпуса)
             model.body.applyTransform(matrices);
 
             if (cfg.wingsEnabled) {
@@ -76,15 +67,10 @@ public class CosmeticsRenderer {
             matrices.pop();
         }
 
-        // =====================================================================
-        // 2. КОСМЕТИКА НА ГОЛОВЕ (НИМБ И ШАПКА) — ПРИВЯЗКА К КОСТИ HEAD
-        // =====================================================================
         if (cfg.haloEnabled || cfg.hatEnabled) {
             matrices.push();
-            // Применяем трансформацию кости головы (повторяет повороты головы yaw/pitch и приседание)
             model.head.applyTransform(matrices);
 
-            // Авто-подгонка под шлем (идея из CosmeticHeadwearFit)
             if (cfg.autoFitHelmet && hasHelmetEquipped(state.equippedHeadStack)) {
                 matrices.translate(0.0f, -0.25f, 0.0f);
                 matrices.scale(1.27f, 1.27f, 1.27f);
@@ -115,16 +101,13 @@ public class CosmeticsRenderer {
 
         for (int side = -1; side <= 1; side += 2) {
             matrices.push();
-            // Точка крепления на лопатке за спиной (+Z в локальных координатах модели игрока — это спина!)
             matrices.translate(side * 0.08f, 0.18f, 0.14f);
             matrices.scale(scale, scale, scale);
 
-            // Разворот крыла назад и плавный взмах
             float baseYaw = side * (anim.currentSpread + flap);
             matrices.multiply(RotationAxis.POSITIVE_Y.rotation(-baseYaw));
             matrices.multiply(RotationAxis.POSITIVE_Z.rotation(side * -0.18f));
 
-            // Рисуем 5 перьевых сегментов крыла с градиентом от основного цвета к вторичному
             for (int feather = 0; feather < 5; feather++) {
                 float t = feather / 4.0f;
                 int col = lerpColor(c1, c2, t);
@@ -143,7 +126,6 @@ public class CosmeticsRenderer {
     }
 
     private static void renderClothCape(MatrixStack matrices, VertexConsumerProvider consumers, float timeSec, PlayerAnimState anim, VisualConfig cfg) {
-        // Сегментированный тканевый 3D-плащ из 6 узлов (идея из ClothCapeRenderer)
         int segments = 6;
         Vector3f[] nodes = new Vector3f[segments + 1];
         float segLen = 0.16f;
@@ -176,13 +158,11 @@ public class CosmeticsRenderer {
             Vector3f p1 = nodes[i];
             Vector3f p2 = nodes[i + 1];
 
-            // Задняя сторона плаща
             putQuad(vc, mat,
                     -halfW, p1.y, p1.z + thickness, col1,
                     halfW, p1.y, p1.z + thickness, col1,
                     halfW, p2.y, p2.z + thickness, col2,
                     -halfW, p2.y, p2.z + thickness, col2);
-            // Передняя сторона плаща
             putQuad(vc, mat,
                     halfW, p1.y, p1.z, col1,
                     -halfW, p1.y, p1.z, col1,
@@ -193,10 +173,8 @@ public class CosmeticsRenderer {
 
     private static void renderHalo(MatrixStack matrices, VertexConsumerProvider consumers, float timeSec, int color) {
         matrices.push();
-        // В модели игрока голова идёт от Y = -0.50 (макушка) до Y = 0.0 (подбородок), поэтому нимб ставим на -0.62
         float hover = MathHelper.sin(timeSec * 3.0f) * 0.015f;
         matrices.translate(0.0f, -0.62f + hover, 0.0f);
-        // Лёгкий фиксированный наклон назад, без бешеного вращения вокруг головы
         matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-8.0f));
 
         VertexConsumer vc = consumers.getBuffer(RenderLayer.getDebugQuads());
@@ -210,33 +188,34 @@ public class CosmeticsRenderer {
             float a1 = (i / (float) segs) * MathHelper.TAU;
             float a2 = ((i + 1) / (float) segs) * MathHelper.TAU;
             float c1 = MathHelper.cos(a1), s1 = MathHelper.sin(a1);
-float c2 = MathHelper.cos(a2), s2 = MathHelper.sin(a2);
-putQuad(vc, mat, c1 * rIn, 0, s1 * rIn, color, c1 * rOut, 0, s1 * rOut, color, c2 * rOut, 0, s2 * rOut, color, c2 * rIn, 0, s2 * rIn, color);
-putQuad(vc, mat, c1 * rOut, 0, s1 * rOut, color, c1 * rOut, -h, s1 * rOut, color, c2 * rOut, -h, s2 * rOut, color, c2 * rOut, 0, s2 * rOut, color);
-}
-matrices.pop();
-}
-private static void renderSunCrownHat(MatrixStack matrices, VertexConsumerProvider consumers, int accentColor) {
-matrices.push();
-matrices.translate(0.0f, -0.51f, 0.0f);
-// Ободок короны
-drawBox(matrices, consumers, 0.27f, 0.03f, 0.27f, accentColor);
-// 4 солнечных зубца по сторонам
-for (int i = 0; i < 4; i++) {
-matrices.push();
-matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(i * 90.0f));
-matrices.translate(0.0f, -0.06f, -0.25f);
-drawBox(matrices, consumers, 0.05f, 0.05f, 0.02f, 0xFFFFEA00);
-matrices.pop();
-}
-matrices.pop();
-}
-private static void drawBox(MatrixStack matrices, VertexConsumerProvider consumers, float hx, float hy, float hz, int color) {
-VertexConsumer vc = consumers.getBuffer(RenderLayer.getDebugQuads());
-Matrix4f mat = matrices.peek().getPositionMatrix();
-putQuad(vc, mat, -hx, hy, -hz, color, -hx, hy, hz, color, hx, hy, hz, color, hx, hy, -hz, color);
-putQuad(vc, mat, -hx, -hy, -hz, color, hx, -hy, -hz, color, hx, -hy, hz, color, -hx, -hy, hz, color);
-putQuad(vc, mat, -hx, -hy, hz, color, hx, -hy, hz, color, hx, hy, hz, color, -hx, hy, hz, color);
+            float c2 = MathHelper.cos(a2), s2 = MathHelper.sin(a2);
+
+            putQuad(vc, mat, c1 * rIn, 0, s1 * rIn, color, c1 * rOut, 0, s1 * rOut, color, c2 * rOut, 0, s2 * rOut, color, c2 * rIn, 0, s2 * rIn, color);
+            putQuad(vc, mat, c1 * rOut, 0, s1 * rOut, color, c1 * rOut, -h, s1 * rOut, color, c2 * rOut, -h, s2 * rOut, color, c2 * rOut, 0, s2 * rOut, color);
+        }
+        matrices.pop();
+    }
+
+    private static void renderSunCrownHat(MatrixStack matrices, VertexConsumerProvider consumers, int accentColor) {
+        matrices.push();
+        matrices.translate(0.0f, -0.51f, 0.0f);
+        drawBox(matrices, consumers, 0.27f, 0.03f, 0.27f, accentColor);
+        for (int i = 0; i < 4; i++) {
+            matrices.push();
+            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(i * 90.0f));
+            matrices.translate(0.0f, -0.06f, -0.25f);
+            drawBox(matrices, consumers, 0.05f, 0.05f, 0.02f, 0xFFFFEA00);
+            matrices.pop();
+        }
+        matrices.pop();
+    }
+
+    private static void drawBox(MatrixStack matrices, VertexConsumerProvider consumers, float hx, float hy, float hz, int color) {
+        VertexConsumer vc = consumers.getBuffer(RenderLayer.getDebugQuads());
+        Matrix4f mat = matrices.peek().getPositionMatrix();
+        putQuad(vc, mat, -hx, hy, -hz, color, -hx, hy, hz, color, hx, hy, hz, color, hx, hy, -hz, color);
+        putQuad(vc, mat, -hx, -hy, -hz, color, hx, -hy, -hz, color, hx, -hy, hz, color, -hx, -hy, hz, color);
+        putQuad(vc, mat, -hx, -hy, hz, color, hx, -hy, hz, color, hx, hy, hz, color, -hx, hy, hz, color);
 putQuad(vc, mat, hx, -hy, -hz, color, -hx, -hy, -hz, color, -hx, hy, -hz, color, hx, hy, -hz, color);
 putQuad(vc, mat, -hx, -hy, -hz, color, -hx, -hy, hz, color, -hx, hy, hz, color, -hx, hy, -hz, color);
 putQuad(vc, mat, hx, -hy, hz, color, hx, -hy, -hz, color, hx, hy, -hz, color, hx, hy, hz, color);
