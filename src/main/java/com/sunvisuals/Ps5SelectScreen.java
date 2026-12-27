@@ -66,11 +66,8 @@ public class Ps5SelectScreen extends Screen {
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
-
-        // Атмосферный фон в стиле PS5 (глубокий космос + фиолетово-золотое сияние)
         ctx.fillGradient(0, 0, this.width, this.height, 0xFF0A0D18, 0xFF1F122B);
 
-        // Верхняя панель PS5: Вкладки «Одиночная игра | Сетевая игра» слева, время и профиль справа
         SunFont.drawScaledText(ctx, client, "Одиночная игра", 34, 18, 1.05f, !isMultiplayerTab ? 0xFFFFFFFF : 0xFF7A8599, false);
         SunFont.drawScaledText(ctx, client, "Сетевая игра", 148, 18, 1.05f, isMultiplayerTab ? 0xFFFFFFFF : 0xFF7A8599, false);
 
@@ -78,7 +75,6 @@ public class Ps5SelectScreen extends Screen {
         String nick = SunMenus.getDisplayNickname(client);
         SunFont.drawScaledText(ctx, client, nick + "   " + clock, this.width - 34 - SunFont.getWidth(client, nick + "   " + clock), 18, 0.95f, 0xFFE6ECF5, false);
 
-        // Горизонтальная лента карточек PS5 сверху (как на 3-м фото)
         int cardY = 46;
         int startX = 34;
         int totalItems = isMultiplayerTab ? (servers.size() + 1) : (worlds.size() + 1);
@@ -91,13 +87,9 @@ public class Ps5SelectScreen extends Screen {
             if (cx > this.width - 50) break;
 
             int bg = sel ? 0xFF232A3D : 0xCC131722;
-            ctx.fill(cx, cardY, cx + size, cardY + size, bg);
+            SunRender2D.drawRoundedRect(ctx, cx, cardY, size, size, 12, bg);
             if (sel) {
-                // Белая рамка выделения PS5
-                ctx.fill(cx - 2, cardY - 2, cx + size + 2, cardY, 0xFFFFFFFF);
-                ctx.fill(cx - 2, cardY + size, cx + size + 2, cardY + size + 2, 0xFFFFFFFF);
-                ctx.fill(cx - 2, cardY, cx, cardY + size, 0xFFFFFFFF);
-                ctx.fill(cx + size, cardY, cx + size + 2, cardY + size, 0xFFFFFFFF);
+                SunRender2D.drawRoundedOutline(ctx, cx - 2, cardY - 2, size + 4, size + 4, 13, 0xFFFFFFFF);
             }
 
             String label;
@@ -114,7 +106,6 @@ public class Ps5SelectScreen extends Screen {
             }
         }
 
-        // Нижняя герой-карточка выбранного мира/сервера (крупный заголовок + кнопка «Играть» в стиле PS5)
         int heroY = this.height - 115;
         String heroTitle;
         String heroSub;
@@ -135,19 +126,18 @@ public class Ps5SelectScreen extends Screen {
         SunFont.drawScaledText(ctx, client, heroTitle, 38, heroY, 1.65f, 0xFFFFFFFF, false);
         SunFont.drawScaledText(ctx, client, heroSub, 38, heroY + 24, 0.90f, 0xFFB0B8C8, false);
 
-        // Кнопка «Играть» в стиле PS5 (овальная светлая капсула)
         int playX = 38;
         int playY = heroY + 46;
         int playW = 140;
         int playH = 26;
         boolean hovPlay = mouseX >= playX && mouseX <= playX + playW && mouseY >= playY && mouseY <= playY + playH;
 
-        ctx.fill(playX, playY, playX + playW, playY + playH, hovPlay ? 0xFFFFFFFF : 0xDDE6ECF5);
+        SunRender2D.drawRoundedRect(ctx, playX, playY, playW, playH, 13, hovPlay ? 0xFFFFFFFF : 0xDDE6ECF5);
         SunFont.drawScaledText(ctx, client, "Играть", playX + playW / 2, playY + 8, 1.05f, 0xFF0A0D18, true);
 
-        // Кнопка «Ванильный список» рядом
         int listX = playX + playW + 12;
-        ctx.fill(listX, playY, listX + 130, playY + playH, 0x66FFFFFF);
+        SunRender2D.drawRoundedRect(ctx, listX, playY, 130, playH, 13, 0x44FFFFFF);
+        SunRender2D.drawRoundedOutline(ctx, listX, playY, 130, playH, 13, 0x66FFFFFF);
         SunFont.drawScaledText(ctx, client, "Полный список", listX + 65, playY + 8, 0.90f, 0xFFFFFFFF, true);
     }
 
@@ -156,21 +146,11 @@ public class Ps5SelectScreen extends Screen {
         if (click.button() != 0 || client == null) return super.mouseClicked(click, doubled);
         double mx = click.x(), my = click.y();
 
-        // Переключение вкладок сверху
         if (my >= 10 && my <= 36) {
-            if (mx >= 30 && mx <= 135) {
-                isMultiplayerTab = false;
-                selectedIndex = 0;
-                return true;
-            }
-            if (mx >= 145 && mx <= 250) {
-                isMultiplayerTab = true;
-                selectedIndex = 0;
-                return true;
-            }
+            if (mx >= 30 && mx <= 135) { isMultiplayerTab = false; selectedIndex = 0; return true; }
+            if (mx >= 145 && mx <= 250) { isMultiplayerTab = true; selectedIndex = 0; return true; }
         }
 
-        // Клик по карточкам в ленте PS5
         int cardY = 46;
         int startX = 34;
         int totalItems = isMultiplayerTab ? (servers.size() + 1) : (worlds.size() + 1);
@@ -178,22 +158,15 @@ public class Ps5SelectScreen extends Screen {
             int size = (i == selectedIndex) ? 62 : 48;
             int cx = startX + i * 68;
             if (mx >= cx && mx <= cx + size && my >= cardY && my <= cardY + size) {
-                if (selectedIndex == i) {
-                    launchSelected();
-                } else {
-                    selectedIndex = i;
-                }
+                if (selectedIndex == i) launchSelected();
+                else selectedIndex = i;
                 return true;
             }
         }
 
-        // Кнопка «Играть» и «Полный список»
         int playX = 38;
         int playY = this.height - 69;
-        if (mx >= playX && mx <= playX + 140 && my >= playY && my <= playY + 26) {
-            launchSelected();
-            return true;
-        }
+        if (mx >= playX && mx <= playX + 140 && my >= playY && my <= playY + 26) { launchSelected(); return true; }
         int listX = playX + 152;
         if (mx >= listX && mx <= listX + 130 && my >= playY && my <= playY + 26) {
             client.setScreen(isMultiplayerTab ? new MultiplayerScreen(parent) : new SelectWorldScreen(parent));
@@ -206,42 +179,26 @@ public class Ps5SelectScreen extends Screen {
     @Override
     public boolean keyPressed(KeyInput input) {
         int totalItems = isMultiplayerTab ? (servers.size() + 1) : (worlds.size() + 1);
-        if (input.key() == GLFW.GLFW_KEY_RIGHT) {
-            selectedIndex = (selectedIndex + 1) % Math.max(1, totalItems);
-            return true;
-        }
-        if (input.key() == GLFW.GLFW_KEY_LEFT) {
-            selectedIndex = (selectedIndex - 1 + Math.max(1, totalItems)) % Math.max(1, totalItems);
-            return true;
-        }
-        if (input.key() == GLFW.GLFW_KEY_ENTER) {
-            launchSelected();
-            return true;
-        }
-        if (input.key() == GLFW.GLFW_KEY_ESCAPE && client != null) {
-            client.setScreen(parent);
-            return true;
-        }
+        if (input.key() == GLFW.GLFW_KEY_RIGHT) { selectedIndex = (selectedIndex + 1) % Math.max(1, totalItems); return true; }
+        if (input.key() == GLFW.GLFW_KEY_LEFT) { selectedIndex = (selectedIndex - 1 + Math.max(1, totalItems)) % Math.max(1, totalItems); return true; }
+        if (input.key() == GLFW.GLFW_KEY_ENTER) { launchSelected(); return true; }
+        if (input.key() == GLFW.GLFW_KEY_ESCAPE && client != null) { client.setScreen(parent); return true; }
         return super.keyPressed(input);
     }
 
     private void launchSelected() {
         if (client == null) return;
         if (selectedIndex == 0) {
-            if (isMultiplayerTab) {
-                client.setScreen(new MultiplayerScreen(this));
-            } else {
-                CreateWorldScreen.show(client, () -> client.setScreen(this));
-            }
+            if (isMultiplayerTab) client.setScreen(new MultiplayerScreen(this));
+            else CreateWorldScreen.show(client, () -> client.setScreen(this));
             return;
         }
-
         if (isMultiplayerTab && selectedIndex - 1 < servers.size()) {
             ServerInfo srv = servers.get(selectedIndex - 1);
-ConnectScreen.connect(this, client, ServerAddress.parse(srv.address), srv, false, null);
-} else if (!isMultiplayerTab && selectedIndex - 1 < worlds.size()) {
-LevelSummary w = worlds.get(selectedIndex - 1);
-client.createIntegratedServerLoader().start(w.getName(), () -> client.setScreen(this));
-}
-}
+            ConnectScreen.connect(this, client, ServerAddress.parse(srv.address), srv, false, null);
+        } else if (!isMultiplayerTab && selectedIndex - 1 < worlds.size()) {
+            LevelSummary w = worlds.get(selectedIndex - 1);
+            client.createIntegratedServerLoader().start(w.getName(), () -> client.setScreen(this));
+        }
+    }
 }
