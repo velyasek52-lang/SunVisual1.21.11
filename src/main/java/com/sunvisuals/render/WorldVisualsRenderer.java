@@ -1,11 +1,10 @@
 package com.sunvisuals.render;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.sunvisuals.core.VisualConfig;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.RenderLayers;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.util.math.MatrixStack;
@@ -17,10 +16,6 @@ import org.joml.Matrix4f;
 
 public class WorldVisualsRenderer {
 
-    /**
-     * Рендер чистого неба без полосы горизонта и белого снега на блоках без мерцания (z-fighting).
-     * Вызывать в WorldRenderEvents.AFTER_ENTITIES или в миксине неба/мира.
-     */
     public static void renderWorldVisuals(MatrixStack matrices, VertexConsumerProvider consumers, Vec3d cameraPos) {
         VisualConfig cfg = VisualConfig.INSTANCE;
         MinecraftClient client = MinecraftClient.getInstance();
@@ -35,12 +30,9 @@ public class WorldVisualsRenderer {
         }
     }
 
-    /**
-     * Полностью перекрывает полосу горизонта плавным 3D-куполом неба.
-     */
     private static void renderCleanSkyDome(MatrixStack matrices, VertexConsumerProvider consumers, int topCol, int bottomCol) {
         matrices.push();
-        VertexConsumer vc = consumers.getBuffer(RenderLayer.getDebugQuads());
+        VertexConsumer vc = consumers.getBuffer(RenderLayers.debugQuads());
         Matrix4f mat = matrices.peek().getPositionMatrix();
 
         float r = 180.0f;
@@ -48,7 +40,6 @@ public class WorldVisualsRenderer {
         int stacks = 8;
 
         for (int stack = 0; stack < stacks; stack++) {
-            // От -25 градусов ниже горизонта до +90 (зенит) — полностью закрывает линию разрыва неба
             float phi1 = MathHelper.lerp(stack / (float) stacks, -0.45f, MathHelper.HALF_PI);
             float phi2 = MathHelper.lerp((stack + 1) / (float) stacks, -0.45f, MathHelper.HALF_PI);
 
@@ -81,59 +72,46 @@ public class WorldVisualsRenderer {
         matrices.pop();
     }
 
-    /**
-     * Рисует чистый белый снег поверх верхних граней блоков вокруг игрока без z-fighting (мигания).
-     */
     private static void renderAntiFlickerWhiteSnow(MatrixStack matrices, VertexConsumerProvider consumers, World world, Vec3d cameraPos, float brightness) {
         int bVal = MathHelper.clamp((int) (brightness * 255.0f), 180, 255);
         int snowColor = (0xEE << 24) | (bVal << 16) | (bVal << 8) | bVal;
 
-        // Включаем polygonOffset, чтобы полигоны снега никогда не конфликтовали с текстурой блока снизу
-        RenderSystem.enablePolygonOffset();
-        RenderSystem.polygonOffset(-1.5f, -1.5f);
+        VertexConsumer vc = consumers.getBuffer(RenderLayers.debugQuads());
+        Matrix4f mat = matrices.peek().getPositionMatrix();
 
-        try {
-            VertexConsumer vc = consumers.getBuffer(RenderLayer.getDebugQuads());
-            Matrix4f mat = matrices.peek().getPositionMatrix();
+        int cx = MathHelper.floor(cameraPos.x);
+        int cy = MathHelper.floor(cameraPos.y);
+        int cz = MathHelper.floor(cameraPos.z);
+        int radius = 14;
 
-            int cx = MathHelper.floor(cameraPos.x);
-            int cy = MathHelper.floor(cameraPos.y);
-            int cz = MathHelper.floor(cameraPos.z);
-            int radius = 14;
+        BlockPos.Mutable pos = new BlockPos.Mutable();
+        BlockPos.Mutable above = new BlockPos.Mutable();
 
-            BlockPos.Mutable pos = new BlockPos.Mutable();
-            BlockPos.Mutable above = new BlockPos.Mutable();
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                if (dx * dx + dz * dz > radius * radius) continue;
 
-            for (int dx = -radius; dx <= radius; dx++) {
-                for (int dz = -radius; dz <= radius; dz++) {
-                    if (dx * dx + dz * dz > radius * radius) continue;
+                for (int dy = -6; dy <= 6; dy++) {
+                    pos.set(cx + dx, cy + dy, cz + dz);
+                    BlockState state = world.getBlockState(pos);
+                    if (state.isAir() || state.getBlock() == Blocks.WATER || state.getBlock() == Blocks.LAVA) continue;
+                    if (!state.isOpaqueFullCube()) continue;
 
-                    for (int dy = -6; dy <= 6; dy++) {
-                        pos.set(cx + dx, cy + dy, cz + dz);
-                        BlockState state = world.getBlockState(pos);
-                        if (state.isAir() || state.getBlock() == Blocks.WATER || state.getBlock() == Blocks.LAVA) continue;
-                        if (!state.isOpaqueFullCube()) continue;
+                    above.set(pos.getX(), pos.getY() + 1, pos.getZ());
+                    BlockState aboveState = world.getBlockState(above);
+                    if (!aboveState.isAir() && aboveState.getBlock() != Blocks.SNOW) continue;
 
-                        above.set(pos.getX(), pos.getY() + 1, pos.getZ());
-                        BlockState aboveState = world.getBlockState(above);
-                        if (!aboveState.isAir() && aboveState.getBlock() != Blocks.SNOW) continue;
+                    float yOffset = (aboveState.getBlock() == Blocks.SNOW) ? 0.130f : 0.005f;
+                    float x0 = (float) (pos.getX() - cameraPos.x);
+                    float y0 = (float) (pos.getY() + 1.0 + yOffset - cameraPos.y);
+                    float z0 = (float) (pos.getZ() - cameraPos.z);
 
-                        // Если сверху уже лежит слой ванильного снега — поднимаем выше (0.129f), иначе +0.004f над блоком
-                        float yOffset = (aboveState.getBlock() == Blocks.SNOW) ? 0.129f : 0.004f;
-                        float x0 = (float) (pos.getX() - cameraPos.x);
-                        float y0 = (float) (pos.getY() + 1.0 + yOffset - cameraPos.y);
-                        float z0 = (float) (pos.getZ() - cameraPos.z);
-
-                        putVertex(vc, mat, x0, y0, z0, snowColor);
-                        putVertex(vc, mat, x0, y0, z0 + 1.0f, snowColor);
-                        putVertex(vc, mat, x0 + 1.0f, y0, z0 + 1.0f, snowColor);
-                        putVertex(vc, mat, x0 + 1.0f, y0, z0, snowColor);
-                    }
+                    putVertex(vc, mat, x0, y0, z0, snowColor);
+                    putVertex(vc, mat, x0, y0, z0 + 1.0f, snowColor);
+                    putVertex(vc, mat, x0 + 1.0f, y0, z0 + 1.0f, snowColor);
+                    putVertex(vc, mat, x0 + 1.0f, y0, z0, snowColor);
                 }
             }
-        } finally {
-            RenderSystem.polygonOffset(0.0f, 0.0f);
-            RenderSystem.disablePolygonOffset();
         }
     }
 
