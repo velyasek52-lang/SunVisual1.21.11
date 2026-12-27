@@ -59,7 +59,7 @@ public class SunVisualsClient implements ClientModInitializer {
             }
         });
 
-        WorldRenderEvents.AFTER_TRANSLUCENT.register(context -> {
+        WorldRenderEvents.AFTER_ENTITIES.register(context -> {
             if (context.matrices() == null || context.consumers() == null) return;
             Vec3d camPos = context.worldState().cameraRenderState.pos;
 
