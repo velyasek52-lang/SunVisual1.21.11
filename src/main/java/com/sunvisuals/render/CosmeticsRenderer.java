@@ -216,6 +216,7 @@ public class CosmeticsRenderer {
         putQuad(vc, mat, -hx, hy, -hz, color, -hx, hy, hz, color, hx, hy, hz, color, hx, hy, -hz, color);
         putQuad(vc, mat, -hx, -hy, -hz, color, hx, -hy, -hz, color, hx, -hy, hz, color, -hx, -hy, hz, color);
         putQuad(vc, mat, -hx, -hy, hz, color, hx, -hy, hz, color, hx, hy, hz, color, -hx, hy, hz, color);
+Используйте код с осторожностью.
 putQuad(vc, mat, hx, -hy, -hz, color, -hx, -hy, -hz, color, -hx, hy, -hz, color, hx, hy, -hz, color);
 putQuad(vc, mat, -hx, -hy, -hz, color, -hx, -hy, hz, color, -hx, hy, hz, color, -hx, hy, -hz, color);
 putQuad(vc, mat, hx, -hy, hz, color, hx, -hy, -hz, color, hx, hy, -hz, color, hx, hy, hz, color);
