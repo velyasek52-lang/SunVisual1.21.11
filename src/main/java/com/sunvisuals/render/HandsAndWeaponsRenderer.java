@@ -200,7 +200,6 @@ public class HandsAndWeaponsRenderer {
             drawBox(matrices, consumers, 0.0f, 0.45f, 0.0f, 0.018f, 0.43f, 0.052f, bladeCol);
             drawBox(matrices, consumers, 0.0f, 0.45f, 0.0f, 0.022f, 0.39f, 0.018f, edgeCol);
             drawBox(matrices, consumers, 0.0f, 0.91f, 0.0f, 0.015f, 0.045f, 0.032f, bladeCol);
-Используйте код с осторожностью.
 drawBox(matrices, consumers, 0.0f, 0.97f, 0.0f, 0.011f, 0.035f, 0.016f, edgeCol);
 }
 }
