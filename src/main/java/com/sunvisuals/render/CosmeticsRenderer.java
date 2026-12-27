@@ -19,7 +19,6 @@ import org.joml.Vector3f;
 
 public class CosmeticsRenderer {
 
-    // === 5 КАТЕГОРИЙ × 15 ВИДОВ = 75 ПРЕДМЕТОВ КОСМЕТИКИ ===
     public static final String[] WINGS_NAMES = {
             "1. Ангельские крылья", "2. Крылья Демона", "3. Крылья Дракона", "4. Неоновые крылья", "5. Солнечные крылья",
             "6. Кристальные крылья", "7. Крылья Феникса", "8. Теневые крылья", "9. Крылья Сакуры", "10. Кибер-крылья",
@@ -38,10 +37,11 @@ public class CosmeticsRenderer {
             "11. Теневой капюшон", "12. Цилиндр", "13. Кепка Sun", "14. Лавровый венок", "15. Астро-шлем"
     };
 
-    public static final String[] PET_NAMES = {
-            "1. Мини-Солнце", "2. Claude AI", "3. DeepSeek AI", "4. Gemini AI", "5. ChatGPT AI",
-            "6. Мини-Варден", "7. Кристалл Энда", "8. Призрак", "9. Падающая Звезда", "10. Дракончик",
-            "11. Огненный Череп", "12. Боевой Дрон", "13. Котёнок", "14. Слайм", "15. Дух Огня"
+    public static final String[] AI_PET_NAMES = {
+            "1. ChatGPT AI",
+            "2. Claude AI",
+            "3. DeepSeek AI",
+            "4. Gemini AI"
     };
 
     public static final String[] CAPE_NAMES = {
@@ -51,21 +51,21 @@ public class CosmeticsRenderer {
     };
 
     private static final int[][] STYLE_PALETTES = {
-            {0xFFFFFFFF, 0xFFE0F7FA}, // 1
-            {0xFFD97757, 0xFFF4A261}, // 2 (Claude терракотово-оранжевый)
-            {0xFF1E88E5, 0xFF00E5FF}, // 3 (DeepSeek синий кит)
-            {0xFF4285F4, 0xFF9C27B0}, // 4 (Gemini сине-фиолетовая звезда)
-            {0xFF10A37F, 0xFF69F0AE}, // 5 (ChatGPT изумрудно-зелёный)
-            {0xFF06283D, 0xFF00E5FF}, // 6
-            {0xFFAA00FF, 0xFFE040FB}, // 7
-            {0xFFCFD8DC, 0xFFFFFFFF}, // 8
-            {0xFFFFD54F, 0xFFFF6F00}, // 9
-            {0xFF00E676, 0xFF00B0FF}, // 10
-            {0xFFFF3D00, 0xFFFFAB00}, // 11
-            {0xFF37474F, 0xFF00E5FF}, // 12
-            {0xFFFF80AB, 0xFFFCE4EC}, // 13
-            {0xFF76FF03, 0xFFB2FF59}, // 14
-            {0xFFFFB300, 0xFFFFF59D}  // 15
+            {0xFFFFFFFF, 0xFFE0F7FA},
+            {0xFF8E0000, 0xFFFF1744},
+            {0xFF4A148C, 0xFFD500F9},
+            {0xFF00E5FF, 0xFF2979FF},
+            {0xFFFF9E00, 0xFFFFEA00},
+            {0xFF80DEEA, 0xFFE0F7FA},
+            {0xFFFF3D00, 0xFFFFC400},
+            {0xFF14141F, 0xFF42425A},
+            {0xFFFF80AB, 0xFFFCE4EC},
+            {0xFF00E676, 0xFF00B0FF},
+            {0xFF263238, 0xFF78909C},
+            {0xFFFF4081, 0xFF7C4DFF},
+            {0xFFFFD700, 0xFFFFFFFF},
+            {0xFF651FFF, 0xFF00E5FF},
+            {0xFFFFB300, 0xFFFFF59D}
     };
 
     public static void renderAllPlayersInWorld(MatrixStack matrices, VertexConsumerProvider consumers, Vec3d cameraPos, float tickDelta) {
@@ -73,7 +73,7 @@ public class CosmeticsRenderer {
         if (client == null || client.world == null || client.player == null) return;
 
         VisualConfig cfg = VisualConfig.INSTANCE;
-        if (cfg.selectedWings == 0 && cfg.selectedHalo == 0 && cfg.selectedHat == 0 && cfg.selectedPet == 0 && cfg.selectedCape == 0) {
+        if (cfg.selectedWings == 0 && cfg.selectedHalo == 0 && cfg.selectedHat == 0 && cfg.selectedPet == 0 && cfg.selectedCape == 0 && !cfg.chinaHatEnabled) {
             return;
         }
 
@@ -118,13 +118,13 @@ public class CosmeticsRenderer {
         float bodyHeightOffset = sneaking ? -0.22f : 0.0f;
         float bodyLeanPitch = sneaking ? 28.0f : 0.0f;
 
-        // 1. ПИТОМЕЦ (включая Claude, DeepSeek, Gemini, ChatGPT)
-        if (cfg.selectedPet >= 1 && cfg.selectedPet <= 15) {
+        // 1. 4 ИИ-ПЕТА
+        if (cfg.selectedPet >= 1 && cfg.selectedPet <= 4) {
             matrices.push();
             matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-bodyYaw));
             float bob = MathHelper.sin(time * 3.2f) * 0.07f;
             matrices.translate(-0.62f, 1.48f + bodyHeightOffset + bob, 0.08f);
-            renderPetModel(matrices, consumers, cfg.selectedPet, time);
+            renderAiPetModel(matrices, consumers, cfg.selectedPet, time);
             matrices.pop();
         }
 
@@ -146,17 +146,17 @@ public class CosmeticsRenderer {
             matrices.pop();
         }
 
-        // 3. ГОЛОВА (НИМБ И ШАПКА)
-        if ((cfg.selectedHalo >= 1 && cfg.selectedHalo <= 15) || (cfg.selectedHat >= 1 && cfg.selectedHat <= 15)) {
+        // 3. ГОЛОВА (УШКИ И ШАПКИ РОВНО НА МАКУШКЕ + НИМБ + CHINA HAT)
+        if ((cfg.selectedHalo >= 1 && cfg.selectedHalo <= 15) || (cfg.selectedHat >= 1 && cfg.selectedHat <= 15) || cfg.chinaHatEnabled) {
             matrices.push();
+            // Точка шеи: 1.50f (макушка головы находится строго на +0.50f выше этой точки)
             matrices.translate(0.0f, 1.50f + bodyHeightOffset, 0.0f);
             matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-headYaw));
             matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(headPitch));
 
+            // Если надет шлем — аккуратно приподнимаем головной убор на толщину шлема
             if (cfg.autoFitHelmet && hasHelmet) {
-                matrices.translate(0.0f, 0.25f, 0.0f);
-                matrices.scale(1.24f, 1.24f, 1.24f);
-                matrices.translate(0.0f, -0.25f, 0.0f);
+                matrices.translate(0.0f, 0.055f, 0.0f);
             }
 
             if (cfg.selectedHalo >= 1 && cfg.selectedHalo <= 15) {
@@ -165,16 +165,32 @@ public class CosmeticsRenderer {
             if (cfg.selectedHat >= 1 && cfg.selectedHat <= 15) {
                 renderHatModel(matrices, consumers, cfg.selectedHat, time);
             }
+            if (cfg.chinaHatEnabled) {
+                renderChinaHat(matrices, consumers, time);
+            }
             matrices.pop();
         }
     }
 
-    public static void renderCardPreview(MatrixStack matrices, VertexConsumerProvider consumers, int category, int styleIndex) {
+    /**
+     * Превью в карточках Cosmetics:
+     * 0=Крылья, 1=Нимбы, 2=Шапки/Ушки, 3=ИИ-Петы (4 шт), 4=Плащи, 5=3D-Мечи (6 шт), 6=3D-Булавы (5 шт)
+     */
+    public static void renderCardPreview(MatrixStack matrices, VertexConsumerProvider consumers, int subTab, int styleIndex) {
+        if (subTab == 5) {
+            HandsAndWeaponsRenderer.renderWeaponCardPreview(matrices, consumers, false, styleIndex);
+            return;
+        }
+        if (subTab == 6) {
+            HandsAndWeaponsRenderer.renderWeaponCardPreview(matrices, consumers, true, styleIndex);
+            return;
+        }
+
         float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
         matrices.push();
         matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 45.0f));
 
-        switch (category) {
+        switch (subTab) {
             case 0 -> {
                 matrices.scale(0.85f, 0.85f, 0.85f);
                 renderWingsModel(matrices, consumers, styleIndex, time, false, 0.0f);
@@ -185,23 +201,88 @@ public class CosmeticsRenderer {
                 renderHaloModel(matrices, consumers, styleIndex, time);
             }
             case 2 -> {
-                matrices.translate(0.0f, -0.50f, 0.0f);
-                matrices.scale(1.5f, 1.5f, 1.5f);
-                renderHatModel(matrices, consumers, styleIndex, time);
-            }
-            case 3 -> {
-                matrices.scale(1.8f, 1.8f, 1.8f);
-                renderPetModel(matrices, consumers, styleIndex, time);
-            }
-            case 4 -> {
-                matrices.translate(0.0f, 0.45f, 0.0f);
-                matrices.scale(0.95f, 0.95f, 0.95f);
-                renderCapeModel(matrices, consumers, styleIndex, time, false, 0.1f);
-            }
-        }
-        matrices.pop();
-    }
-
+                matrices.translate(0.0f, -0.52f, 0.0f);
+matrices.scale(1.5f, 1.5f, 1.5f);
+renderHatModel(matrices, consumers, styleIndex, time);
+}
+case 3 -> {
+matrices.scale(1.9f, 1.9f, 1.9f);
+renderAiPetModel(matrices, consumers, styleIndex, time);
+}
+case 4 -> {
+matrices.translate(0.0f, 0.45f, 0.0f);
+matrices.scale(0.95f, 0.95f, 0.95f);
+renderCapeModel(matrices, consumers, styleIndex, time, false, 0.1f);
+}
+}
+matrices.pop();
+}
+/**
+* Полупрозрачная градиентная конусная шляпа China Hat над головой.
+*/
+private static void renderChinaHat(MatrixStack matrices, VertexConsumerProvider consumers, float time) {
+matrices.push();
+matrices.translate(0.0f, 0.53f, 0.0f);
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 30.0f));
+VertexConsumer vc = consumers.getBuffer(RenderLayers.debugQuads());
+Matrix4f mat = matrices.peek().getPositionMatrix();
+int segs = 28;
+float radius = 0.42f;
+float height = 0.22f;
+for (int i = 0; i < segs; i++) {
+float a1 = (i / (float) segs) * MathHelper.TAU;
+float a2 = ((i + 1) / (float) segs) * MathHelper.TAU;
+int c1 = MathHelper.hsvToArgb((i / (float) segs + time * 0.15f) % 1.0f, 0.85f, 1.0f, 165);
+int c2 = MathHelper.hsvToArgb(((i + 1) / (float) segs + time * 0.15f) % 1.0f, 0.85f, 1.0f, 165);
+int topCol = 0xCCFFFFFF;
+putQuad(vc, mat,
+0.0f, height, 0.0f, topCol,
+MathHelper.cos(a1) * radius, 0.0f, MathHelper.sin(a1) * radius, c1,
+MathHelper.cos(a2) * radius, 0.0f, MathHelper.sin(a2) * radius, c2,
+0.0f, height, 0.0f, topCol);
+}
+matrices.pop();
+}
+private static void renderAiPetModel(MatrixStack matrices, VertexConsumerProvider consumers, int style, float time) {
+matrices.push();
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 50.0f));
+if (style == 1) {
+drawBox(matrices, consumers, 0.0f, 0.0f, 0.0f, 0.085f, 0.085f, 0.085f, 0xFF10A37F);
+for (int i = 0; i < 6; i++) {
+float a = time * 2.5f + (i * MathHelper.TAU / 6.0f);
+matrices.push();
+matrices.translate(MathHelper.cos(a) * 0.145f, MathHelper.sin(a) * 0.145f, 0.0f);
+matrices.multiply(RotationAxis.POSITIVE_Z.rotation(a));
+drawBox(matrices, consumers, 0.0f, 0.0f, 0.0f, 0.055f, 0.022f, 0.04f, 0xFF69F0AE);
+matrices.pop();
+}
+} else if (style == 2) {
+drawBox(matrices, consumers, 0.0f, 0.02f, 0.0f, 0.125f, 0.095f, 0.085f, 0xFFD97757);
+drawBox(matrices, consumers, -0.15f, 0.02f, 0.0f, 0.025f, 0.04f, 0.05f, 0xFFD97757);
+drawBox(matrices, consumers, 0.15f, 0.02f, 0.0f, 0.025f, 0.04f, 0.05f, 0xFFD97757);
+drawBox(matrices, consumers, -0.08f, -0.10f, 0.03f, 0.02f, 0.03f, 0.02f, 0xFFC06042);
+drawBox(matrices, consumers, 0.08f, -0.10f, 0.03f, 0.02f, 0.03f, 0.02f, 0xFFC06042);
+drawBox(matrices, consumers, -0.08f, -0.10f, -0.03f, 0.02f, 0.03f, 0.02f, 0xFFC06042);
+drawBox(matrices, consumers, 0.08f, -0.10f, -0.03f, 0.02f, 0.03f, 0.02f, 0xFFC06042);
+drawBox(matrices, consumers, -0.05f, 0.03f, 0.088f, 0.016f, 0.025f, 0.006f, 0xFF1A1412);
+drawBox(matrices, consumers, 0.05f, 0.03f, 0.088f, 0.016f, 0.025f, 0.006f, 0xFF1A1412);
+} else if (style == 3) {
+drawBox(matrices, consumers, 0.0f, 0.0f, 0.02f, 0.125f, 0.105f, 0.135f, 0xFF1E88E5);
+drawBox(matrices, consumers, 0.0f, -0.07f, 0.02f, 0.11f, 0.035f, 0.12f, 0xFF90CAF9);
+drawBox(matrices, consumers, -0.155f, -0.03f, 0.02f, 0.035f, 0.015f, 0.055f, 0xFF1565C0);
+drawBox(matrices, consumers, 0.155f, -0.03f, 0.02f, 0.035f, 0.015f, 0.055f, 0xFF1565C0);
+drawBox(matrices, consumers, 0.0f, 0.03f, -0.155f, 0.075f, 0.045f, 0.035f, 0xFF00B0FF);
+drawBox(matrices, consumers, 0.08f, 0.02f, 0.158f, 0.022f, 0.022f, 0.006f, 0xFFFFFFFF);
+} else {
+matrices.push();
+matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(time * 25.0f));
+drawBox(matrices, consumers, 0.0f, 0.0f, 0.0f, 0.038f, 0.19f, 0.038f, 0xFF4285F4);
+drawBox(matrices, consumers, 0.0f, 0.0f, 0.0f, 0.19f, 0.038f, 0.038f, 0xFF9C27B0);
+drawBox(matrices, consumers, 0.0f, 0.0f, 0.0f, 0.085f, 0.085f, 0.055f, 0xFFE040FB);
+matrices.pop();
+}
+matrices.pop();
+}
 private static void renderWingsModel(MatrixStack matrices, VertexConsumerProvider consumers, int style, float time, boolean flying, float speed) {
 int[] pal = STYLE_PALETTES[(style - 1) % 15];
 float flapSpeed = flying ? 8.0f : (speed > 0.05f ? 4.5f : 2.2f);
@@ -280,110 +361,56 @@ matrices.pop();
 }
 matrices.pop();
 }
+/**
+* Ушки, рога и шапки сидят строго на макушке головы (y = 0.50f от основания шеи).
+*/
 private static void renderHatModel(MatrixStack matrices, VertexConsumerProvider consumers, int style, float time) {
 int[] pal = STYLE_PALETTES[(style - 1) % 15];
 matrices.push();
+// Макушка головы игрока находится строго на y = 0.50f от шеи
 matrices.translate(0.0f, 0.50f, 0.0f);
 if (style <= 3) {
-float earH = (style == 3) ? 0.24f : (style == 2 ? 0.16f : 0.12f);
+// 1-3: Ушки Кота, Лисы, Зайца — основание ушек плотно прижато к макушке (y = 0.0f..earH)
+float earH = (style == 3) ? 0.24f : (style == 2 ? 0.16f : 0.13f);
 for (int side = -1; side <= 1; side += 2) {
-drawBox(matrices, consumers, side * 0.16f, earH * 0.5f, 0.0f, 0.055f, earH * 0.5f, 0.025f, pal[0]);
-drawBox(matrices, consumers, side * 0.16f, earH * 0.45f, 0.015f, 0.03f, earH * 0.35f, 0.015f, pal[1]);
+drawBox(matrices, consumers, side * 0.16f, earH * 0.5f, 0.02f, 0.058f, earH * 0.5f, 0.025f, pal[0]);
+drawBox(matrices, consumers, side * 0.16f, earH * 0.45f, 0.035f, 0.032f, earH * 0.35f, 0.015f, pal[1]);
 }
 } else if (style == 4 || style == 5) {
+// 4-5: Рога Демона / Оленя — растут прямо из верхней части лба/макушки
 for (int side = -1; side <= 1; side += 2) {
 matrices.push();
-matrices.translate(side * 0.18f, 0.06f, 0.04f);
-matrices.multiply(RotationAxis.POSITIVE_Z.rotation(side * -0.45f));
-drawBox(matrices, consumers, 0.0f, 0.09f, 0.0f, 0.035f, 0.11f, 0.035f, pal[0]);
-matrices.translate(side * -0.03f, 0.18f, 0.03f);
-matrices.multiply(RotationAxis.POSITIVE_Z.rotation(side * 0.55f));
-drawBox(matrices, consumers, 0.0f, 0.07f, 0.0f, 0.025f, 0.09f, 0.025f, pal[1]);
+matrices.translate(side * 0.17f, 0.01f, 0.06f);
+matrices.multiply(RotationAxis.POSITIVE_Z.rotation(side * -0.42f));
+drawBox(matrices, consumers, 0.0f, 0.09f, 0.0f, 0.034f, 0.10f, 0.034f, pal[0]);
+matrices.translate(side * -0.03f, 0.17f, 0.02f);
+matrices.multiply(RotationAxis.POSITIVE_Z.rotation(side * 0.52f));
+drawBox(matrices, consumers, 0.0f, 0.07f, 0.0f, 0.024f, 0.08f, 0.024f, pal[1]);
 matrices.pop();
 }
 } else if (style == 6) {
-drawBox(matrices, consumers, 0.0f, 0.04f, 0.0f, 0.26f, 0.04f, 0.26f, pal[0]);
-drawBox(matrices, consumers, 0.0f, 0.10f, 0.0f, 0.015f, 0.04f, 0.015f, 0xFFCCCCCC);
+// 6: Шапка с пропеллером сидит прямо на голове
+drawBox(matrices, consumers, 0.0f, 0.03f, 0.0f, 0.258f, 0.035f, 0.258f, pal[0]);
+drawBox(matrices, consumers, 0.0f, 0.08f, 0.0f, 0.015f, 0.035f, 0.015f, 0xFFCCCCCC);
 matrices.push();
-matrices.translate(0.0f, 0.14f, 0.0f);
+matrices.translate(0.0f, 0.115f, 0.0f);
 matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 720.0f));
 drawBox(matrices, consumers, 0.0f, 0.0f, 0.0f, 0.22f, 0.008f, 0.025f, pal[1]);
 matrices.pop();
 } else if (style == 10) {
-drawBox(matrices, consumers, 0.0f, 0.04f, 0.0f, 0.27f, 0.025f, 0.04f, 0xFF1E1E24);
+// 10: Игровые наушники — дужка на макушке, амбушюры ровно на ушах (y = -0.25f)
+drawBox(matrices, consumers, 0.0f, 0.022f, 0.0f, 0.268f, 0.022f, 0.042f, 0xFF1E1E24);
 for (int side = -1; side <= 1; side += 2) {
-drawBox(matrices, consumers, side * 0.28f, -0.22f, 0.0f, 0.04f, 0.11f, 0.10f, 0xFF1E1E24);
-drawBox(matrices, consumers, side * 0.31f, -0.22f, 0.0f, 0.015f, 0.07f, 0.07f, pal[0]);
+drawBox(matrices, consumers, side * 0.268f, -0.12f, 0.0f, 0.016f, 0.12f, 0.025f, 0xFF1E1E24);
+drawBox(matrices, consumers, side * 0.275f, -0.25f, 0.0f, 0.038f, 0.10f, 0.095f, 0xFF1E1E24);
+drawBox(matrices, consumers, side * 0.305f, -0.25f, 0.0f, 0.014f, 0.065f, 0.065f, pal[0]);
 }
 } else {
-drawBox(matrices, consumers, 0.0f, 0.03f, 0.0f, 0.27f, 0.035f, 0.27f, pal[0]);
-float topH = (style == 8 || style == 9 || style == 12) ? 0.16f : 0.07f;
+// Все остальные головные уборы плотно посажены на макушку (y = 0.0f)
+drawBox(matrices, consumers, 0.0f, 0.028f, 0.0f, 0.262f, 0.030f, 0.262f, pal[0]);
+float topH = (style == 8 || style == 9 || style == 12) ? 0.15f : 0.065f;
 float topW = (style == 9) ? 0.14f : 0.21f;
-drawBox(matrices, consumers, 0.0f, 0.05f + topH * 0.5f, 0.0f, topW, topH * 0.5f, topW, pal[1]);
-}
-matrices.pop();
-}
-// =========================================================================
-// 4. 15 ВИДОВ ПИТОМЦЕВ (ВКЛЮЧАЯ CLAUDE, DEEPSEEK, GEMINI, CHATGPT!)
-// =========================================================================
-private static void renderPetModel(MatrixStack matrices, VertexConsumerProvider consumers, int style, float time) {
-int[] pal = STYLE_PALETTES[(style - 1) % 15];
-matrices.push();
-matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 55.0f));
-if (style == 2) {
-// 2. CLAUDE AI (терракотовый корпус + фирменная солнечная звёздочка-искра на лице)
-drawBox(matrices, consumers, 0.0f, 0.0f, 0.0f, 0.12f, 0.12f, 0.10f, 0xFFD97757);
-for (int r = 0; r < 4; r++) {
-matrices.push();
-matrices.translate(0.0f, 0.0f, 0.105f);
-matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(r * 45.0f + time * 40.0f));
-drawBox(matrices, consumers, 0.0f, 0.0f, 0.0f, 0.08f, 0.014f, 0.01f, 0xFFFFF8E7);
-matrices.pop();
-}
-} else if (style == 3) {
-// 3. DEEPSEEK AI (синий корпус кита с плавниками и голубым визором)
-drawBox(matrices, consumers, 0.0f, 0.0f, 0.0f, 0.13f, 0.10f, 0.14f, 0xFF1565C0);
-drawBox(matrices, consumers, 0.0f, 0.02f, 0.142f, 0.08f, 0.03f, 0.01f, 0xFF00E5FF);
-// Плавники и хвост
-drawBox(matrices, consumers, -0.16f, -0.02f, 0.0f, 0.04f, 0.015f, 0.06f, 0xFF00B0FF);
-drawBox(matrices, consumers, 0.16f, -0.02f, 0.0f, 0.04f, 0.015f, 0.06f, 0xFF00B0FF);
-drawBox(matrices, consumers, 0.0f, 0.04f, -0.17f, 0.07f, 0.04f, 0.03f, 0xFF00E5FF);
-} else if (style == 4) {
-// 4. GEMINI AI (четырёхконечная градиентная звезда Gemini с вращающимися искрами)
-matrices.push();
-matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(time * 35.0f));
-drawBox(matrices, consumers, 0.0f, 0.0f, 0.0f, 0.045f, 0.18f, 0.045f, 0xFF4285F4);
-drawBox(matrices, consumers, 0.0f, 0.0f, 0.0f, 0.18f, 0.045f, 0.045f, 0xFF9C27B0);
-drawBox(matrices, consumers, 0.0f, 0.0f, 0.0f, 0.09f, 0.09f, 0.06f, 0xFFE040FB);
-matrices.pop();
-} else if (style == 5) {
-// 5. CHATGPT AI (изумрудно-зелёный узел OpenAI с вращающимися лепестками-кольцами)
-drawBox(matrices, consumers, 0.0f, 0.0f, 0.0f, 0.09f, 0.09f, 0.09f, 0xFF10A37F);
-for (int i = 0; i < 6; i++) {
-float a = time * 2.5f + (i * MathHelper.TAU / 6.0f);
-matrices.push();
-matrices.translate(MathHelper.cos(a) * 0.14f, MathHelper.sin(a) * 0.14f, 0.0f);
-matrices.multiply(RotationAxis.POSITIVE_Z.rotation(a));
-drawBox(matrices, consumers, 0.0f, 0.0f, 0.0f, 0.055f, 0.022f, 0.04f, 0xFF69F0AE);
-matrices.pop();
-}
-} else {
-// Остальные питомцы (Мини-Солнце, Мини-Варден, Кристалл Энда и т.д.)
-drawBox(matrices, consumers, 0.0f, 0.0f, 0.0f, 0.11f, 0.11f, 0.11f, pal[0]);
-drawBox(matrices, consumers, -0.045f, 0.02f, 0.112f, 0.02f, 0.025f, 0.008f, 0xFF000000);
-drawBox(matrices, consumers, 0.045f, 0.02f, 0.112f, 0.02f, 0.025f, 0.008f, 0xFF000000);
-if (style == 1 || style == 9 || style == 12) {
-for (int i = 0; i < 4; i++) {
-float a = time * 3.0f + i * MathHelper.HALF_PI;
-drawBox(matrices, consumers, MathHelper.cos(a) * 0.20f, 0.0f, MathHelper.sin(a) * 0.20f, 0.03f, 0.03f, 0.03f, pal[1]);
-}
-} else if (style == 6) {
-// Рога мини-Вардена
-drawBox(matrices, consumers, -0.14f, 0.11f, 0.0f, 0.03f, 0.07f, 0.02f, 0xFF00E5FF);
-drawBox(matrices, consumers, 0.14f, 0.11f, 0.0f, 0.03f, 0.07f, 0.02f, 0xFF00E5FF);
-} else {
-drawBox(matrices, consumers, 0.0f, 0.13f, 0.0f, 0.07f, 0.025f, 0.07f, pal[1]);
-}
+drawBox(matrices, consumers, 0.0f, 0.055f + topH * 0.5f, 0.0f, topW, topH * 0.5f, topW, pal[1]);
 }
 matrices.pop();
 }
