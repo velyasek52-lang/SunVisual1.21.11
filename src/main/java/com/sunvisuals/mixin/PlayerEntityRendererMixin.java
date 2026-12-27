@@ -1,8 +1,10 @@
 package com.sunvisuals.mixin;
 
 import com.sunvisuals.render.CosmeticsRenderer;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.render.command.OrderedRenderCommandQueue;
 import net.minecraft.client.render.entity.EntityRendererFactory;
 import net.minecraft.client.render.entity.LivingEntityRenderer;
 import net.minecraft.client.render.entity.PlayerEntityRenderer;
@@ -26,8 +28,10 @@ public abstract class PlayerEntityRendererMixin extends LivingEntityRenderer<Abs
     private void onInit(EntityRendererFactory.Context ctx, boolean slim, CallbackInfo ci) {
         this.addFeature(new FeatureRenderer<>(this) {
             @Override
-            public void render(MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, PlayerEntityRenderState state, float limbAngle, float limbDistance) {
-                CosmeticsRenderer.renderOnPlayer(matrices, vertexConsumers, state, this.getContextModel(), null);
+            public void render(MatrixStack matrices, OrderedRenderCommandQueue queue, int light, PlayerEntityRenderState state, float limbAngle, float limbDistance) {
+                VertexConsumerProvider.Immediate consumers = MinecraftClient.getInstance().getBufferBuilders().getEntityVertexConsumers();
+                CosmeticsRenderer.renderOnPlayer(matrices, consumers, state, this.getContextModel(), null);
+                consumers.draw();
             }
         });
     }
