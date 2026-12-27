@@ -75,6 +75,11 @@ public class VisualConfig {
     public int accentColor = 0xFFFF9E00;
 
     public static void load() {
+            // === 8. Kill Phrases (Фразы после убийства) ===
+    public boolean killPhrasesEnabled = true;
+    public boolean killPhrasesSendToChat = false; // false = показывать красивым баннером на экране, true = писать в чат
+    public int selectedPhraseIndex = 0; // 0 = случайная из списка, 1..N = конкретная, или своя
+    public String customKillPhrase = "Свет придаёт мне силу! Короля не убить.";
         try {
             if (Files.exists(CONFIG_PATH)) {
                 try (Reader reader = Files.newBufferedReader(CONFIG_PATH)) {
