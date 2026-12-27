@@ -15,40 +15,63 @@ public class VisualConfig {
 
     public static VisualConfig INSTANCE = new VisualConfig();
 
-    // === 1. Килл-эффекты (1..16, где 16 = Warden) ===
+    // === 1. Килл-эффекты (1..16, русские названия, дубль жертвы, Шахед и Варден) ===
     public boolean killEffectsEnabled = true;
-    public int killEffectId = 16;
+    public int killEffectId = 15; // 15 = Удар Шахеда, 16 = Захват Вардена
     public float killEffectScale = 1.0f;
-    public int killEffectColor = 0xFF00E5FF;
+    public int killEffectColor = 0xFFFF9E00;
 
-    // === 2. Косметика на игроке ===
-    public boolean wingsEnabled = true;
-    public int wingsStyle = 1;
-    public int wingsColorPrimary = 0xFFFFB700;
-    public int wingsColorSecondary = 0xFFFF5500;
-    public float wingsScale = 1.0f;
-
-    public boolean haloEnabled = true;
-    public int haloColor = 0xFFFFD700;
-    public boolean hatEnabled = false;
+    // === 2. Косметика (5 категорий по 15 видов = 75 штук, 0 = выкл, 1..15 = вид) ===
+    public int selectedWings = 1;
+    public int selectedHalo = 1;
+    public int selectedHat = 0;
+    public int selectedPet = 1;
+    public int selectedCape = 0;
     public boolean autoFitHelmet = true;
-    public boolean capeEnabled = true;
+    public int cosmeticPrimaryColor = 0xFFFF9E00;
+    public int cosmeticSecondaryColor = 0xFFFF3D00;
 
-    // === 3. Мир (небо и снег) ===
-    public boolean cleanSkyEnabled = true;
-    public int skyTopColor = 0xFF1A2A6C;
-    public int skyBottomColor = 0xFFB21F1F;
+    // === 3. 3D-Руки (как в Punchy) + Кастом Меч и Булава ===
+    public boolean punchyHandsEnabled = true;
+    public float handOffsetX = 0.08f;
+    public float handOffsetY = -0.05f;
+    public float handOffsetZ = -0.10f;
+    public float handScale = 1.0f;
+    public float swingSpeed = 1.15f;
 
+    public int customSwordStyle = 1; // 0 = Ваниль, 1..6 = Кастом 3D-мечи
+    public int customMaceStyle = 1;  // 0 = Ваниль, 1..5 = Кастом 3D-булавы
+
+    // === 4. TargetESP ===
+    public boolean targetEspEnabled = true;
+    public int targetEspMode = 1; // 1 = Кольцо, 2 = Призраки, 3 = Ромб
+    public int targetEspColor = 0xFFFF9E00;
+
+    // === 5. Атмосфера и Мир (Небо, Снег на всю карту, Время, Погода, Туман) ===
+    public boolean customSkyEnabled = true;
+    public int skyPreset = 1; // 1 = Закат Солнца, 2 = Глубокий Космос, 3 = Киберпанк, 4 = Северное Сияние, 5 = Ночь
     public boolean whiteSnowEnabled = true;
-    public float snowBrightness = 1.0f;
+    public int snowRadius = 64; // Радиус снега по карте (32..96 блоков)
+    public boolean snowfallParticles = true; // Падающий снег в атмосфере
 
-    // === 4. Медиа и HUD ===
+    public boolean customTimeEnabled = false;
+    public long customWorldTime = 13000L; // Закат/ночь
+    public boolean customFogEnabled = true;
+    public int customFogColor = 0xFF1A1423;
+    public float fogDistanceMultiplier = 1.2f;
+    public boolean fullbrightEnabled = false;
+
+    // === 6. Медиа (Dynamic Island и World Lyrics) ===
     public boolean dynamicIslandEnabled = true;
     public boolean worldLyricsEnabled = true;
     public float lyricsScale = 1.0f;
 
-    // === 5. Интерфейс и загрузка ===
+    // === 7. Интерфейс, Main Menu, PS5-меню и загрузка ===
     public boolean customSplashEnabled = true;
+    public boolean pressAnyKeyEnabled = true;
+    public boolean customMainMenuEnabled = true;
+    public boolean ps5MenusEnabled = true;
+    public String customAccountName = "";
     public int accentColor = 0xFFFF9E00;
 
     public static void load() {
