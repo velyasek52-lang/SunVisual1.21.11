@@ -297,7 +297,7 @@ long now = System.currentTimeMillis();
 VertexConsumer vc = consumers.getBuffer(RenderLayers.debugQuads());
 Iterator it = JUMP_WAVES.iterator();
 while (it.hasNext()) {
-JumpWave w = it.next();
+            JumpWave w = (JumpWave) it.next();
 long age = now - w.startMs;
 if (age >= 1100L) {
 it.remove();
@@ -350,7 +350,7 @@ VertexConsumer vc = consumers.getBuffer(RenderLayers.debugQuads());
 Matrix4f mat = matrices.peek().getPositionMatrix();
 Iterator sIt = HIT_SPARKS.iterator();
 while (sIt.hasNext()) {
-HitSpark s = sIt.next();
+            HitSpark s = (HitSpark) sIt.next();
 long age = now - s.startMs;
 if (age >= 650L) {
 sIt.remove();
@@ -364,7 +364,7 @@ drawCube(vc, mat, (float) sx, (float) sy, (float) sz, 0.045f * (1.0f - p * 0.5f)
 }
 Iterator dIt = DAMAGE_POPUPS.iterator();
 while (dIt.hasNext()) {
-DamagePopup d = dIt.next();
+            DamagePopup d = (DamagePopup) dIt.next();
 long age = now - d.startMs;
 if (age >= 950L) {
 dIt.remove();
