@@ -2,7 +2,12 @@
   "required": true,
   "package": "com.sunvisuals.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": [],
+  "client": [
+    "TitleScreenMixin",
+    "SplashOverlayMixin",
+    "InGameHudMixin",
+    "HeldItemRendererMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }
