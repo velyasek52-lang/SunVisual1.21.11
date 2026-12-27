@@ -17,6 +17,14 @@ public class SunMenus {
     public static boolean splashCompletedOnce = false;
     public static boolean pressAnyKeyPassed = false;
 
+    private static final String[] ASCII_SUN = {
+            "        \\   |   /        ",
+            "      .  - * -  .      ",
+            "   --  (   ☀   )  --   ",
+            "      '  - * -  '      ",
+            "        /   |   \\        "
+    };
+
     public static String getDisplayNickname(MinecraftClient client) {
         if (VisualConfig.INSTANCE.customAccountName != null && !VisualConfig.INSTANCE.customAccountName.isBlank()) {
             return VisualConfig.INSTANCE.customAccountName.trim();
@@ -27,10 +35,6 @@ public class SunMenus {
         return "Player";
     }
 
-    /**
-     * Кастомная загрузка (как на 5-м фото):
-     * БЕЗ логотипа — атмосферный закатный пейзаж и золотая надпись «Здравствуйте, <Ник>».
-     */
     public static void renderCustomSplash(DrawContext ctx, int width, int height, float progress, float alpha) {
         MinecraftClient client = MinecraftClient.getInstance();
         int a = MathHelper.clamp((int) (alpha * 255.0f), 0, 255);
@@ -60,9 +64,6 @@ public class SunMenus {
         }
     }
 
-    /**
-     * Экран «PRESS ANY KEY» — БЕЗ надписи «Здравствуйте, Ник».
-     */
     public static class PressAnyKeyScreen extends Screen {
         public PressAnyKeyScreen() {
             super(Text.literal("Press Any Key"));
@@ -98,12 +99,6 @@ public class SunMenus {
         }
     }
 
-    /**
-     * Скруглённое Main Menu:
-     * - Убрана кнопка «Визуалы (ClickGUI)»
-     * - Добавлена кнопка «Customization» (превью и выбор кастомных фонов меню)
-     * - Все кнопки со скруглениями (SunRender2D)
-     */
     public static class SunMainMenuScreen extends Screen {
         private static final String[] TOP_BUTTONS = {
                 "Одиночная игра",
@@ -120,11 +115,18 @@ public class SunMenus {
             float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
             int splitX = (int) (this.width * 0.64f);
 
-            // Левая часть: выбранный кастомный фон из Customization + светящееся пиксельное солнце
             renderPresetBackground(ctx, splitX, this.height, VisualConfig.INSTANCE.mainMenuBackgroundId, 255);
-            renderPixelMatrixSun(ctx, splitX / 2, this.height / 2, time);
 
-            // Правая панель со скруглёнными кнопками
+            // ASCII-солнце в левой части главного меню
+            int artCx = splitX / 2;
+            int artCy = this.height / 2 - 28;
+            float pulse = 0.78f + 0.22f * MathHelper.sin(time * 2.5f);
+            int sunAlpha = MathHelper.clamp((int) (pulse * 255.0f), 140, 255);
+            for (int i = 0; i < ASCII_SUN.length; i++) {
+                int lineCol = (i == 2) ? ((sunAlpha << 24) | 0xFFFFF59D) : ((sunAlpha << 24) | 0xFFFFB300);
+                SunFont.drawScaledText(ctx, client, ASCII_SUN[i], artCx, artCy + i * 14, 1.25f, lineCol, true);
+            }
+
             ctx.fill(splitX, 0, this.width, this.height, 0xF20D0F14);
             ctx.fill(splitX, 0, splitX + 1, this.height, 0x22FFFFFF);
 
@@ -203,63 +205,37 @@ public class SunMenus {
             }
             return super.mouseClicked(click, doubled);
         }
+    }
 
-        private void renderPixelMatrixSun(DrawContext ctx, int cx, int cy, float time) {
-            int grid = 15;
-            int step = 7;
-            float pulse = 0.85f + 0.15f * MathHelper.sin(time * 2.5f);
+    public static class BackgroundCustomizationScreen extends Screen {
+        private final Screen parent;
+        private static final String[] BG_NAMES = {
+                "1. Солнечный Закат",
+                "2. Глубокий Космос",
+                "3. Киберпанк Неон",
+                "4. Изумрудное Сияние"
+        };
 
-            for (int gx = -grid; gx <= grid; gx++) {
-                for (int gy = -grid; gy <= grid; gy++) {
-                    float dist = MathHelper.sqrt(gx * gx + gy * gy);
-                    boolean onCross = (Math.abs(gx) <= 1 && Math.abs(gy) <= 13) || (Math.abs(gy) <= 1 && Math.abs(gx) <= 13);
-                    boolean onDiag = (Math.abs(Math.abs(gx) - Math.abs(gy)) <= 1 && dist <= 10.5f);
-                    boolean onCore = dist <= 5.5f;
+        public BackgroundCustomizationScreen(Screen parent) {
+            super(Text.literal("Customization"));
+            this.parent = parent;
+        }
 
-                    if (onCore || onCross || onDiag) {
-                        float glow = MathHelper.clamp(1.0f - dist / 15.0f, 0.2f, 1.0f) * pulse;
-                        int alpha = (int) (glow * 240);
-int col = (alpha << 24) | (dist < 5.0f ? 0xFFFFF59D : 0xFFFF9E00);
-int px = cx + gx * step;
-int py = cy + gy * step;
-ctx.fill(px - 2, py - 2, px + 3, py + 3, col);
-}
-}
-}
-}
-}
-/**
-* Экран «Customization» — превью и выбор кастомного фона главного меню.
-*/
-public static class BackgroundCustomizationScreen extends Screen {
-private final Screen parent;
-private static final String[] BG_NAMES = {
-"1. Солнечный Закат (Горы и Озеро)",
-"2. Глубокий Космос",
-"3. Киберпанк Неон",
-"4. Изумрудное Сияние"
-};
-public BackgroundCustomizationScreen(Screen parent) {
-super(Text.literal("Customization"));
-this.parent = parent;
-}
-@Override
-public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-int sel = VisualConfig.INSTANCE.mainMenuBackgroundId;
-renderPresetBackground(ctx, this.width, this.height, sel, 255);
+        @Override
+        public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+            int sel = VisualConfig.INSTANCE.mainMenuBackgroundId;
+            renderPresetBackground(ctx, this.width, this.height, sel, 255);
 int boxW = 360, boxH = 220;
 int bx = (this.width - boxW) / 2;
 int by = (this.height - boxH) / 2;
 SunRender2D.drawRoundedRect(ctx, bx, by, boxW, boxH, 12, 0xE60B0D14);
 SunRender2D.drawRoundedOutline(ctx, bx, by, boxW, boxH, 12, VisualConfig.INSTANCE.accentColor);
 SunFont.drawScaledText(ctx, client, "CUSTOMIZATION — КАСТОМНЫЙ ФОН", bx + boxW / 2, by + 14, 1.10f, 0xFFFFFFFF, true);
-// Карточки 2x2 с живым превью каждого фона
 int cardW = 160, cardH = 64;
 for (int i = 0; i < 4; i++) {
 int cx = bx + 14 + (i % 2) * (cardW + 12);
 int cy = by + 40 + (i / 2) * (cardH + 10);
 boolean active = (sel == i + 1);
-// Мини-превью фона внутри карточки
 ctx.enableScissor(cx + 2, cy + 2, cx + cardW - 2, cy + cardH - 2);
 renderPresetBackground(ctx, cx + cardW, cy + cardH, i + 1, 255);
 ctx.disableScissor();
@@ -267,8 +243,7 @@ SunRender2D.drawRoundedOutline(ctx, cx, cy, cardW, cardH, 8, active ? 0xFFFFD54F
 SunRender2D.drawRoundedRect(ctx, cx + 4, cy + cardH - 18, cardW - 8, 14, 4, 0xCC0B0D14);
 SunFont.drawScaledText(ctx, client, BG_NAMES[i], cx + cardW / 2, cy + cardH - 14, 0.72f, active ? 0xFFFFD54F : 0xFFFFFFFF, true);
 }
-// Кнопка «Готово»
-int doneW = 120, doneH = 22;
+int doneW = 130, doneH = 22;
 int dx = bx + (boxW - doneW) / 2;
 int dy = by + boxH - 30;
 SunRender2D.drawRoundedRect(ctx, dx, dy, doneW, doneH, 7, 0xFF1F2536);
@@ -292,7 +267,7 @@ VisualConfig.save();
 return true;
 }
 }
-int doneW = 120, doneH = 22;
+int doneW = 130, doneH = 22;
 int dx = bx + (boxW - doneW) / 2;
 int dy = by + boxH - 30;
 if (isHov(mx, my, dx, dy, doneW, doneH)) {
@@ -302,19 +277,15 @@ return true;
 return super.mouseClicked(click, doubled);
 }
 }
-/**
-* Рисует атмосферные фоны (1 = тёплый закат над горами и водой как на 5-м фото, 2..4 = другие темы).
-*/
 public static void renderPresetBackground(DrawContext ctx, int w, int h, int preset, int alpha) {
 int top, bot, sunCol;
 switch (preset) {
 case 2 -> { top = 0x050714; bot = 0x24173D; sunCol = 0x90CAF9; }
 case 3 -> { top = 0x120326; bot = 0x8E1454; sunCol = 0xFF4081; }
 case 4 -> { top = 0x04161E; bot = 0x0D4D3B; sunCol = 0x69F0AE; }
-default -> { top = 0x2B1538; bot = 0xD95B26; sunCol = 0xFFFFB300; } // Закат как на 5-м фото
+default -> { top = 0x2B1538; bot = 0xD95B26; sunCol = 0xFFFFB300; }
 }
 ctx.fillGradient(0, 0, w, h, (alpha << 24) | top, (alpha << 24) | bot);
-// Мягкое солнце на горизонте и силуэты гор
 int sunX = (int) (w * 0.72f);
 int sunY = (int) (h * 0.46f);
 drawFilledCircle(ctx, sunX, sunY, 55.0f, (Math.min(alpha, 45) << 24) | sunCol);
