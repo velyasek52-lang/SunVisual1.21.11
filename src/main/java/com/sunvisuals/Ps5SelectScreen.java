@@ -10,6 +10,7 @@ import net.minecraft.client.gui.screen.world.CreateWorldScreen;
 import net.minecraft.client.gui.screen.world.SelectWorldScreen;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.network.MultiplayerServerListPinger;
+import net.minecraft.client.network.NetworkingBackend;
 import net.minecraft.client.network.ServerAddress;
 import net.minecraft.client.network.ServerInfo;
 import net.minecraft.client.option.ServerList;
@@ -60,7 +61,6 @@ public class Ps5SelectScreen extends Screen {
     public void tick() {
         super.tick();
         pinger.tick();
-        // Подхватываем иконки серверов, как только фоновый пинг их скачал
         for (int i = 0; i < servers.size(); i++) {
             registerServerFavicon(servers.get(i), i);
         }
@@ -96,7 +96,7 @@ public class Ps5SelectScreen extends Screen {
                 if (srv.getFavicon() == null) {
                     new Thread(() -> {
                         try {
-                            pinger.add(srv, () -> {}, () -> {});
+                            pinger.add(srv, () -> {}, () -> {}, NetworkingBackend.remote(client.options.shouldUseNativeTransport()));
                         } catch (Exception ignored) {
                         }
                     }, "SunVisuals-Ping-" + i).start();
@@ -144,7 +144,6 @@ public class Ps5SelectScreen extends Screen {
 
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        // Твой кастомный фон sunvisuals_bg.gif с мягким затемнением для читаемости
         SunAnimatedBg.render(ctx, this.width, this.height, 255);
         ctx.fill(0, 0, this.width, this.height, 0x88080A12);
 
@@ -160,7 +159,6 @@ public class Ps5SelectScreen extends Screen {
         int totalItems = isMultiplayerTab ? (servers.size() + 1) : (worlds.size() + 1);
         selectedIndex = MathHelper.clamp(selectedIndex, 0, Math.max(0, totalItems - 1));
 
-        // Плавная 60+ FPS интерполяция горизонтальной прокрутки ленты PS5
         float targetScroll = Math.max(0, selectedIndex - 2) * 70.0f;
         smoothScrollX = MathHelper.lerp(0.18f, smoothScrollX, targetScroll);
 
@@ -222,14 +220,17 @@ public class Ps5SelectScreen extends Screen {
             heroTitle = w.getDisplayName();
             heroSub = "Папка: " + w.getName();
         }
-SunFont.drawScaledText(ctx, client, heroTitle, 38, heroY, 1.65f, 0xFFFFFFFF, false);
-SunFont.drawScaledText(ctx, client, heroSub, 38, heroY + 24, 0.90f, 0xFFB0B8C8, false);
-int playX = 38;
-int playY = heroY + 46;
-int playW = 140;
-int playH = 26;
-boolean hovPlay = mouseX >= playX && mouseX <= playX + playW && mouseY >= playY && mouseY <= playY + playH;
-SunRender2D.drawRoundedRect(ctx, playX, playY, playW, playH, 13, hovPlay ? 0xFFFFFFFF : 0xDDE6ECF5);
+
+        SunFont.drawScaledText(ctx, client, heroTitle, 38, heroY, 1.65f, 0xFFFFFFFF, false);
+        SunFont.drawScaledText(ctx, client, heroSub, 38, heroY + 24, 0.90f, 0xFFB0B8C8, false);
+
+        int playX = 38;
+        int playY = heroY + 46;
+        int playW = 140;
+        int playH = 26;
+        boolean hovPlay = mouseX >= playX && mouseX <= playX + playW && mouseY >= playY && mouseY <= playY + playH;
+
+        SunRender2D.drawRoundedRect(ctx, playX, playY, playW, playH, 13, hovPlay ? 0xFFFFFFFF : 0xDDE6ECF5);
 SunFont.drawScaledText(ctx, client, "Играть", playX + playW / 2, playY + 8, 1.05f, 0xFF0A0D18, true);
 int listX = playX + playW + 12;
 SunRender2D.drawRoundedRect(ctx, listX, playY, 130, playH, 13, 0x44FFFFFF);
