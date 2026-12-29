@@ -194,3 +194,217 @@ public class HandsAndWeaponsRenderer {
 
         boolean isMace = stack.isOf(Items.MACE);
         if (swingProgress > 0.0f) {
+applySwingAnimation(matrices, side, swingProgress, cfg.swingAnimationMode, isMace);
+}
+if (!isMace && stack.isIn(ItemTags.SWORDS) && cfg.customSwordStyle > 0) {
+drawLivingSword3D(matrices, consumers, cfg.customSwordStyle, time);
+} else if (isMace && cfg.customMaceStyle > 0) {
+drawTexturedMace3D(matrices, consumers, cfg.customMaceStyle, time);
+}
+matrices.pop();
+}
+public static void renderWeaponCardPreview(MatrixStack matrices, VertexConsumerProvider consumers, boolean isMace, int style) {
+float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
+matrices.push();
+matrices.translate(0.0f, -0.22f, 0.0f);
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 55.0f));
+matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(-25.0f));
+matrices.scale(1.15f, 1.15f, 1.15f);
+if (isMace) {
+drawTexturedMace3D(matrices, consumers, style, time);
+} else {
+drawLivingSword3D(matrices, consumers, style, time);
+}
+matrices.pop();
+}
+/**
+* 20 «Живых» 3D-Мечей с шейдерным свечением (RenderLayers.lightning()), вращающимися элементами, крыльями и др.
+*/
+public static void drawLivingSword3D(MatrixStack matrices, VertexConsumerProvider consumers, int style, float time) {
+int s = MathHelper.clamp(style, 1, 20);
+int[] palette = getSwordPalette(s);
+int mainCol = palette[0];
+int glowCol = palette[1];
+Identifier bladeTex = switch (s % 6) {
+case 2 -> TEX_IRON;
+case 3 -> TEX_AMETHYST;
+case 4 -> TEX_DIAMOND;
+case 5 -> TEX_EMERALD;
+default -> TEX_GOLD;
+};
+VertexConsumer hiltVc = consumers.getBuffer(RenderLayers.entityCutoutNoCull(s == 3 || s == 5 || s == 17 ? TEX_OBSIDIAN : TEX_NETHERITE));
+VertexConsumer bladeVc = consumers.getBuffer(RenderLayers.entityCutoutNoCull(bladeTex));
+VertexConsumer glowVc = consumers.getBuffer(RenderLayers.lightning());
+// 1. Рукоять + живое пульсирующее навершие
+drawTexturedBox(matrices, hiltVc, 0.0f, -0.14f, 0.0f, 0.022f, 0.14f, 0.022f, 0xFFFFFFFF);
+drawShaderBox(matrices, glowVc, 0.0f, -0.08f, 0.0f, 0.026f, 0.014f, 0.026f, glowCol);
+drawShaderBox(matrices, glowVc, 0.0f, -0.18f, 0.0f, 0.026f, 0.014f, 0.026f, glowCol);
+drawShaderBox(matrices, glowVc, 0.0f, -0.29f, 0.0f, 0.036f, 0.026f, 0.036f, glowCol);
+// 2. Уникальная «живая» механика для каждого из 20 мечей!
+if (s == 2 || s == 7) {
+// Катана / Неоновая Катана: вращающаяся цуба + острая стальная полоса с неоновой кромкой
+drawTexturedBox(matrices, bladeVc, 0.0f, 0.01f, 0.0f, 0.075f, 0.014f, 0.075f, mainCol);
+drawTexturedBox(matrices, bladeVc, 0.0f, 0.56f, 0.0f, 0.010f, 0.54f, 0.026f, mainCol);
+drawShaderBox(matrices, glowVc, 0.0f, 0.56f, -0.016f, 0.008f, 0.54f, 0.010f, glowCol);
+drawShaderBox(matrices, glowVc, 0.0f, 1.12f, -0.008f, 0.007f, 0.035f, 0.014f, glowCol);
+return;
+}
+if (s == 3 || s == 17) {
+// Магическая Коса / Теневой Жнец: вращающийся кристалл в сочленении + изогнутое лезвие
+drawTexturedBox(matrices, hiltVc, 0.0f, 0.46f, 0.0f, 0.018f, 0.54f, 0.018f, 0xFFFFFFFF);
+matrices.push();
+matrices.translate(0.0f, 0.94f, 0.02f);
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 180.0f));
+matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(45.0f));
+drawShaderBox(matrices, glowVc, 0.0f, 0.0f, 0.0f, 0.042f, 0.042f, 0.042f, glowCol);
+matrices.pop();
+drawTexturedBox(matrices, bladeVc, 0.0f, 0.94f, -0.24f, 0.012f, 0.055f, 0.30f, mainCol);
+drawShaderBox(matrices, glowVc, 0.0f, 0.86f, -0.50f, 0.010f, 0.045f, 0.13f, glowCol);
+return;
+}
+if (s == 5 || s == 20) {
+// Чёрная Дыра / Космический Разлом: парящий клинок из осколков + вращающийся аккреционный диск в гарде
+matrices.push();
+matrices.translate(0.0f, 0.02f, 0.0f);
+matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(time * 240.0f));
+drawShaderBox(matrices, glowVc, 0.0f, 0.0f, 0.0f, 0.13f, 0.13f, 0.02f, glowCol);
+matrices.pop();
+drawTexturedBox(matrices, hiltVc, 0.0f, 0.02f, 0.0f, 0.06f, 0.06f, 0.04f, 0xFF050508);
+for (int seg = 0; seg < 4; seg++) {
+float hover = MathHelper.sin(time * 5.0f + seg) * 0.018f;
+float yPos = 0.22f + seg * 0.21f + hover;
+float w = 0.052f - seg * 0.008f;
+drawTexturedBox(matrices, bladeVc, 0.0f, yPos, 0.0f, 0.016f, 0.08f, w, mainCol);
+drawShaderBox(matrices, glowVc, 0.0f, yPos, 0.0f, 0.020f, 0.06f, w * 0.45f, glowCol);
+}
+return;
+}
+if (s == 6 || s == 18) {
+// Крылья Бабочки / Золотой Феникс: живые машущие крылья на гарде меча!
+float flap = MathHelper.sin(time * 8.0f) * 28.0f;
+for (int side = -1; side <= 1; side += 2) {
+matrices.push();
+matrices.translate(0.0f, 0.02f, 0.0f);
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * flap));
+drawShaderBox(matrices, glowVc, side * 0.12f, 0.05f, 0.0f, 0.11f, 0.055f, 0.012f, glowCol);
+drawTexturedBox(matrices, bladeVc, side * 0.09f, -0.03f, 0.0f, 0.08f, 0.035f, 0.012f, mainCol);
+matrices.pop();
+}
+} else {
+// Объёмная гарда с живыми пульсирующими рунами
+drawTexturedBox(matrices, bladeVc, 0.0f, 0.01f, 0.0f, 0.14f, 0.024f, 0.036f, mainCol);
+drawShaderBox(matrices, glowVc, -0.14f, 0.03f, 0.0f, 0.022f, 0.032f, 0.028f, glowCol);
+drawShaderBox(matrices, glowVc, 0.14f, 0.03f, 0.0f, 0.022f, 0.032f, 0.028f, glowCol);
+}
+if (s == 8 || s == 19) {
+// Посох Времени / Изумрудный Вихрь: вращающееся энергетическое кольцо вокруг клинка
+matrices.push();
+matrices.translate(0.0f, 0.55f, 0.0f);
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 220.0f));
+drawShaderBox(matrices, glowVc, 0.08f, 0.0f, 0.0f, 0.022f, 0.022f, 0.022f, glowCol);
+drawShaderBox(matrices, glowVc, -0.08f, 0.0f, 0.0f, 0.022f, 0.022f, 0.022f, glowCol);
+matrices.pop();
+}
+// 3. Основной клинок с шейдерным светящимся сердечником
+drawTexturedBox(matrices, bladeVc, 0.0f, 0.45f, 0.0f, 0.018f, 0.43f, 0.052f, mainCol);
+drawShaderBox(matrices, glowVc, 0.0f, 0.45f, 0.0f, 0.023f, 0.40f, 0.018f, glowCol);
+drawTexturedBox(matrices, bladeVc, 0.0f, 0.91f, 0.0f, 0.015f, 0.045f, 0.032f, mainCol);
+drawShaderBox(matrices, glowVc, 0.0f, 0.97f, 0.0f, 0.011f, 0.035f, 0.016f, glowCol);
+}
+private static int[] getSwordPalette(int s) {
+return switch (s) {
+case 2 -> new int[]{0xFFB0BEC5, 0xFFFFFFFF};
+case 3 -> new int[]{0xFFAB47BC, 0xFFE040FB};
+case 4 -> new int[]{0xFFD32F2F, 0xFFFF6D00};
+case 5 -> new int[]{0xFF311B92, 0xFFFF9E00};
+case 6 -> new int[]{0xFFEC407A, 0xFFFF80AB};
+case 7 -> new int[]{0xFF00B8D4, 0xFF84FFFF};
+case 8 -> new int[]{0xFFFFB300, 0xFFFFF59D};
+case 9 -> new int[]{0xFFFFD54F, 0xFFFFFFFF};
+case 10 -> new int[]{0xFF9C27B0, 0xFFEA80FC};
+case 11 -> new int[]{0xFFB71C1C, 0xFFFF3D00};
+case 12 -> new int[]{0xFF455A64, 0xFF00E5FF};
+case 13 -> new int[]{0xFF4FC3F7, 0xFFE1F5FE};
+case 14 -> new int[]{0xFF6A1B9A, 0xFFD500F9};
+case 15 -> new int[]{0xFF00838F, 0xFF18FFFF};
+case 16 -> new int[]{0xFF1565C0, 0xFF00E5FF};
+case 17 -> new int[]{0xFF212121, 0xFFFF1744};
+case 18 -> new int[]{0xFFFF8F00, 0xFFFFEA00};
+case 19 -> new int[]{0xFF00C853, 0xFF69F0AE};
+case 20 -> new int[]{0xFF4A148C, 0xFF00E5FF};
+default -> new int[]{0xFFFF7043, 0xFFFFD54F};
+};
+}
+public static void drawTexturedMace3D(MatrixStack matrices, VertexConsumerProvider consumers, int style, float time) {
+Identifier headTex = switch (style) {
+case 2 -> TEX_IRON;
+case 3 -> TEX_DIAMOND;
+case 4 -> TEX_AMETHYST;
+case 5 -> TEX_MAGMA;
+default -> TEX_GOLD;
+};
+int headTint = switch (style) {
+case 2 -> 0xFFCFD8DC;
+case 3 -> 0xFF00E5FF;
+case 4 -> 0xFFD500F9;
+case 5 -> 0xFFFFFFFF;
+default -> 0xFFFFB300;
+};
+VertexConsumer hiltVc = consumers.getBuffer(RenderLayers.entityCutoutNoCull(TEX_NETHERITE));
+VertexConsumer headVc = consumers.getBuffer(RenderLayers.entityCutoutNoCull(headTex));
+VertexConsumer glowVc = consumers.getBuffer(RenderLayers.lightning());
+drawTexturedBox(matrices, hiltVc, 0.0f, 0.14f, 0.0f, 0.024f, 0.38f, 0.024f, 0xFFFFFFFF);
+drawTexturedBox(matrices, headVc, 0.0f, -0.24f, 0.0f, 0.038f, 0.025f, 0.038f, headTint);
+drawTexturedBox(matrices, headVc, 0.0f, 0.42f, 0.0f, 0.036f, 0.025f, 0.036f, headTint);
+if (style == 2) {
+drawTexturedBox(matrices, headVc, 0.0f, 0.58f, 0.0f, 0.13f, 0.12f, 0.22f, headTint);
+drawShaderBox(matrices, glowVc, 0.0f, 0.58f, 0.0f, 0.136f, 0.028f, 0.16f, 0xFF00E5FF);
+drawShaderBox(matrices, glowVc, 0.0f, 0.72f, 0.0f, 0.04f, 0.025f, 0.04f, 0xFF84FFFF);
+} else {
+drawTexturedBox(matrices, headVc, 0.0f, 0.60f, 0.0f, 0.135f, 0.14f, 0.135f, headTint);
+drawShaderBox(matrices, glowVc, 0.0f, 0.60f, 0.0f, 0.168f, 0.045f, 0.045f, headTint);
+drawShaderBox(matrices, glowVc, 0.0f, 0.60f, 0.0f, 0.045f, 0.045f, 0.168f, headTint);
+drawShaderBox(matrices, glowVc, 0.0f, 0.76f, 0.0f, 0.055f, 0.045f, 0.055f, 0xFFFFF59D);
+}
+}
+private static void drawTexturedBox(MatrixStack matrices, VertexConsumer vc, float cx, float cy, float cz, float hx, float hy, float hz, int argb) {
+Matrix4f mat = matrices.peek().getPositionMatrix();
+float x0 = cx - hx, x1 = cx + hx, y0 = cy - hy, y1 = cy + hy, z0 = cz - hz, z1 = cz + hz;
+int a = (argb >>> 24) & 0xFF, r = (argb >>> 16) & 0xFF, g = (argb >>> 8) & 0xFF, b = argb & 0xFF;
+quadTex(vc, mat, x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0, r, g, b, a, 0, 1, 0);
+quadTex(vc, mat, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, r, g, b, a, 0, -1, 0);
+quadTex(vc, mat, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, r, g, b, a, 0, 0, 1);
+quadTex(vc, mat, x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, r, g, b, a, 0, 0, -1);
+quadTex(vc, mat, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, r, g, b, a, -1, 0, 0);
+quadTex(vc, mat, x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, r, g, b, a, 1, 0, 0);
+}
+private static void drawShaderBox(MatrixStack matrices, VertexConsumer vc, float cx, float cy, float cz, float hx, float hy, float hz, int argb) {
+Matrix4f mat = matrices.peek().getPositionMatrix();
+float x0 = cx - hx, x1 = cx + hx, y0 = cy - hy, y1 = cy + hy, z0 = cz - hz, z1 = cz + hz;
+int r = (argb >>> 16) & 0xFF, g = (argb >>> 8) & 0xFF, b = argb & 0xFF;
+quadGlow(vc, mat, x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0, r, g, b, 230);
+quadGlow(vc, mat, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, r, g, b, 230);
+quadGlow(vc, mat, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, r, g, b, 230);
+quadGlow(vc, mat, x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, r, g, b, 230);
+quadGlow(vc, mat, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, r, g, b, 230);
+quadGlow(vc, mat, x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, r, g, b, 230);
+}
+private static void quadTex(VertexConsumer vc, Matrix4f mat,
+float x1, float y1, float z1, float x2, float y2, float z2,
+float x3, float y3, float z3, float x4, float y4, float z4,
+int r, int g, int b, int a, float nx, float ny, float nz) {
+vc.vertex(mat, x1, y1, z1).color(r, g, b, a).texture(0.0f, 0.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(nx, ny, nz);
+vc.vertex(mat, x2, y2, z2).color(r, g, b, a).texture(0.0f, 1.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(nx, ny, nz);
+vc.vertex(mat, x3, y3, z3).color(r, g, b, a).texture(1.0f, 1.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(nx, ny, nz);
+vc.vertex(mat, x4, y4, z4).color(r, g, b, a).texture(1.0f, 0.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(nx, ny, nz);
+}
+private static void quadGlow(VertexConsumer vc, Matrix4f mat,
+float x1, float y1, float z1, float x2, float y2, float z2,
+float x3, float y3, float z3, float x4, float y4, float z4,
+int r, int g, int b, int a) {
+vc.vertex(mat, x1, y1, z1).color(r, g, b, a);
+vc.vertex(mat, x2, y2, z2).color(r, g, b, a);
+vc.vertex(mat, x3, y3, z3).color(r, g, b, a);
+vc.vertex(mat, x4, y4, z4).color(r, g, b, a);
+}
+}
