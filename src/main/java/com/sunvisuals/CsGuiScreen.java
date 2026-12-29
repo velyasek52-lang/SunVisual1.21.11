@@ -3,41 +3,48 @@ package com.sunvisuals;
 import com.sunvisuals.core.VisualConfig;
 import com.sunvisuals.render.AtmosphereAndTargetRenderer;
 import com.sunvisuals.render.CosmeticsRenderer;
+import com.sunvisuals.render.HandsAndWeaponsRenderer;
 import com.sunvisuals.render.KillEffectsRenderer;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.ingame.InventoryScreen;
+import net.minecraft.client.input.CharInput;
+import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
+import org.lwjgl.glfw.GLFW;
 
 public class CsGuiScreen extends Screen {
 
-    private static final String[] MAIN_TABS = {
+    private static final String[] CATEGORIES = {
+            "Combat",
+            "Render",
+            "Misc",
             "Cosmetics",
-            "Kill Effects",
-            "Visuals",
-            "Atmosphere",
-            "Media & Theme"
+            "Themes",
+            "Appearance",
+            "Configs"
     };
 
-    private static final String[] TAB_ICONS = {
-            "✦", "⚔", "◈", "❄", "♪"
+    private static final String[] CAT_ICONS = {
+            "⚔", "◈", "☰", "✦", "◐", "⚙", "❖"
     };
 
-    private static final String[] COSMETICS_SUBTABS = {
-            "Крылья", "Нимбы", "Шапки", "ИИ-Петы", "Плащи", "3D-Мечи", "3D-Булавы"
+    private static final String[] COSMETIC_SUBTABS = {
+            "Крылья", "Нимбы", "Шапки", "ИИ-Петы", "Плащи", "20 Мечей", "Булавы", "Килл-Эффекты"
     };
 
     private static final int[] ACCENT_THEMES = {
-            0xFFFF5722, // Солнечный Оранжевый
-            0xFF00E5FF, // Неоновый Циан
-            0xFFD500F9, // Кибер-Фиолетовый
-            0xFF00E676, // Изумрудный
-            0xFFFF1744  // Алый
+            0xFFFF5722,
+            0xFF00E5FF,
+            0xFFD500F9,
+            0xFF00E676,
+            0xFFFF1744,
+            0xFFFFB300
     };
 
     private static final String[] THEME_NAMES = {
@@ -45,16 +52,18 @@ public class CsGuiScreen extends Screen {
             "Неоновый Циан",
             "Кибер-Фиолетовый",
             "Изумрудный",
-            "Алый"
+            "Алый Рассвет",
+            "Золото Императора"
     };
 
-    private int activeTab = 0;
+    private int activeCategory = 0; // 0=Combat, 1=Render, 2=Misc, 3=Cosmetics, 4=Themes, 5=Appearance, 6=Configs
     private int cosmeticSubTab = 0;
     private int scrollOffset = 0;
+    private boolean editingCustomPhrase = false;
 
     private int guiX, guiY;
-    private final int guiW = 640;
-    private final int guiH = 385;
+    private final int guiW = 660;
+    private final int guiH = 400;
 
     public CsGuiScreen() {
         super(Text.literal("SunVisuals ClickGUI"));
@@ -77,217 +86,312 @@ public class CsGuiScreen extends Screen {
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         this.renderBackground(ctx, mouseX, mouseY, delta);
         VisualConfig cfg = VisualConfig.INSTANCE;
-        float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
 
-        // Левый скруглённый сайдбар с иконками + место под маскота снизу
-        int sideW = 50;
-        int sideX = guiX - sideW - 8;
-        SunRender2D.drawRoundedRect(ctx, sideX, guiY, sideW, guiH, 14, 0xF00B0D14);
-        SunRender2D.drawRoundedOutline(ctx, sideX, guiY, sideW, guiH, 14, 0x44FFFFFF);
+        // 1. Главный стеклянный корпус (без обводок!)
+        SunRender2D.drawGlassPanel(ctx, guiX, guiY, guiW, guiH, 16, 0xF20C0E14);
 
-        for (int i = 0; i < MAIN_TABS.length; i++) {
-            int iy = guiY + 16 + i * 42;
-            boolean sel = (i == activeTab);
-            if (sel) {
-                SunRender2D.drawRoundedRect(ctx, sideX + 7, iy, sideW - 14, 30, 9, (0xCC << 24) | (cfg.accentColor & 0x00FFFFFF));
+        // 2. Левый сайдбар в стиле Evolution/Pulse (счётчики активных модулей + профиль внизу)
+        int sideW = 148;
+        SunRender2D.drawRoundedRect(ctx, guiX + 6, guiY + 6, sideW - 12, guiH - 12, 12, 0xFF090B10);
+
+        SunFont.drawScaledText(ctx, client, "SunVisuals", guiX + 18, guiY + 18, 1.25f, 0xFFFFFFFF, false);
+        SunFont.drawScaledText(ctx, client, "CLIENT 1.21.11", guiX + 18, guiY + 34, 0.68f, cfg.accentColor, false);
+
+        for (int i = 0; i < CATEGORIES.length; i++) {
+            int itemY = guiY + 54 + i * 28 + (i >= 4 ? 12 : 0);
+            if (i == 4) {
+                ctx.fill(guiX + 18, itemY - 7, guiX + sideW - 18, itemY - 6, 0x1AFFFFFF);
             }
-            SunFont.drawScaledText(ctx, client, TAB_ICONS[i], sideX + sideW / 2, iy + 10, 1.35f, sel ? 0xFFFFFFFF : 0xFF8C96A8, true);
+
+            boolean sel = (i == activeCategory);
+            if (sel) {
+                SunRender2D.drawRoundedRect(ctx, guiX + 12, itemY, sideW - 24, 23, 7, 0xFF171B26);
+            }
+
+            int iconCol = sel ? cfg.accentColor : 0xFF6E778A;
+            int textCol = sel ? 0xFFFFFFFF : 0xFF9AA3B5;
+            SunFont.drawScaledText(ctx, client, CAT_ICONS[i], guiX + 20, itemY + 7, 0.90f, iconCol, false);
+            SunFont.drawScaledText(ctx, client, CATEGORIES[i], guiX + 36, itemY + 7, 0.86f, textCol, false);
+
+            int count = getActiveCountForCategory(i, cfg);
+            if (count > 0) {
+                String cStr = String.valueOf(count);
+                int cw = SunFont.getWidth(client, cStr);
+                SunFont.drawScaledText(ctx, client, cStr, guiX + sideW - 20 - cw, itemY + 7, 0.78f, sel ? cfg.accentColor : 0xFF5D667A, false);
+            }
         }
 
-        // Место под маскота в нижнем уголке сайдбара
-        int mascotY = guiY + guiH - 40;
-        SunRender2D.drawRoundedRect(ctx, sideX + 7, mascotY, sideW - 14, 30, 9, 0xFF161A26);
-        SunRender2D.drawRoundedOutline(ctx, sideX + 7, mascotY, sideW - 14, 30, 9, 0x44FF9E00);
-        SunMenus.renderBrightSunLogo(ctx, sideX + sideW / 2, mascotY + 15, 8.0f, time, 1.0f);
+        // Карточка профиля пользователя в самом низу сайдбара
+        int profY = guiY + guiH - 46;
+        SunRender2D.drawRoundedRect(ctx, guiX + 12, profY, sideW - 24, 34, 9, 0xFF12151E);
+        SunFont.drawScaledText(ctx, client, SunMenus.getDisplayNickname(client), guiX + 22, profY + 8, 0.85f, 0xFFFFFFFF, false);
+        SunFont.drawScaledText(ctx, client, "Premium Build", guiX + 22, profY + 20, 0.68f, cfg.accentColor, false);
 
-        // Просторное скруглённое окно ClickGUI (640x385)
-        SunRender2D.drawRoundedRect(ctx, guiX, guiY, guiW, guiH, 15, 0xF20B0D14);
-        SunRender2D.drawRoundedOutline(ctx, guiX, guiY, guiW, guiH, 15, (0x77 << 24) | (cfg.accentColor & 0x00FFFFFF));
+        // 3. Правая рабочая область модулей
+        int bodyX = guiX + sideW + 6;
+        int bodyY = guiY + 12;
+        int bodyW = guiW - sideW - 18;
+        int bodyH = guiH - 24;
 
-        SunFont.drawScaledText(ctx, client, "SUNVISUALS  •  " + MAIN_TABS[activeTab].toUpperCase(), guiX + 18, guiY + 12, 1.15f, 0xFFFFFFFF, false);
+        SunFont.drawScaledText(ctx, client, CATEGORIES[activeCategory], bodyX + 6, bodyY + 4, 1.15f, 0xFFFFFFFF, false);
 
-        boolean showPlayerPreview = (activeTab == 0 || activeTab == 1);
-        int contentX = guiX + 12;
-        int contentY = guiY + 34;
-        int contentW = guiW - 24;
-        int contentH = guiH - 46;
+        int gridY = bodyY + 26;
+        int gridH = bodyH - 26;
 
-        if (showPlayerPreview) {
-            int previewW = 185;
-            SunRender2D.drawRoundedRect(ctx, contentX, contentY, previewW, contentH, 12, 0xFF080A0F);
-            SunRender2D.drawRoundedOutline(ctx, contentX, contentY, previewW, contentH, 12, 0x22FFFFFF);
-            renderPlayerPreviewBox(ctx, contentX, contentY, previewW, contentH, mouseX, mouseY, cfg);
+        // Жёсткая обрезка области прокрутки — карточки больше никогда не вылезут за пределы окна!
+        ctx.enableScissor(bodyX, gridY, bodyX + bodyW, gridY + gridH);
 
-            contentX += previewW + 10;
-            contentW -= (previewW + 10);
+        switch (activeCategory) {
+            case 0 -> renderCombatModules(ctx, bodyX, gridY - scrollOffset, bodyW, cfg);
+            case 1 -> renderRenderModules(ctx, bodyX, gridY - scrollOffset, bodyW, cfg);
+            case 2 -> renderMiscModules(ctx, bodyX, gridY - scrollOffset, bodyW, cfg);
+            case 3 -> renderCosmeticsAndEffects(ctx, bodyX, gridY, bodyW, gridH, mouseX, mouseY, cfg);
+            case 4 -> renderThemesTab(ctx, bodyX, gridY, bodyW, cfg);
+            case 5 -> renderAppearanceTab(ctx, bodyX, gridY, bodyW, cfg);
+            default -> renderConfigsTab(ctx, bodyX, gridY, bodyW);
         }
 
-        SunRender2D.drawRoundedRect(ctx, contentX, contentY, contentW, contentH, 12, 0xFF0E1118);
-        SunRender2D.drawRoundedOutline(ctx, contentX, contentY, contentW, contentH, 12, 0x22FFFFFF);
-
-        switch (activeTab) {
-            case 0 -> renderUnifiedCosmeticsTab(ctx, contentX, contentY, contentW, contentH, cfg);
-            case 1 -> renderKillEffectsTab(ctx, contentX, contentY, contentW, contentH, cfg);
-            case 2 -> renderUnifiedVisualsTab(ctx, contentX, contentY, contentW, cfg);
-            case 3 -> renderAtmosphereTab(ctx, contentX, contentY, contentW, cfg);
-            default -> renderMediaAndThemeTab(ctx, contentX, contentY, contentW, cfg);
-        }
+        ctx.disableScissor();
 
         super.render(ctx, mouseX, mouseY, delta);
     }
 
-    private void renderPlayerPreviewBox(DrawContext ctx, int px, int py, int pw, int ph, int mouseX, int mouseY, VisualConfig cfg) {
-        if (client == null || client.player == null) {
-            SunFont.drawScaledText(ctx, client, "Зайдите в мир", px + pw / 2, py + ph / 2 - 4, 0.85f, 0xFF7A8599, true);
-            return;
-        }
-
-        InventoryScreen.drawEntity(ctx, px + 8, py + 16, px + pw - 8, py + ph - 16, 66, 0.0625f, mouseX, mouseY, client.player);
-
-        if (activeTab == 1 && cfg.killEffectsEnabled) {
-            float dur = (cfg.killEffectId == 15 || cfg.killEffectId == 16) ? 3500.0f : 2200.0f;
-            float prog = (System.currentTimeMillis() % (long) dur) / dur;
-
-            MatrixStack ms = new MatrixStack();
-            ms.push();
-            ms.translate(px + pw / 2.0f, py + ph - 34.0f, 160.0f);
-            ms.scale(30.0f, -30.0f, 30.0f);
-            ms.multiply(RotationAxis.POSITIVE_X.rotationDegrees(14.0f));
-            ms.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(22.0f));
-
-            VertexConsumerProvider.Immediate imm = client.getBufferBuilders().getEntityVertexConsumers();
-            KillEffectsRenderer.renderGuiPreview(ms, imm, cfg.killEffectId, prog);
-            imm.draw();
-            ms.pop();
-        }
-    }
-
-    private void renderUnifiedCosmeticsTab(DrawContext ctx, int x, int y, int w, int h, VisualConfig cfg) {
-        int subY = y + 8;
-        int pillW = (w - 20 - (COSMETICS_SUBTABS.length - 1) * 4) / COSMETICS_SUBTABS.length;
-        for (int i = 0; i < COSMETICS_SUBTABS.length; i++) {
-            int sx = x + 10 + i * (pillW + 4);
-            boolean sel = (i == cosmeticSubTab);
-            SunRender2D.drawRoundedRect(ctx, sx, subY, pillW, 20, 6, sel ? cfg.accentColor : 0xFF161A26);
-            SunFont.drawScaledText(ctx, client, COSMETICS_SUBTABS[i], sx + pillW / 2, subY + 6, 0.72f, sel ? 0xFFFFFFFF : 0xFFB0B8C8, true);
-        }
-
-        String[] names = switch (cosmeticSubTab) {
-            case 0 -> CosmeticsRenderer.WINGS_NAMES;
-            case 1 -> CosmeticsRenderer.HALO_NAMES;
-            case 2 -> CosmeticsRenderer.HAT_NAMES;
-            case 3 -> CosmeticsRenderer.AI_PET_NAMES;
-            case 4 -> CosmeticsRenderer.CAPE_NAMES;
-            case 5 -> new String[]{"1. Солнечный Клинок", "2. Катана", "3. Магическая Коса", "4. Неоновый Меч", "5. Экскалибур", "6. Кристальный Клинок"};
-            default -> new String[]{"1. Солнечная Булава", "2. Молот Тора", "3. Кристальная Булава", "4. Неоновый Крушитель", "5. Огненная Палица"};
+    private int getActiveCountForCategory(int cat, VisualConfig cfg) {
+        return switch (cat) {
+            case 0 -> (cfg.targetEspEnabled ? 1 : 0) + (cfg.hitColorEnabled ? 1 : 0) + (cfg.hitParticlesEnabled ? 1 : 0) + (cfg.killEffectsEnabled ? 1 : 0) + (cfg.killPhrasesEnabled ? 1 : 0);
+            case 1 -> (cfg.punchyHandsEnabled ? 1 : 0) + (cfg.whiteSnowEnabled ? 1 : 0) + (cfg.customSkyEnabled ? 1 : 0) + (cfg.jumpWavesEnabled ? 1 : 0) + (cfg.trailsEnabled ? 1 : 0) + (cfg.playerAuraEnabled ? 1 : 0) + (cfg.fullbrightEnabled ? 1 : 0);
+            case 2 -> (cfg.dynamicIslandEnabled ? 1 : 0) + (cfg.targetHudEnabled ? 1 : 0) + (cfg.watermarkEnabled ? 1 : 0) + (cfg.worldLyricsEnabled ? 1 : 0) + (cfg.armorTotemHudEnabled ? 1 : 0);
+            case 3 -> (cfg.selectedWings > 0 ? 1 : 0) + (cfg.selectedHalo > 0 ? 1 : 0) + (cfg.selectedHat > 0 ? 1 : 0) + (cfg.selectedPet > 0 ? 1 : 0) + (cfg.customSwordStyle > 0 ? 1 : 0);
+            default -> 0;
         };
-
-        int currentSelected = getCosmeticValue(cosmeticSubTab, cfg);
-        drawToggleBar(ctx, x + 10, y + 34, w - 20, "Снять предмет этой категории", currentSelected == 0);
-
-        int gridTop = y + 62;
-        int cols = 3, gap = 8;
-        int cardW = (w - 20 - gap * (cols - 1)) / cols;
-        int cardH = 72;
-
-        for (int i = 0; i < names.length; i++) {
-            int cx = x + 10 + (i % cols) * (cardW + gap);
-            int cy = gridTop + (i / cols) * (cardH + gap) - scrollOffset;
-            if (cy + cardH < gridTop || cy > y + h - 4) continue;
-
-            boolean selected = (currentSelected == i + 1);
-            SunRender2D.drawRoundedRect(ctx, cx, cy, cardW, cardH, 9, selected ? 0xFF1E2436 : 0xFF141822);
-            SunRender2D.drawRoundedOutline(ctx, cx, cy, cardW, cardH, 9, selected ? cfg.accentColor : 0x22FFFFFF);
-
-            if (client != null) {
-                MatrixStack ms = new MatrixStack();
-                ms.push();
-                ms.translate(cx + cardW / 2.0f, cy + 32.0f, 120.0f);
-                ms.scale(28.0f, -28.0f, 28.0f);
-                ms.multiply(RotationAxis.POSITIVE_X.rotationDegrees(15.0f));
-                VertexConsumerProvider.Immediate imm = client.getBufferBuilders().getEntityVertexConsumers();
-                CosmeticsRenderer.renderCardPreview(ms, imm, cosmeticSubTab, i + 1);
-                imm.draw();
-                ms.pop();
-            }
-
-            SunFont.drawScaledText(ctx, client, names[i], cx + cardW / 2, cy + cardH - 12, 0.72f, selected ? 0xFFFFD54F : 0xFFD0D7E5, true);
-        }
     }
 
-    private void renderKillEffectsTab(DrawContext ctx, int x, int y, int w, int h, VisualConfig cfg) {
-drawToggleBar(ctx, x + 10, y + 8, w - 20, "Килл-эффекты при убийстве", cfg.killEffectsEnabled);
-int gridTop = y + 36;
-int cols = 3, gap = 8;
-int cardW = (w - 20 - gap * (cols - 1)) / cols;
-int cardH = 72;
+    // =========================================================================
+    // КАТЕГОРИЯ 0: COMBAT (2 колонки карточек с iOS-тумблерами)
+    // =========================================================================
+    private void renderCombatModules(DrawContext ctx, int x, int y, int w, VisualConfig cfg) {
+        int colW = (w - 10) / 2;
+        int lx = x, rx = x + colW + 10;
+
+        // Левая колонка: TargetESP + Kill Effects
+        drawModuleCard(ctx, lx, y, colW, 114, "TargetESP", cfg.targetEspEnabled, cfg.accentColor);
+        drawCardRow(ctx, lx + 12, y + 36, colW - 24, "Режим", AtmosphereAndTargetRenderer.TARGET_ESP_MODES[MathHelper.clamp(cfg.targetEspMode - 1, 0, 7)].substring(3));
+        drawCardRow(ctx, lx + 12, y + 60, colW - 24, "Цели", AtmosphereAndTargetRenderer.TARGET_FILTERS[MathHelper.clamp(cfg.targetFilter, 0, 2)]);
+        drawCardSwitchRow(ctx, lx + 12, y + 84, colW - 24, "Шейдерное свечение", cfg.targetEspShaderGlow, cfg.accentColor);
+
+        drawModuleCard(ctx, lx, y + 124, colW, 92, "Kill Effects", cfg.killEffectsEnabled, cfg.accentColor);
+        drawCardRow(ctx, lx + 12, y + 160, colW - 24, "Эффект", KillEffectsRenderer.EFFECT_NAMES[MathHelper.clamp(cfg.killEffectId - 1, 0, 15)]);
+        drawCardSwitchRow(ctx, lx + 12, y + 184, colW - 24, "Шейдеры анимации", cfg.killEffectShaderGlow, cfg.accentColor);
+
+        // Правая колонка: Hit Effects + Kill Phrases (с вводом своего текста!)
+        drawModuleCard(ctx, rx, y, colW, 92, "Hit Visuals", cfg.hitParticlesEnabled, cfg.accentColor);
+        drawCardSwitchRow(ctx, rx + 12, y + 36, colW - 24, "Всплывающий урон", cfg.damagePopupsEnabled, cfg.accentColor);
+        drawCardSwitchRow(ctx, rx + 12, y + 60, colW - 24, "Подсветка удара", cfg.hitColorEnabled, cfg.accentColor);
+
+        drawModuleCard(ctx, rx, y + 102, colW, 138, "Kill Phrases", cfg.killPhrasesEnabled, cfg.accentColor);
+        drawCardSwitchRow(ctx, rx + 12, y + 138, colW - 24, "Срабатывать на мобов", cfg.killPhrasesMobs, cfg.accentColor);
+        drawCardSwitchRow(ctx, rx + 12, y + 162, colW - 24, "Писать в общий чат", cfg.killPhrasesSendToChat, cfg.accentColor);
+        String pLabel = (cfg.selectedPhraseIndex == -1) ? "Своя фраза" : (cfg.selectedPhraseIndex == 0 ? "Случайная" : "Пресет #" + cfg.selectedPhraseIndex);
+        drawCardRow(ctx, rx + 12, y + 186, colW - 24, "Режим фразы", pLabel);
+
+        // Интерактивное поле ввода своей фразы
+        int inputY = y + 210;
+        SunRender2D.drawRoundedRect(ctx, rx + 12, inputY, colW - 24, 20, 5, editingCustomPhrase ? 0xFF22293B : 0xFF151924);
+        String shownText = cfg.customKillPhrase + (editingCustomPhrase && ((System.currentTimeMillis() / 500) % 2 == 0) ? "|" : "");
+SunFont.drawScaledText(ctx, client, shownText, rx + 18, inputY + 6, 0.74f, editingCustomPhrase ? 0xFFFFD54F : 0xFFB0B8C8, false);
+}
+// =========================================================================
+// КАТЕГОРИЯ 1: RENDER (Punchy! на 1-м месте, Снег, Небо, Солнце, Волны, Аура)
+// =========================================================================
+private void renderRenderModules(DrawContext ctx, int x, int y, int w, VisualConfig cfg) {
+int colW = (w - 10) / 2;
+int lx = x, rx = x + colW + 10;
+// Левая колонка: Punchy! 3D-Руки (на 1-м месте!) + Снег и Метель
+drawModuleCard(ctx, lx, y, colW, 114, "Punchy! 3D-Руки", cfg.punchyHandsEnabled, cfg.accentColor);
+String[] swingNames = {"Punchy", "Разрез", "Круговой", "Сверху"};
+drawCardRow(ctx, lx + 12, y + 36, colW - 24, "Анимация удара", swingNames[MathHelper.clamp(cfg.swingAnimationMode - 1, 0, 3)]);
+String springStr = cfg.punchySpringStiffness > 1.3f ? "Мощная" : (cfg.punchySpringStiffness < 0.8f ? "Мягкая" : "Норма");
+drawCardRow(ctx, lx + 12, y + 60, colW - 24, "Сила пружины", springStr);
+drawCardSwitchRow(ctx, lx + 12, y + 84, colW - 24, "Скрыть ванильный рукав", cfg.punchyHideSleeve, cfg.accentColor);
+drawModuleCard(ctx, lx, y + 124, colW, 92, "Pulse Snow & Метель", cfg.whiteSnowEnabled, cfg.accentColor);
+drawCardRow(ctx, lx + 12, y + 160, colW - 24, "Дальность снега", cfg.snowRadius + " блоков");
+drawCardSwitchRow(ctx, lx + 12, y + 184, colW - 24, "Кинематографичная метель", cfg.blizzardEnabled, cfg.accentColor);
+// Правая колонка: Атмосфера и Шейдеры мира + Эффекты движения
+drawModuleCard(ctx, rx, y, colW, 114, "Небо и Солнце", cfg.customSkyEnabled, cfg.accentColor);
+drawCardRow(ctx, rx + 12, y + 36, colW - 24, "Пресет неба", AtmosphereAndTargetRenderer.SKY_PRESETS[MathHelper.clamp(cfg.skyPreset - 1, 0, 4)].substring(3));
+drawCardSwitchRow(ctx, rx + 12, y + 60, colW - 24, "Сияющее Солнце", cfg.customSunEnabled, cfg.accentColor);
+drawCardSwitchRow(ctx, rx + 12, y + 84, colW - 24, "Fullbright", cfg.fullbrightEnabled, cfg.accentColor);
+drawModuleCard(ctx, rx, y + 124, colW, 114, "Движение и Шейдеры", cfg.shaderBloomGlow, cfg.accentColor);
+drawCardSwitchRow(ctx, rx + 12, y + 160, colW - 24, "Jump Waves", cfg.jumpWavesEnabled, cfg.accentColor);
+drawCardSwitchRow(ctx, rx + 12, y + 184, colW - 24, "Trails", cfg.trailsEnabled, cfg.accentColor);
+drawCardSwitchRow(ctx, rx + 12, y + 208, colW - 24, "Player Aura", cfg.playerAuraEnabled, cfg.accentColor);
+}
+// =========================================================================
+// КАТЕГОРИЯ 2: MISC (TargetHUD здесь! + Dynamic Island, World Lyrics, Watermark, Armor HUD)
+// =========================================================================
+private void renderMiscModules(DrawContext ctx, int x, int y, int w, VisualConfig cfg) {
+int colW = (w - 10) / 2;
+int lx = x, rx = x + colW + 10;
+drawModuleCard(ctx, lx, y, colW, 64, "TargetHUD", cfg.targetHudEnabled, cfg.accentColor);
+SunFont.drawScaledText(ctx, client, "Перетаскивается в чате", lx + 12, y + 38, 0.75f, 0xFF7A8599, false);
+drawModuleCard(ctx, lx, y + 74, colW, 64, "Dynamic Island", cfg.dynamicIslandEnabled, cfg.accentColor);
+SunFont.drawScaledText(ctx, client, "Время • MS • FPS • Музыка", lx + 12, y + 112, 0.75f, 0xFF7A8599, false);
+drawModuleCard(ctx, lx, y + 148, colW, 64, "World Lyrics", cfg.worldLyricsEnabled, cfg.accentColor);
+SunFont.drawScaledText(ctx, client, "Слова песни на экране", lx + 12, y + 186, 0.75f, 0xFF7A8599, false);
+drawModuleCard(ctx, rx, y, colW, 64, "Watermark", cfg.watermarkEnabled, cfg.accentColor);
+SunFont.drawScaledText(ctx, client, "Плашка клиента в углу", rx + 12, y + 38, 0.75f, 0xFF7A8599, false);
+drawModuleCard(ctx, rx, y + 74, colW, 64, "Armor & Totem HUD", cfg.armorTotemHudEnabled, cfg.accentColor);
+SunFont.drawScaledText(ctx, client, "Счётчик тотемов у хотбара", rx + 12, y + 112, 0.75f, 0xFF7A8599, false);
+drawModuleCard(ctx, rx, y + 148, colW, 64, "Сброс позиций HUD", true, cfg.accentColor);
+SunFont.drawScaledText(ctx, client, "Клик для возврата на места", rx + 12, y + 186, 0.75f, 0xFFFFD54F, false);
+}
+// =========================================================================
+// КАТЕГОРИЯ 3: COSMETICS & 3D ПРЕВЬЮ (С РАБОЧИМ 3D-РЕНДЕРОМ И ОБРЕЗКОЙ!)
+// =========================================================================
+private void renderCosmeticsAndEffects(DrawContext ctx, int x, int y, int w, int h, int mouseX, int mouseY, VisualConfig cfg) {
+// Верхние подвкладки
+int pillW = (w - (COSMETIC_SUBTABS.length - 1) * 3) / COSMETIC_SUBTABS.length;
+for (int i = 0; i < COSMETIC_SUBTABS.length; i++) {
+int sx = x + i * (pillW + 3);
+boolean sel = (i == cosmeticSubTab);
+SunRender2D.drawRoundedRect(ctx, sx, y, pillW, 18, 6, sel ? cfg.accentColor : 0xFF141822);
+SunFont.drawScaledText(ctx, client, COSMETIC_SUBTABS[i], sx + pillW / 2, y + 5, 0.64f, sel ? 0xFFFFFFFF : 0xFF9AA3B5, true);
+}
+// Слева — превью игрока + кнопка «Снять / Выкл»
+int previewW = 146;
+int subAreaY = y + 24;
+int subAreaH = h - 24;
+SunRender2D.drawRoundedRect(ctx, x, subAreaY, previewW, subAreaH - 26, 10, 0xFF090B10);
+if (client != null && client.player != null) {
+InventoryScreen.drawEntity(ctx, x + 6, subAreaY + 10, x + previewW - 6, subAreaY + subAreaH - 32, 54, 0.0625f, mouseX, mouseY, client.player);
+}
+int offBtnY = subAreaY + subAreaH - 22;
+SunRender2D.drawRoundedRect(ctx, x, offBtnY, previewW, 20, 6, 0xFF181D2B);
+SunFont.drawScaledText(ctx, client, "Снять / Отключить", x + previewW / 2, offBtnY + 6, 0.75f, 0xFFFFD54F, true);
+// Справа — сетка карточек 3 в ряд с рабочими 3D-превью (z = 260!)
+int cardsX = x + previewW + 8;
+int cardsW = w - previewW - 8;
+ctx.enableScissor(cardsX, subAreaY, cardsX + cardsW, subAreaY + subAreaH);
+String[] names = switch (cosmeticSubTab) {
+case 0 -> CosmeticsRenderer.WINGS_NAMES;
+case 1 -> CosmeticsRenderer.HALO_NAMES;
+case 2 -> CosmeticsRenderer.HAT_NAMES;
+case 3 -> CosmeticsRenderer.AI_PET_NAMES;
+case 4 -> CosmeticsRenderer.CAPE_NAMES;
+case 5 -> HandsAndWeaponsRenderer.SWORD_NAMES;
+case 6 -> HandsAndWeaponsRenderer.MACE_NAMES;
+default -> KillEffectsRenderer.EFFECT_NAMES;
+};
+int curVal = getCosmeticValue(cosmeticSubTab, cfg);
+int cols = 3, gap = 6;
+int cardW = (cardsW - gap * (cols - 1)) / cols;
+int cardH = 68;
 float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
-float previewProg = (time * 0.45f) % 1.0f;
-for (int i = 0; i < 16; i++) {
-int cx = x + 10 + (i % cols) * (cardW + gap);
-int cy = gridTop + (i / cols) * (cardH + gap) - scrollOffset;
-if (cy + cardH < gridTop || cy > y + h - 4) continue;
-boolean selected = (cfg.killEffectId == i + 1);
-SunRender2D.drawRoundedRect(ctx, cx, cy, cardW, cardH, 9, selected ? 0xFF1E2436 : 0xFF141822);
-SunRender2D.drawRoundedOutline(ctx, cx, cy, cardW, cardH, 9, selected ? cfg.accentColor : 0x22FFFFFF);
+for (int i = 0; i < names.length; i++) {
+int cx = cardsX + (i % cols) * (cardW + gap);
+int cy = subAreaY + (i / cols) * (cardH + gap) - scrollOffset;
+if (cy + cardH < subAreaY || cy > subAreaY + subAreaH) continue;
+boolean sel = (curVal == i + 1);
+SunRender2D.drawRoundedRect(ctx, cx, cy, cardW, cardH, 8, sel ? 0xFF1E2538 : 0xFF131722);
 if (client != null) {
 MatrixStack ms = new MatrixStack();
 ms.push();
-ms.translate(cx + cardW / 2.0f, cy + cardH - 18.0f, 120.0f);
-ms.scale(12.5f, -12.5f, 12.5f);
-ms.multiply(RotationAxis.POSITIVE_X.rotationDegrees(16.0f));
+// z = 260 гарантирует рендер 3D-модели ПОВЕРХ фона карточки!
+ms.translate(cx + cardW / 2.0f, cy + (cosmeticSubTab == 7 ? cardH - 16.0f : 30.0f), 260.0f);
+float sc = (cosmeticSubTab == 7) ? 11.5f : 26.0f;
+ms.scale(sc, -sc, sc);
+ms.multiply(RotationAxis.POSITIVE_X.rotationDegrees(15.0f));
+if (cosmeticSubTab == 7) {
 ms.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 40.0f));
+}
 VertexConsumerProvider.Immediate imm = client.getBufferBuilders().getEntityVertexConsumers();
-KillEffectsRenderer.renderGuiPreview(ms, imm, i + 1, previewProg);
+if (cosmeticSubTab == 7) {
+KillEffectsRenderer.renderGuiPreview(ms, imm, i + 1, (time * 0.45f) % 1.0f);
+} else {
+CosmeticsRenderer.renderCardPreview(ms, imm, cosmeticSubTab, i + 1);
+}
 imm.draw();
 ms.pop();
 }
-SunFont.drawScaledText(ctx, client, KillEffectsRenderer.EFFECT_NAMES[i], cx + cardW / 2, cy + cardH - 12, 0.72f, selected ? 0xFFFFD54F : 0xFFD0D7E5, true);
+SunFont.drawScaledText(ctx, client, names[i], cx + cardW / 2, cy + cardH - 11, 0.64f, sel ? 0xFFFFD54F : 0xFFD0D7E5, true);
+}
+ctx.disableScissor();
+}
+private void renderThemesTab(DrawContext ctx, int x, int y, int w, VisualConfig cfg) {
+int cols = 2, gap = 10;
+int cardW = (w - gap) / cols;
+int cardH = 44;
+for (int i = 0; i < THEME_NAMES.length; i++) {
+int cx = x + (i % cols) * (cardW + gap);
+int cy = y + (i / cols) * (cardH + gap);
+boolean sel = (cfg.accentColor == ACCENT_THEMES[i]);
+SunRender2D.drawRoundedRect(ctx, cx, cy, cardW, cardH, 9, sel ? 0xFF1B2130 : 0xFF121620);
+SunRender2D.drawRoundedRect(ctx, cx + 12, cy + 12, 20, 20, 6, ACCENT_THEMES[i]);
+SunFont.drawScaledText(ctx, client, THEME_NAMES[i], cx + 42, cy + 17, 0.85f, sel ? 0xFFFFFFFF : 0xFFB0B8C8, false);
 }
 }
-/**
-* Вкладка VISUALS: Punchy! 3D-Руки на 1-м месте + чистые названия без скобочек.
-*/
-private void renderUnifiedVisualsTab(DrawContext ctx, int x, int y, int w, VisualConfig cfg) {
-int py = y + 10;
-drawToggleBar(ctx, x + 12, py, w - 24, "Punchy! 3D-Руки", cfg.punchyHandsEnabled); py += 26;
-String springLabel = cfg.punchySpringStiffness > 1.3f ? "Мощная" : (cfg.punchySpringStiffness < 0.8f ? "Мягкая" : "Стандарт");
-drawCycleBar(ctx, x + 12, py, w - 24, "Пружина Punchy!: " + springLabel); py += 26;
-drawToggleBar(ctx, x + 12, py, w - 24, "Jump Waves", cfg.jumpWavesEnabled); py += 26;
-drawToggleBar(ctx, x + 12, py, w - 24, "Trails", cfg.trailsEnabled); py += 26;
-drawToggleBar(ctx, x + 12, py, w - 24, "Hit Particles & Damage", cfg.hitParticlesEnabled); py += 26;
-drawToggleBar(ctx, x + 12, py, w - 24, "China Hat", cfg.chinaHatEnabled); py += 26;
-drawToggleBar(ctx, x + 12, py, w - 24, "Armor & Totem HUD", cfg.armorTotemHudEnabled); py += 26;
-drawToggleBar(ctx, x + 12, py, w - 24, "TargetESP", cfg.targetEspEnabled); py += 26;
-drawCycleBar(ctx, x + 12, py, w - 24, "Режим TargetESP: " + AtmosphereAndTargetRenderer.TARGET_ESP_MODES[MathHelper.clamp(cfg.targetEspMode - 1, 0, 6)]); py += 26;
-drawToggleBar(ctx, x + 12, py, w - 24, "TargetHUD", cfg.targetHudEnabled);
+private void renderAppearanceTab(DrawContext ctx, int x, int y, int w, VisualConfig cfg) {
+drawModuleCard(ctx, x, y, w, 130, "Интерфейс и Загрузка", true, cfg.accentColor);
+drawCardSwitchRow(ctx, x + 12, y + 36, w - 24, "Кастомная загрузка (Здравствуйте, Ник)", cfg.customSplashEnabled, cfg.accentColor);
+drawCardSwitchRow(ctx, x + 12, y + 62, w - 24, "Экран часов перед главным меню", cfg.clockScreenEnabled, cfg.accentColor);
+drawCardSwitchRow(ctx, x + 12, y + 88, w - 24, "Плавный скруглённый экран входа в мир", cfg.smoothWorldLoadingEnabled, cfg.accentColor);
 }
-private void renderAtmosphereTab(DrawContext ctx, int x, int y, int w, VisualConfig cfg) {
-int py = y + 10;
-drawToggleBar(ctx, x + 12, py, w - 24, "Белый снег", cfg.whiteSnowEnabled); py += 28;
-drawCycleBar(ctx, x + 12, py, w - 24, "Дальность снега: " + cfg.snowRadius + " блоков"); py += 28;
-drawToggleBar(ctx, x + 12, py, w - 24, "Кастомное Небо", cfg.customSkyEnabled); py += 28;
-drawCycleBar(ctx, x + 12, py, w - 24, "Пресет неба: " + AtmosphereAndTargetRenderer.SKY_PRESETS[MathHelper.clamp(cfg.skyPreset - 1, 0, 4)]);
+private void renderConfigsTab(DrawContext ctx, int x, int y, int w) {
+drawModuleCard(ctx, x, y, w, 100, "Управление конфигурацией", true, VisualConfig.INSTANCE.accentColor);
+SunFont.drawScaledText(ctx, client, "Сохранить текущий конфиг в sunvisuals.json", x + 14, y + 40, 0.85f, 0xFF69F0AE, false);
+SunFont.drawScaledText(ctx, client, "Сбросить все настройки и позиции HUD по умолчанию", x + 14, y + 68, 0.85f, 0xFFFF8A80, false);
 }
-/**
-* Вкладка MEDIA & THEME: только чистые настройки без PS5/Dynamic Island и без скобочек.
-*/
-private void renderMediaAndThemeTab(DrawContext ctx, int x, int y, int w, VisualConfig cfg) {
-int py = y + 10;
-drawToggleBar(ctx, x + 12, py, w - 24, "World Lyrics", cfg.worldLyricsEnabled); py += 28;
-drawToggleBar(ctx, x + 12, py, w - 24, "Kill Phrases", cfg.killPhrasesEnabled); py += 28;
-drawToggleBar(ctx, x + 12, py, w - 24, "Отправлять Kill Phrases в чат", cfg.killPhrasesSendToChat); py += 28;
-String phrasePreview = (cfg.selectedPhraseIndex == 0) ? "Случайная фраза" : KillEffectsRenderer.DEFAULT_PHRASES[MathHelper.clamp(cfg.selectedPhraseIndex - 1, 0, KillEffectsRenderer.DEFAULT_PHRASES.length - 1)];
-drawCycleBar(ctx, x + 12, py, w - 24, "Активная фраза: " + phrasePreview); py += 28;
-int themeIdx = 0;
-for (int i = 0; i < ACCENT_THEMES.length; i++) {
-if (ACCENT_THEMES[i] == cfg.accentColor) { themeIdx = i; break; }
+private void drawModuleCard(DrawContext ctx, int x, int y, int w, int h, String title, boolean enabled, int accent) {
+SunRender2D.drawRoundedRect(ctx, x, y, w, h, 10, 0xFF12151F);
+SunFont.drawScaledText(ctx, client, title, x + 12, y + 11, 0.92f, 0xFFFFFFFF, false);
+SunRender2D.drawSwitchToggle(ctx, x + w - 38, y + 9, enabled, accent);
 }
-drawCycleBar(ctx, x + 12, py, w - 24, "Акцентная тема клиента: " + THEME_NAMES[themeIdx]);
+private void drawCardRow(DrawContext ctx, int x, int y, int w, String label, String value) {
+SunFont.drawScaledText(ctx, client, label, x, y + 3, 0.78f, 0xFF8C96A8, false);
+int vw = SunFont.getWidth(client, value) + 12;
+SunRender2D.drawRoundedRect(ctx, x + w - vw, y, vw, 16, 5, 0xFF1A1F2E);
+SunFont.drawScaledText(ctx, client, value, x + w - vw + 6, y + 4, 0.74f, 0xFFE6ECF5, false);
+}
+private void drawCardSwitchRow(DrawContext ctx, int x, int y, int w, String label, boolean state, int accent) {
+SunFont.drawScaledText(ctx, client, label, x, y + 3, 0.78f, 0xFFB0B8C8, false);
+SunRender2D.drawSwitchToggle(ctx, x + w - 26, y, state, accent);
+}
+@Override
+public boolean keyPressed(KeyInput input) {
+if (editingCustomPhrase) {
+VisualConfig cfg = VisualConfig.INSTANCE;
+if (input.key() == GLFW.GLFW_KEY_ENTER || input.key() == GLFW.GLFW_KEY_ESCAPE) {
+editingCustomPhrase = false;
+cfg.selectedPhraseIndex = -1;
+VisualConfig.save();
+return true;
+}
+if (input.key() == GLFW.GLFW_KEY_BACKSPACE && !cfg.customKillPhrase.isEmpty()) {
+cfg.customKillPhrase = cfg.customKillPhrase.substring(0, cfg.customKillPhrase.length() - 1);
+cfg.selectedPhraseIndex = -1;
+VisualConfig.save();
+return true;
+}
+return true;
+}
+return super.keyPressed(input);
+}
+@Override
+public boolean charTyped(CharInput input) {
+if (editingCustomPhrase) {
+char chr = (char) input.codepoint();
+if (chr >= 32 && VisualConfig.INSTANCE.customKillPhrase.length() < 64) {
+VisualConfig.INSTANCE.customKillPhrase += chr;
+VisualConfig.INSTANCE.selectedPhraseIndex = -1;
+VisualConfig.save();
+}
+return true;
+}
+return super.charTyped(input);
 }
 @Override
 public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-int maxScroll = (activeTab == 0 || activeTab == 1) ? 180 : 0;
+int maxScroll = (activeCategory == 3) ? 260 : 40;
 scrollOffset = MathHelper.clamp(scrollOffset - (int) (verticalAmount * 24), 0, maxScroll);
 return true;
 }
@@ -296,120 +400,144 @@ public boolean mouseClicked(Click click, boolean doubled) {
 if (click.button() != 0) return super.mouseClicked(click, doubled);
 double mx = click.x(), my = click.y();
 VisualConfig cfg = VisualConfig.INSTANCE;
-int sideW = 50;
-int sideX = guiX - sideW - 8;
-for (int i = 0; i < MAIN_TABS.length; i++) {
-int iy = guiY + 16 + i * 42;
-if (isHov(mx, my, sideX + 5, iy, sideW - 10, 30)) {
-activeTab = i;
+int sideW = 148;
+for (int i = 0; i < CATEGORIES.length; i++) {
+int itemY = guiY + 54 + i * 28 + (i >= 4 ? 12 : 0);
+if (isHov(mx, my, guiX + 12, itemY, sideW - 24, 23)) {
+activeCategory = i;
 scrollOffset = 0;
+editingCustomPhrase = false;
 return true;
 }
 }
-boolean showPlayerPreview = (activeTab == 0 || activeTab == 1);
-int contentX = guiX + 12 + (showPlayerPreview ? 195 : 0);
-int contentY = guiY + 34;
-int contentW = guiW - 24 - (showPlayerPreview ? 195 : 0);
-int contentH = guiH - 46;
-if (activeTab == 0) {
-int subY = contentY + 8;
-int pillW = (contentW - 20 - (COSMETICS_SUBTABS.length - 1) * 4) / COSMETICS_SUBTABS.length;
-for (int i = 0; i < COSMETICS_SUBTABS.length; i++) {
-int sx = contentX + 10 + i * (pillW + 4);
-if (isHov(mx, my, sx, subY, pillW, 20)) {
+int bodyX = guiX + sideW + 6;
+int gridY = guiY + 38 - scrollOffset;
+int bodyW = guiW - sideW - 18;
+int colW = (bodyW - 10) / 2;
+int lx = bodyX, rx = bodyX + colW + 10;
+if (activeCategory == 0) {
+if (isHov(mx, my, lx + colW - 42, gridY + 6, 34, 20)) { cfg.targetEspEnabled = !cfg.targetEspEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, lx + 12, gridY + 36, colW - 24, 18)) { cfg.targetEspMode = (cfg.targetEspMode % 8) + 1; VisualConfig.save(); return true; }
+if (isHov(mx, my, lx + 12, gridY + 60, colW - 24, 18)) { cfg.targetFilter = (cfg.targetFilter + 1) % 3; VisualConfig.save(); return true; }
+if (isHov(mx, my, lx + 12, gridY + 84, colW - 24, 18)) { cfg.targetEspShaderGlow = !cfg.targetEspShaderGlow; VisualConfig.save(); return true; }
+if (isHov(mx, my, lx + colW - 42, gridY + 130, 34, 20)) { cfg.killEffectsEnabled = !cfg.killEffectsEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, lx + 12, gridY + 160, colW - 24, 18)) { cfg.killEffectId = (cfg.killEffectId % 16) + 1; VisualConfig.save(); return true; }
+if (isHov(mx, my, lx + 12, gridY + 184, colW - 24, 18)) { cfg.killEffectShaderGlow = !cfg.killEffectShaderGlow; VisualConfig.save(); return true; }
+if (isHov(mx, my, rx + colW - 42, gridY + 6, 34, 20)) { cfg.hitParticlesEnabled = !cfg.hitParticlesEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, rx + 12, gridY + 36, colW - 24, 18)) { cfg.damagePopupsEnabled = !cfg.damagePopupsEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, rx + 12, gridY + 60, colW - 24, 18)) { cfg.hitColorEnabled = !cfg.hitColorEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, rx + colW - 42, gridY + 108, 34, 20)) { cfg.killPhrasesEnabled = !cfg.killPhrasesEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, rx + 12, gridY + 138, colW - 24, 18)) { cfg.killPhrasesMobs = !cfg.killPhrasesMobs; VisualConfig.save(); return true; }
+if (isHov(mx, my, rx + 12, gridY + 162, colW - 24, 18)) { cfg.killPhrasesSendToChat = !cfg.killPhrasesSendToChat; VisualConfig.save(); return true; }
+if (isHov(mx, my, rx + 12, gridY + 186, colW - 24, 18)) {
+cfg.selectedPhraseIndex++;
+if (cfg.selectedPhraseIndex > KillEffectsRenderer.DEFAULT_PHRASES.length) cfg.selectedPhraseIndex = -1;
+VisualConfig.save();
+return true;
+}
+if (isHov(mx, my, rx + 12, gridY + 210, colW - 24, 20)) {
+editingCustomPhrase = !editingCustomPhrase;
+cfg.selectedPhraseIndex = -1;
+return true;
+}
+} else if (activeCategory == 1) {
+if (isHov(mx, my, lx + colW - 42, gridY + 6, 34, 20)) { cfg.punchyHandsEnabled = !cfg.punchyHandsEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, lx + 12, gridY + 36, colW - 24, 18)) { cfg.swingAnimationMode = (cfg.swingAnimationMode % 4) + 1; VisualConfig.save(); return true; }
+if (isHov(mx, my, lx + 12, gridY + 60, colW - 24, 18)) { cfg.punchySpringStiffness = (cfg.punchySpringStiffness < 0.8f) ? 1.0f : (cfg.punchySpringStiffness < 1.3f ? 1.6f : 0.6f); VisualConfig.save(); return true; }
+if (isHov(mx, my, lx + 12, gridY + 84, colW - 24, 18)) { cfg.punchyHideSleeve = !cfg.punchyHideSleeve; VisualConfig.save(); return true; }
+if (isHov(mx, my, lx + colW - 42, gridY + 130, 34, 20)) { cfg.whiteSnowEnabled = !cfg.whiteSnowEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, lx + 12, gridY + 160, colW - 24, 18)) { cfg.snowRadius = (cfg.snowRadius >= 1000) ? 256 : Math.min(1000, cfg.snowRadius + 256); VisualConfig.save(); return true; }
+if (isHov(mx, my, lx + 12, gridY + 184, colW - 24, 18)) { cfg.blizzardEnabled = !cfg.blizzardEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, rx + colW - 42, gridY + 6, 34, 20)) { cfg.customSkyEnabled = !cfg.customSkyEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, rx + 12, gridY + 36, colW - 24, 18)) { cfg.skyPreset = (cfg.skyPreset % 5) + 1; VisualConfig.save(); return true; }
+if (isHov(mx, my, rx + 12, gridY + 60, colW - 24, 18)) { cfg.customSunEnabled = !cfg.customSunEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, rx + 12, gridY + 84, colW - 24, 18)) { cfg.fullbrightEnabled = !cfg.fullbrightEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, rx + colW - 42, gridY + 130, 34, 20)) { cfg.shaderBloomGlow = !cfg.shaderBloomGlow; VisualConfig.save(); return true; }
+if (isHov(mx, my, rx + 12, gridY + 160, colW - 24, 18)) { cfg.jumpWavesEnabled = !cfg.jumpWavesEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, rx + 12, gridY + 184, colW - 24, 18)) { cfg.trailsEnabled = !cfg.trailsEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, rx + 12, gridY + 208, colW - 24, 18)) { cfg.playerAuraEnabled = !cfg.playerAuraEnabled; VisualConfig.save(); return true; }
+} else if (activeCategory == 2) {
+if (isHov(mx, my, lx, gridY, colW, 64)) { cfg.targetHudEnabled = !cfg.targetHudEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, lx, gridY + 74, colW, 64)) { cfg.dynamicIslandEnabled = !cfg.dynamicIslandEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, lx, gridY + 148, colW, 64)) { cfg.worldLyricsEnabled = !cfg.worldLyricsEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, rx, gridY, colW, 64)) { cfg.watermarkEnabled = !cfg.watermarkEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, rx, gridY + 74, colW, 64)) { cfg.armorTotemHudEnabled = !cfg.armorTotemHudEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, rx, gridY + 148, colW, 64)) {
+cfg.dynamicIslandX = -1; cfg.dynamicIslandY = 8;
+cfg.targetHudX = -1; cfg.targetHudY = -1;
+cfg.watermarkX = 10; cfg.watermarkY = 10;
+cfg.lyricsX = -1; cfg.lyricsY = -1;
+cfg.armorHudX = -1; cfg.armorHudY = -1;
+cfg.cornerPetX = -1; cfg.cornerPetY = -1;
+VisualConfig.save();
+return true;
+}
+} else if (activeCategory == 3) {
+int subTop = guiY + 38;
+int subAreaH = guiH - 62;
+int pillW = (bodyW - (COSMETIC_SUBTABS.length - 1) * 3) / COSMETIC_SUBTABS.length;
+for (int i = 0; i < COSMETIC_SUBTABS.length; i++) {
+int sx = bodyX + i * (pillW + 3);
+if (isHov(mx, my, sx, subTop, pillW, 18)) {
 cosmeticSubTab = i;
 scrollOffset = 0;
 return true;
 }
 }
-if (isHov(mx, my, contentX + 10, contentY + 34, contentW - 20, 22)) {
+int previewW = 146;
+int subAreaY = subTop + 24;
+int offBtnY = subAreaY + subAreaH - 22;
+if (isHov(mx, my, bodyX, offBtnY, previewW, 20)) {
 setCosmeticValue(cosmeticSubTab, 0, cfg);
 VisualConfig.save();
 return true;
 }
+int cardsX = bodyX + previewW + 8;
+int cardsW = bodyW - previewW - 8;
 int maxItems = switch (cosmeticSubTab) {
 case 3 -> 4;
-case 5 -> 6;
+case 5 -> 20;
 case 6 -> 5;
+case 7 -> 16;
 default -> 15;
 };
-int gridTop = contentY + 62;
-int cols = 3, gap = 8;
-int cardW = (contentW - 20 - gap * (cols - 1)) / cols;
-int cardH = 72;
+int cols = 3, gap = 6;
+int cardW = (cardsW - gap * (cols - 1)) / cols;
+int cardH = 68;
 for (int i = 0; i < maxItems; i++) {
-int cx = contentX + 10 + (i % cols) * (cardW + gap);
-int cy = gridTop + (i / cols) * (cardH + gap) - scrollOffset;
-if (cy + cardH >= gridTop && cy <= contentY + contentH && isHov(mx, my, cx, cy, cardW, cardH)) {
+int cx = cardsX + (i % cols) * (cardW + gap);
+int cy = subAreaY + (i / cols) * (cardH + gap) - scrollOffset;
+if (cy + cardH >= subAreaY && cy <= subAreaY + subAreaH && isHov(mx, my, cx, cy, cardW, cardH)) {
 int cur = getCosmeticValue(cosmeticSubTab, cfg);
 setCosmeticValue(cosmeticSubTab, (cur == i + 1) ? 0 : (i + 1), cfg);
 VisualConfig.save();
 return true;
 }
 }
-} else if (activeTab == 1) {
-if (isHov(mx, my, contentX + 10, contentY + 8, contentW - 20, 22)) {
-cfg.killEffectsEnabled = !cfg.killEffectsEnabled;
-VisualConfig.save();
-return true;
-}
-int gridTop = contentY + 36;
-int cols = 3, gap = 8;
-int cardW = (contentW - 20 - gap * (cols - 1)) / cols;
-int cardH = 72;
-for (int i = 0; i < 16; i++) {
-int cx = contentX + 10 + (i % cols) * (cardW + gap);
-int cy = gridTop + (i / cols) * (cardH + gap) - scrollOffset;
-if (cy + cardH >= gridTop && cy <= contentY + contentH && isHov(mx, my, cx, cy, cardW, cardH)) {
-cfg.killEffectId = i + 1;
-cfg.killEffectsEnabled = true;
+} else if (activeCategory == 4) {
+int cols = 2, gap = 10;
+int cardW = (bodyW - gap) / cols;
+int cardH = 44;
+int top = guiY + 38;
+for (int i = 0; i < THEME_NAMES.length; i++) {
+int cx = bodyX + (i % cols) * (cardW + gap);
+int cy = top + (i / cols) * (cardH + gap);
+if (isHov(mx, my, cx, cy, cardW, cardH)) {
+cfg.accentColor = ACCENT_THEMES[i];
+cfg.targetEspColor = ACCENT_THEMES[i];
 VisualConfig.save();
 return true;
 }
 }
-} else if (activeTab == 2) {
-int py = contentY + 10;
-if (isHov(mx, my, contentX + 12, py, contentW - 24, 22)) { cfg.punchyHandsEnabled = !cfg.punchyHandsEnabled; VisualConfig.save(); return true; } py += 26;
-if (isHov(mx, my, contentX + 12, py, contentW - 24, 22)) {
-cfg.punchySpringStiffness = (cfg.punchySpringStiffness < 0.8f) ? 1.0f : (cfg.punchySpringStiffness < 1.3f ? 1.6f : 0.6f);
-VisualConfig.save();
-return true;
-} py += 26;
-if (isHov(mx, my, contentX + 12, py, contentW - 24, 22)) { cfg.jumpWavesEnabled = !cfg.jumpWavesEnabled; VisualConfig.save(); return true; } py += 26;
-if (isHov(mx, my, contentX + 12, py, contentW - 24, 22)) { cfg.trailsEnabled = !cfg.trailsEnabled; VisualConfig.save(); return true; } py += 26;
-if (isHov(mx, my, contentX + 12, py, contentW - 24, 22)) { cfg.hitParticlesEnabled = !cfg.hitParticlesEnabled; VisualConfig.save(); return true; } py += 26;
-if (isHov(mx, my, contentX + 12, py, contentW - 24, 22)) { cfg.chinaHatEnabled = !cfg.chinaHatEnabled; VisualConfig.save(); return true; } py += 26;
-if (isHov(mx, my, contentX + 12, py, contentW - 24, 22)) { cfg.armorTotemHudEnabled = !cfg.armorTotemHudEnabled; VisualConfig.save(); return true; } py += 26;
-if (isHov(mx, my, contentX + 12, py, contentW - 24, 22)) { cfg.targetEspEnabled = !cfg.targetEspEnabled; VisualConfig.save(); return true; } py += 26;
-if (isHov(mx, my, contentX + 12, py, contentW - 24, 22)) { cfg.targetEspMode = (cfg.targetEspMode % 7) + 1; VisualConfig.save(); return true; } py += 26;
-if (isHov(mx, my, contentX + 12, py, contentW - 24, 22)) { cfg.targetHudEnabled = !cfg.targetHudEnabled; VisualConfig.save(); return true; }
-} else if (activeTab == 3) {
-int py = contentY + 10;
-if (isHov(mx, my, contentX + 12, py, contentW - 24, 22)) { cfg.whiteSnowEnabled = !cfg.whiteSnowEnabled; VisualConfig.save(); return true; } py += 28;
-if (isHov(mx, my, contentX + 12, py, contentW - 24, 22)) {
-cfg.snowRadius = (cfg.snowRadius >= 1000) ? 256 : (cfg.snowRadius + 256);
-if (cfg.snowRadius > 1000) cfg.snowRadius = 1000;
-VisualConfig.save();
-return true;
-} py += 28;
-if (isHov(mx, my, contentX + 12, py, contentW - 24, 22)) { cfg.customSkyEnabled = !cfg.customSkyEnabled; VisualConfig.save(); return true; } py += 28;
-if (isHov(mx, my, contentX + 12, py, contentW - 24, 22)) { cfg.skyPreset = (cfg.skyPreset % 5) + 1; VisualConfig.save(); return true; }
+} else if (activeCategory == 5) {
+int top = guiY + 38;
+if (isHov(mx, my, bodyX + 12, top + 36, bodyW - 24, 18)) { cfg.customSplashEnabled = !cfg.customSplashEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, bodyX + 12, top + 62, bodyW - 24, 18)) { cfg.clockScreenEnabled = !cfg.clockScreenEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, bodyX + 12, top + 88, bodyW - 24, 18)) { cfg.smoothWorldLoadingEnabled = !cfg.smoothWorldLoadingEnabled; VisualConfig.save(); return true; }
 } else {
-int py = contentY + 10;
-if (isHov(mx, my, contentX + 12, py, contentW - 24, 22)) { cfg.worldLyricsEnabled = !cfg.worldLyricsEnabled; VisualConfig.save(); return true; } py += 28;
-if (isHov(mx, my, contentX + 12, py, contentW - 24, 22)) { cfg.killPhrasesEnabled = !cfg.killPhrasesEnabled; VisualConfig.save(); return true; } py += 28;
-if (isHov(mx, my, contentX + 12, py, contentW - 24, 22)) { cfg.killPhrasesSendToChat = !cfg.killPhrasesSendToChat; VisualConfig.save(); return true; } py += 28;
-if (isHov(mx, my, contentX + 12, py, contentW - 24, 22)) { cfg.selectedPhraseIndex = (cfg.selectedPhraseIndex + 1) % (KillEffectsRenderer.DEFAULT_PHRASES.length + 1); VisualConfig.save(); return true; } py += 28;
-if (isHov(mx, my, contentX + 12, py, contentW - 24, 22)) {
-int idx = 0;
-for (int i = 0; i < ACCENT_THEMES.length; i++) {
-if (ACCENT_THEMES[i] == cfg.accentColor) { idx = i; break; }
-}
-cfg.accentColor = ACCENT_THEMES[(idx + 1) % ACCENT_THEMES.length];
-cfg.targetEspColor = cfg.accentColor;
-VisualConfig.save();
-return true;
-}
+int top = guiY + 38;
+if (isHov(mx, my, bodyX + 12, top + 34, bodyW - 24, 22)) { VisualConfig.save(); return true; }
+if (isHov(mx, my, bodyX + 12, top + 62, bodyW - 24, 22)) { VisualConfig.resetDefaults(); return true; }
 }
 return super.mouseClicked(click, doubled);
 }
@@ -421,7 +549,8 @@ case 2 -> cfg.selectedHat;
 case 3 -> cfg.selectedPet;
 case 4 -> cfg.selectedCape;
 case 5 -> cfg.customSwordStyle;
-default -> cfg.customMaceStyle;
+case 6 -> cfg.customMaceStyle;
+default -> cfg.killEffectsEnabled ? cfg.killEffectId : 0;
 };
 }
 private void setCosmeticValue(int sub, int val, VisualConfig cfg) {
@@ -432,19 +561,12 @@ case 2 -> cfg.selectedHat = val;
 case 3 -> cfg.selectedPet = val;
 case 4 -> cfg.selectedCape = val;
 case 5 -> cfg.customSwordStyle = val;
-default -> cfg.customMaceStyle = val;
+case 6 -> cfg.customMaceStyle = val;
+default -> {
+if (val == 0) cfg.killEffectsEnabled = false;
+else { cfg.killEffectsEnabled = true; cfg.killEffectId = val; }
 }
 }
-private void drawToggleBar(DrawContext ctx, int x, int y, int w, String text, boolean state) {
-SunRender2D.drawRoundedRect(ctx, x, y, w, 22, 6, 0xFF151924);
-SunFont.drawScaledText(ctx, client, text, x + 10, y + 7, 0.82f, 0xFFE6ECF5, false);
-SunRender2D.drawRoundedRect(ctx, x + w - 40, y + 5, 34, 12, 6, state ? VisualConfig.INSTANCE.accentColor : 0xFF343B4C);
-SunFont.drawScaledText(ctx, client, state ? "ВКЛ" : "ВЫКЛ", x + w - 23, y + 7, 0.72f, 0xFFFFFFFF, true);
-}
-private void drawCycleBar(DrawContext ctx, int x, int y, int w, String text) {
-SunRender2D.drawRoundedRect(ctx, x, y, w, 22, 6, 0xFF181D2B);
-SunRender2D.drawRoundedOutline(ctx, x, y, w, 22, 6, 0x33FF9E00);
-SunFont.drawScaledText(ctx, client, text, x + 10, y + 7, 0.82f, 0xFFFFD54F, false);
 }
 private boolean isHov(double mx, double my, int x, int y, int w, int h) {
 return mx >= x && mx <= x + w && my >= y && my <= y + h;
