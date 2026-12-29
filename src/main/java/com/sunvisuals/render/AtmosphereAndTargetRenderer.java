@@ -1,6 +1,7 @@
 package com.sunvisuals.render;
 
 import com.sunvisuals.SunFont;
+import com.sunvisuals.SunMenus;
 import com.sunvisuals.SunRender2D;
 import com.sunvisuals.core.VisualConfig;
 import net.minecraft.block.Block;
@@ -9,17 +10,18 @@ import net.minecraft.block.Blocks;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.network.AbstractClientPlayerEntity;
+import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.render.RenderLayers;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
-import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.registry.tag.BlockTags;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
@@ -45,13 +47,20 @@ public class AtmosphereAndTargetRenderer {
     };
 
     public static final String[] TARGET_ESP_MODES = {
-            "1. Солнечное Кольцо",
-            "2. Призраки (Jello)",
-            "3. 3D-Ромб над целью",
-            "4. Магические Руны",
-            "5. Спираль ДНК",
-            "6. Орбитальные Клинки",
-            "7. Пульс-Сфера"
+            "1. Shackles (Цепи-Оковы)",
+            "2. Солнечное Кольцо",
+            "3. Призраки (Jello)",
+            "4. 3D-Ромб над целью",
+            "5. Магические Руны",
+            "6. Спираль ДНК",
+            "7. Орбитальные Клинки",
+            "8. Пульс-Сфера"
+    };
+
+    public static final String[] TARGET_FILTERS = {
+            "Все цели",
+            "Только игроки",
+            "Только мобы"
     };
 
     private static final List<SnowTile> CACHED_SNOW_TILES = new ArrayList<>();
@@ -59,11 +68,11 @@ public class AtmosphereAndTargetRenderer {
     private static int lastScanCenterZ = Integer.MIN_VALUE;
     private static int lastScanRadius = -1;
     private static long lastScanTimeMs = 0L;
+    private static volatile boolean forceSnowRebuild = false;
 
     private static LivingEntity lastAttackedTarget = null;
     private static long lastAttackTimeMs = 0L;
 
-    // Волны при прыжке (Jump Waves), Шлейф (Trails), Вылетающий урон и частицы удара
     private static final List<JumpWave> JUMP_WAVES = new ArrayList<>();
     private static final List<TrailNode> TRAIL_NODES = new ArrayList<>();
     private static final List<DamagePopup> DAMAGE_POPUPS = new ArrayList<>();
@@ -71,31 +80,45 @@ public class AtmosphereAndTargetRenderer {
     private static final Random RNG = new Random();
     private static boolean wasOnGround = true;
 
-    private record SnowTile(float x0, float y, float z0, float size) {}
+    private record SnowTile(float x0, float y, float z0, float size, boolean isNear) {}
     private record JumpWave(Vec3d pos, long startMs, int color) {}
     private record TrailNode(Vec3d pos, long timeMs) {}
     private record DamagePopup(Vec3d startPos, String text, long startMs, int color) {}
     private record HitSpark(Vec3d pos, Vec3d vel, long startMs, int color) {}
 
+    /**
+     * Вызывается мгновенно при разрушении или изменении блока (0 мс задержки!).
+     */
+    public static void invalidateSnowNow() {
+        forceSnowRebuild = true;
+    }
+
     public static void onPlayerAttackEntity(Entity target) {
         if (target instanceof LivingEntity living && living.isAlive()) {
+            VisualConfig cfg = VisualConfig.INSTANCE;
+            if (cfg.targetFilter == 1 && !(living instanceof AbstractClientPlayerEntity)) return;
+            if (cfg.targetFilter == 2 && (living instanceof AbstractClientPlayerEntity)) return;
+
             lastAttackedTarget = living;
             lastAttackTimeMs = System.currentTimeMillis();
 
-            if (VisualConfig.INSTANCE.hitParticlesEnabled) {
-                Vec3d hitPos = living.getEntityPos().add(0.0, living.getHeight() * 0.6, 0.0);
-                int col = VisualConfig.INSTANCE.accentColor;
+            Vec3d hitPos = living.getEntityPos().add(0.0, living.getHeight() * 0.6, 0.0);
+            int col = cfg.accentColor;
+
+            if (cfg.damagePopupsEnabled) {
                 DAMAGE_POPUPS.add(new DamagePopup(
                         hitPos.add((RNG.nextDouble() - 0.5) * 0.5, 0.2, (RNG.nextDouble() - 0.5) * 0.5),
                         "✦ HIT",
                         System.currentTimeMillis(),
                         col
                 ));
-                for (int i = 0; i < 14; i++) {
+            }
+            if (cfg.hitParticlesEnabled) {
+                for (int i = 0; i < 16; i++) {
                     Vec3d vel = new Vec3d(
-                            (RNG.nextDouble() - 0.5) * 0.18,
-                            0.05 + RNG.nextDouble() * 0.14,
-                            (RNG.nextDouble() - 0.5) * 0.18
+                            (RNG.nextDouble() - 0.5) * 0.19,
+                            0.05 + RNG.nextDouble() * 0.15,
+                            (RNG.nextDouble() - 0.5) * 0.19
                     );
                     HIT_SPARKS.add(new HitSpark(hitPos, vel, System.currentTimeMillis(), (i % 2 == 0) ? col : 0xFFFFEA00));
                 }
@@ -118,7 +141,6 @@ public class AtmosphereAndTargetRenderer {
         VisualConfig cfg = VisualConfig.INSTANCE;
         long now = System.currentTimeMillis();
 
-        // 1. Отслеживание прыжка и приземления для многослойных волн (Jump Waves)
         boolean onGround = client.player.isOnGround();
         if (cfg.jumpWavesEnabled) {
             if (wasOnGround && !onGround && client.player.getVelocity().y > 0.1) {
@@ -129,7 +151,6 @@ public class AtmosphereAndTargetRenderer {
         }
         wasOnGround = onGround;
 
-        // 2. Добавление точек шлейфа (Trails) за игроком
         if (cfg.trailsEnabled) {
             Vec3d p = client.player.getEntityPos().add(0.0, 0.15, 0.0);
             if (TRAIL_NODES.isEmpty() || TRAIL_NODES.get(TRAIL_NODES.size() - 1).pos.squaredDistanceTo(p) > 0.015) {
@@ -148,11 +169,22 @@ public class AtmosphereAndTargetRenderer {
         VisualConfig cfg = VisualConfig.INSTANCE;
 
         if (cfg.customSkyEnabled) {
-            renderPanoramicCustomSky(matrices, consumers, cfg.skyPreset);
+            renderTexturedAndPanoramicSky(matrices, consumers, client, cfg.skyPreset);
+        }
+
+        if (cfg.customSunEnabled) {
+            renderRealGlowingSun(matrices, consumers);
         }
 
         if (cfg.whiteSnowEnabled) {
-            render1000BlockSurfaceSnow(matrices, consumers, client.world, cameraPos, cfg.snowRadius, cfg.snowBrightness);
+            renderPulseStyleSnow(matrices, consumers, client.world, cameraPos, cfg.snowRadius, cfg.snowBrightness);
+            if (cfg.blizzardEnabled) {
+                renderCinematicBlizzard(matrices, consumers, cameraPos);
+            }
+        }
+
+        if (cfg.playerAuraEnabled && !client.options.getPerspective().isFirstPerson()) {
+            renderPlayerAura(matrices, consumers, client.player, cameraPos, tickDelta, cfg.accentColor);
         }
 
         if (cfg.jumpWavesEnabled && !JUMP_WAVES.isEmpty()) {
@@ -163,7 +195,7 @@ public class AtmosphereAndTargetRenderer {
             renderPlayerTrail(matrices, consumers, cameraPos, cfg.accentColor);
         }
 
-        if (cfg.hitParticlesEnabled) {
+        if (cfg.hitParticlesEnabled || cfg.damagePopupsEnabled) {
             renderHitSparksAndPopups(matrices, consumers, client, cameraPos);
         }
 
@@ -176,67 +208,72 @@ public class AtmosphereAndTargetRenderer {
     }
 
     // =========================================================================
-    // 1. БЕЛЫЙ СНЕГ НА 1000 БЛОКОВ ДО ГОРИЗОНТА (БЕЗ ПЕЩЕР И БЕЗ ГРАНИЦЫ ТРАВЫ)
+    // 1. НАСТОЯЩИЙ МЯГКИЙ СНЕГ КАК В PULSE VISUALS + МГНОВЕННОЕ ОБНОВЛЕНИЕ (0 МС)
     // =========================================================================
-    private static void render1000BlockSurfaceSnow(MatrixStack matrices, VertexConsumerProvider consumers, World world, Vec3d cameraPos, int configuredRadius, float brightness) {
+    private static void renderPulseStyleSnow(MatrixStack matrices, VertexConsumerProvider consumers, World world, Vec3d cameraPos, int configuredRadius, float brightness) {
         int maxR = MathHelper.clamp(configuredRadius, 128, 1024);
         int camX = MathHelper.floor(cameraPos.x);
         int camZ = MathHelper.floor(cameraPos.z);
 
         long now = System.currentTimeMillis();
-        if (Math.abs(camX - lastScanCenterX) >= 12 || Math.abs(camZ - lastScanCenterZ) >= 12 || maxR != lastScanRadius || now - lastScanTimeMs > 2000L) {
+        if (forceSnowRebuild || Math.abs(camX - lastScanCenterX) >= 8 || Math.abs(camZ - lastScanCenterZ) >= 8 || maxR != lastScanRadius || now - lastScanTimeMs > 1500L) {
+            forceSnowRebuild = false;
             lastScanCenterX = camX;
             lastScanCenterZ = camZ;
             lastScanRadius = maxR;
             lastScanTimeMs = now;
-            rebuild1000BlockSnowCache(world, camX, camZ, maxR);
+            rebuildSnowCache(world, camX, camZ, maxR);
         }
 
         if (CACHED_SNOW_TILES.isEmpty()) return;
 
-        int bVal = MathHelper.clamp((int) (brightness * 255.0f), 200, 255);
-        int snowColor = (0xF2 << 24) | (bVal << 16) | (bVal << 8) | bVal;
+        int bVal = MathHelper.clamp((int) (brightness * 248.0f), 205, 250);
+        // Мягкий нежно-голубоватый оттенок снега на краях и чистый пушистый белый в центре (как в Pulse Visuals)
+        int coreCol = (0xEE << 24) | (bVal << 16) | (bVal << 8) | 255;
+        int edgeCol = (0x99 << 24) | ((bVal - 15) << 16) | ((bVal - 8) << 8) | 255;
 
         VertexConsumer vc = consumers.getBuffer(RenderLayers.debugQuads());
         Matrix4f mat = matrices.peek().getPositionMatrix();
 
         for (SnowTile tile : CACHED_SNOW_TILES) {
-            float x0 = (float) (tile.x0 - cameraPos.x);
-            float y0 = (float) (tile.y - cameraPos.y);
-            float z0 = (float) (tile.z0 - cameraPos.z);
-            float s = tile.size;
-
-            putV(vc, mat, x0, y0, z0, snowColor);
-            putV(vc, mat, x0, y0, z0 + s, snowColor);
-            putV(vc, mat, x0 + s, y0, z0 + s, snowColor);
-            putV(vc, mat, x0 + s, y0, z0, snowColor);
-        }
-    }
-
-    private static void rebuild1000BlockSnowCache(World world, int centerX, int centerZ, int maxRadius) {
-        CACHED_SNOW_TILES.clear();
-        BlockPos.Mutable pos = new BlockPos.Mutable();
-        BlockPos.Mutable above = new BlockPos.Mutable();
-
-        // Уровень 1: Ближняя зона (0..64 блока) — поблочная точность 1x1
-        int nearR = 64;
-        for (int dx = -nearR; dx <= nearR; dx++) {
-            for (int dz = -nearR; dz <= nearR; dz++) {
-                if (dx * dx + dz * dz > nearR * nearR) continue;
-                int wx = centerX + dx;
-                int wz = centerZ + dz;
-                int topY = world.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, wx, wz) - 1;
-                if (topY < world.getBottomY()) continue;
-
-                pos.set(wx, topY, wz);
-                above.set(wx, topY + 1, wz);
-                if (!world.isSkyVisible(above) && world.getLightLevel(LightType.SKY, above) < 12) continue;
+float x0 = (float) (tile.x0 - cameraPos.x);
+float y0 = (float) (tile.y - cameraPos.y);
+float z0 = (float) (tile.z0 - cameraPos.z);
+float s = tile.size;
+// Мягкая подложка с небольшим перекрытием краёв (убирает резкую квадратную сетку!)
+float pad = tile.isNear ? 0.08f : 0.25f;
+putV(vc, mat, x0 - pad, y0, z0 - pad, edgeCol);
+putV(vc, mat, x0 - pad, y0, z0 + s + pad, edgeCol);
+putV(vc, mat, x0 + s + pad, y0, z0 + s + pad, edgeCol);
+putV(vc, mat, x0 + s + pad, y0, z0 - pad, edgeCol);
+if (tile.isNear) {
+putV(vc, mat, x0, y0 + 0.004f, z0, coreCol);
+putV(vc, mat, x0, y0 + 0.004f, z0 + s, coreCol);
+putV(vc, mat, x0 + s, y0 + 0.004f, z0 + s, coreCol);
+putV(vc, mat, x0 + s, y0 + 0.004f, z0, coreCol);
+}
+}
+}
+private static void rebuildSnowCache(World world, int centerX, int centerZ, int maxRadius) {
+CACHED_SNOW_TILES.clear();
+BlockPos.Mutable pos = new BlockPos.Mutable();
+BlockPos.Mutable above = new BlockPos.Mutable();
+int nearR = 64;
+for (int dx = -nearR; dx <= nearR; dx++) {
+for (int dz = -nearR; dz <= nearR; dz++) {
+if (dx * dx + dz * dz > nearR * nearR) continue;
+int wx = centerX + dx;
+int wz = centerZ + dz;
+int topY = world.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, wx, wz) - 1;
+if (topY < world.getBottomY()) continue;
+pos.set(wx, topY, wz);
+above.set(wx, topY + 1, wz);
+if (!world.isSkyVisible(above) && world.getLightLevel(LightType.SKY, above) < 12) continue;
 if (!isAllowedOutdoorSnowBlock(world.getBlockState(pos))) continue;
-float yOff = (world.getBlockState(above).getBlock() == Blocks.SNOW) ? 0.132f : 0.008f;
-CACHED_SNOW_TILES.add(new SnowTile(wx, topY + 1.0f + yOff, wz, 1.0f));
+float yOff = (world.getBlockState(above).getBlock() == Blocks.SNOW) ? 0.132f : 0.010f;
+CACHED_SNOW_TILES.add(new SnowTile(wx, topY + 1.0f + yOff, wz, 1.0f, true));
 }
 }
-// Уровень 2: Средняя зона (64..256 блоков) — сетка 4x4 блока
 for (int dx = -256; dx <= 256; dx += 4) {
 for (int dz = -256; dz <= 256; dz += 4) {
 int distSq = dx * dx + dz * dz;
@@ -248,10 +285,9 @@ int topY = world.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, wx + 2, wz + 
 if (topY < world.getBottomY()) continue;
 pos.set(wx + 2, topY, wz + 2);
 if (!isAllowedOutdoorSnowBlock(world.getBlockState(pos))) continue;
-CACHED_SNOW_TILES.add(new SnowTile(wx, topY + 1.08f, wz, 4.0f));
+CACHED_SNOW_TILES.add(new SnowTile(wx, topY + 1.08f, wz, 4.0f, false));
 }
 }
-// Уровень 3: Дальняя зона (256..1000 блоков) — чанковая сетка 16x16 до самого горизонта!
 int farLimit = Math.min(maxRadius, 1024);
 for (int dx = -farLimit; dx <= farLimit; dx += 16) {
 for (int dz = -farLimit; dz <= farLimit; dz += 16) {
@@ -264,278 +300,122 @@ int topY = world.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, wx + 8, wz + 
 if (topY < world.getBottomY()) continue;
 pos.set(wx + 8, topY, wz + 8);
 if (!isAllowedOutdoorSnowBlock(world.getBlockState(pos))) continue;
-CACHED_SNOW_TILES.add(new SnowTile(wx, topY + 1.18f, wz, 16.0f));
+CACHED_SNOW_TILES.add(new SnowTile(wx, topY + 1.18f, wz, 16.0f, false));
 }
+}
+}
+/**
+* Кинематографичная метель с вытянутыми диагональными снежными полосами (motion blur) и крупными хлопьями!
+*/
+private static void renderCinematicBlizzard(MatrixStack matrices, VertexConsumerProvider consumers, Vec3d cameraPos) {
+float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
+VertexConsumer vc = consumers.getBuffer(RenderLayers.lightning());
+Matrix4f mat = matrices.peek().getPositionMatrix();
+Random rng = new Random(991122L);
+for (int i = 0; i < 160; i++) {
+float rx = (rng.nextFloat() - 0.5f) * 32.0f;
+float rz = (rng.nextFloat() - 0.5f) * 32.0f;
+float baseHeight = rng.nextFloat() * 18.0f;
+float speed = 3.5f + rng.nextFloat() * 3.5f;
+float fall = (time * speed + baseHeight) % 18.0f;
+float y = 12.0f - fall;
+float windX = MathHelper.sin(time * 0.9f + i * 0.2f) * 1.4f + fall * 0.35f;
+float windZ = MathHelper.cos(time * 0.7f + i * 0.15f) * 0.9f + fall * 0.22f;
+float x = rx + windX;
+float z = rz + windZ;
+boolean isStreak = (i % 3 != 0);
+float streakLen = isStreak ? 0.42f : 0.08f;
+float w = isStreak ? 0.018f : 0.045f;
+int col = isStreak ? 0x88E3F2FD : 0xCCFFFFFF;
+putV(vc, mat, x - w, y, z, col);
+putV(vc, mat, x + w, y, z, col);
+putV(vc, mat, x + w - 0.12f, y + streakLen, z - 0.08f, 0x11FFFFFF);
+putV(vc, mat, x - w - 0.12f, y + streakLen, z - 0.08f, 0x11FFFFFF);
 }
 }
 private static boolean isAllowedOutdoorSnowBlock(BlockState state) {
 if (state.isAir() || !state.isOpaqueFullCube()) return false;
 Block b = state.getBlock();
-return b == Blocks.GRASS_BLOCK
-|| b == Blocks.DIRT
-|| b == Blocks.COARSE_DIRT
-|| b == Blocks.ROOTED_DIRT
-|| b == Blocks.PODZOL
-|| b == Blocks.MYCELIUM
-|| b == Blocks.SAND
-|| b == Blocks.RED_SAND
-|| b == Blocks.GRAVEL
-|| b == Blocks.STONE
-|| b == Blocks.ANDESITE
-|| b == Blocks.DIORITE
-|| b == Blocks.GRANITE
-|| b == Blocks.SNOW_BLOCK
-|| b == Blocks.MUD
-|| state.isIn(BlockTags.DIRT)
-|| state.isIn(BlockTags.SAND);
+return b == Blocks.GRASS_BLOCK || b == Blocks.DIRT || b == Blocks.COARSE_DIRT
+|| b == Blocks.ROOTED_DIRT || b == Blocks.PODZOL || b == Blocks.MYCELIUM
+|| b == Blocks.SAND || b == Blocks.RED_SAND || b == Blocks.GRAVEL
+|| b == Blocks.STONE || b == Blocks.ANDESITE || b == Blocks.DIORITE
+|| b == Blocks.GRANITE || b == Blocks.SNOW_BLOCK || b == Blocks.MUD
+|| state.isIn(BlockTags.DIRT) || state.isIn(BlockTags.SAND);
 }
 // =========================================================================
-// 2. JUMP WAVES (МНОГОСЛОЙНЫЕ СВЕТЯЩИЕСЯ ВОЛНЫ ПРИ ПРЫЖКЕ)
+// 2. НАСТОЯЩЕЕ СИЯЮЩЕЕ СОЛНЦЕ С КОРОНОЙ В НЕБЕ
 // =========================================================================
-private static void renderJumpWaves(MatrixStack matrices, VertexConsumerProvider consumers, Vec3d cameraPos) {
-long now = System.currentTimeMillis();
-VertexConsumer vc = consumers.getBuffer(RenderLayers.debugQuads());
-Iterator it = JUMP_WAVES.iterator();
-while (it.hasNext()) {
-            JumpWave w = (JumpWave) it.next();
-long age = now - w.startMs;
-if (age >= 1100L) {
-it.remove();
-continue;
-}
-float p = age / 1100.0f;
-matrices.push();
-matrices.translate(w.pos.x - cameraPos.x, w.pos.y - cameraPos.y + 0.02, w.pos.z - cameraPos.z);
-Matrix4f mat = matrices.peek().getPositionMatrix();
-// 3 концентрических волны с разной задержкой
-for (int ring = 0; ring < 3; ring++) {
-float rp = MathHelper.clamp(p * 1.25f - ring * 0.14f, 0.0f, 1.0f);
-if (rp <= 0.0f) continue;
-float radius = rp * 2.35f;
-float alpha = (1.0f - rp) * (0.85f - ring * 0.2f);
-drawRing(vc, mat, ring * 0.015f, Math.max(0.0f, radius - 0.10f), radius, withAlpha(w.color, alpha));
-}
-matrices.pop();
-}
-}
-// =========================================================================
-// 3. TRAILS (СВЕТЯЩИЙСЯ ШЛЕЙФ ЗА ИГРОКОМ)
-// =========================================================================
-private static void renderPlayerTrail(MatrixStack matrices, VertexConsumerProvider consumers, Vec3d cameraPos, int baseCol) {
-long now = System.currentTimeMillis();
-VertexConsumer vc = consumers.getBuffer(RenderLayers.debugQuads());
-Matrix4f mat = matrices.peek().getPositionMatrix();
-for (int i = 0; i < TRAIL_NODES.size() - 1; i++) {
-TrailNode n1 = TRAIL_NODES.get(i);
-TrailNode n2 = TRAIL_NODES.get(i + 1);
-float age1 = MathHelper.clamp((now - n1.timeMs) / 900.0f, 0.0f, 1.0f);
-float age2 = MathHelper.clamp((now - n2.timeMs) / 900.0f, 0.0f, 1.0f);
-int c1 = withAlpha(baseCol, (1.0f - age1) * 0.75f);
-int c2 = withAlpha(0xFFFFEA00, (1.0f - age2) * 0.75f);
-float x1 = (float) (n1.pos.x - cameraPos.x), y1 = (float) (n1.pos.y - cameraPos.y), z1 = (float) (n1.pos.z - cameraPos.z);
-float x2 = (float) (n2.pos.x - cameraPos.x), y2 = (float) (n2.pos.y - cameraPos.y), z2 = (float) (n2.pos.z - cameraPos.z);
-float h = 0.28f * (1.0f - age1 * 0.6f);
-putV(vc, mat, x1, y1, z1, c1);
-putV(vc, mat, x1, y1 + h, z1, c1);
-putV(vc, mat, x2, y2 + h, z2, c2);
-putV(vc, mat, x2, y2, z2, c2);
-}
-}
-// =========================================================================
-// 4. HIT PARTICLES & DAMAGE POPUPS (ИСКРЫ И ВСПЛЫВАЮЩИЙ УРОН)
-// =========================================================================
-private static void renderHitSparksAndPopups(MatrixStack matrices, VertexConsumerProvider consumers, MinecraftClient client, Vec3d cameraPos) {
-long now = System.currentTimeMillis();
-VertexConsumer vc = consumers.getBuffer(RenderLayers.debugQuads());
-Matrix4f mat = matrices.peek().getPositionMatrix();
-Iterator sIt = HIT_SPARKS.iterator();
-while (sIt.hasNext()) {
-            HitSpark s = (HitSpark) sIt.next();
-long age = now - s.startMs;
-if (age >= 650L) {
-sIt.remove();
-continue;
-}
-float p = age / 650.0f;
-double sx = s.pos.x + s.vel.x * (age * 0.035) - cameraPos.x;
-double sy = s.pos.y + s.vel.y * (age * 0.035) - (p * p * 0.45) - cameraPos.y;
-double sz = s.pos.z + s.vel.z * (age * 0.035) - cameraPos.z;
-drawCube(vc, mat, (float) sx, (float) sy, (float) sz, 0.045f * (1.0f - p * 0.5f), withAlpha(s.color, 1.0f - p));
-}
-Iterator dIt = DAMAGE_POPUPS.iterator();
-while (dIt.hasNext()) {
-            DamagePopup d = (DamagePopup) dIt.next();
-long age = now - d.startMs;
-if (age >= 950L) {
-dIt.remove();
-continue;
-}
-float p = age / 950.0f;
-int a = MathHelper.clamp((int) ((1.0f - p) * 255.0f), 10, 255);
-matrices.push();
-matrices.translate(
-d.startPos.x - cameraPos.x,
-d.startPos.y + p * 0.85 - cameraPos.y,
-d.startPos.z - cameraPos.z
-);
-matrices.multiply(client.gameRenderer.getCamera().getRotation());
-matrices.scale(0.022f, -0.022f, 0.022f);
-Text txt = SunFont.styled(d.text);
-float tw = client.textRenderer.getWidth(txt) * 0.5f;
-client.textRenderer.draw(txt, -tw, 0.0f, (a << 24) | (d.color & 0x00FFFFFF), true, matrices.peek().getPositionMatrix(), consumers, TextRenderer.TextLayerType.SEE_THROUGH, 0, 0xF000F0);
-matrices.pop();
-}
-}
-// =========================================================================
-// 5. TARGET ESP (7 РЕЖИМОВ ВОКРУГ ЦЕЛИ)
-// =========================================================================
-private static void renderTargetEsp(MatrixStack matrices, VertexConsumerProvider consumers, LivingEntity target, Vec3d cameraPos, float tickDelta, VisualConfig cfg) {
-double tx = MathHelper.lerp(tickDelta, target.lastRenderX, target.getX()) - cameraPos.x;
-double ty = MathHelper.lerp(tickDelta, target.lastRenderY, target.getY()) - cameraPos.y;
-double tz = MathHelper.lerp(tickDelta, target.lastRenderZ, target.getZ()) - cameraPos.z;
+private static void renderRealGlowingSun(MatrixStack matrices, VertexConsumerProvider consumers) {
 float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
-int col = cfg.targetEspColor;
-float height = target.getHeight();
-float width = target.getWidth() * 0.75f;
 matrices.push();
-matrices.translate(tx, ty, tz);
-VertexConsumer vc = consumers.getBuffer(RenderLayers.debugQuads());
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(45.0f));
+matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-38.0f));
+matrices.translate(0.0f, 165.0f, 0.0f);
+VertexConsumer vc = consumers.getBuffer(RenderLayers.lightning());
 Matrix4f mat = matrices.peek().getPositionMatrix();
-switch (cfg.targetEspMode) {
-case 2 -> { // Призраки (Jello)
-for (int i = 0; i < 14; i++) {
-float p = i / 14.0f;
-float angle = time * 4.8f - p * 3.4f;
-float y = (MathHelper.sin(time * 3.2f - p * 2.5f) * 0.5f + 0.5f) * height;
-float r = width + 0.14f;
-drawCube(vc, mat, MathHelper.cos(angle) * r, y, MathHelper.sin(angle) * r, (1.0f - p * 0.7f) * 0.09f, withAlpha(col, 1.0f - p * 0.85f));
+float pulse = 1.0f + MathHelper.sin(time * 1.8f) * 0.04f;
+drawDisc(vc, mat, 0.0f, 26.0f * pulse, 0x22FF8F00, 0x00FF6F00);
+drawDisc(vc, mat, 0.1f, 15.0f * pulse, 0x88FFCA28, 0x11FF8F00);
+drawDisc(vc, mat, 0.2f, 8.5f, 0xFFFFFFFF, 0xEEFFF59D);
+matrices.pop();
+}
+private static void drawDisc(VertexConsumer vc, Matrix4f mat, float y, float r, int centerCol, int edgeCol) {
+int segs = 36;
+for (int i = 0; i < segs; i++) {
+float a1 = (i / (float) segs) * MathHelper.TAU;
+float a2 = ((i + 1) / (float) segs) * MathHelper.TAU;
+putV(vc, mat, 0.0f, y, 0.0f, centerCol);
+putV(vc, mat, MathHelper.cos(a1) * r, y, MathHelper.sin(a1) * r, edgeCol);
+putV(vc, mat, MathHelper.cos(a2) * r, y, MathHelper.sin(a2) * r, edgeCol);
+putV(vc, mat, 0.0f, y, 0.0f, centerCol);
 }
 }
-case 3 -> { // 3D-Ромб над головой
-float bob = MathHelper.sin(time * 4.0f) * 0.1f;
-matrices.translate(0.0f, height + 0.45f + bob, 0.0f);
-matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 160.0f));
-matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(45.0f));
-matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(45.0f));
-drawCube(vc, matrices.peek().getPositionMatrix(), 0.0f, 0.0f, 0.0f, 0.17f, col);
-}
-case 4 -> { // Магические Руны под ногами
-matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 65.0f));
-Matrix4f rMat = matrices.peek().getPositionMatrix();
-drawRing(vc, rMat, 0.03f, width + 0.25f, width + 0.36f, col);
-drawRing(vc, rMat, 0.03f, width + 0.05f, width + 0.10f, 0xFFFFEA00);
-for (int k = 0; k < 6; k++) {
-float a = k * (MathHelper.TAU / 6.0f);
-drawCube(vc, rMat, MathHelper.cos(a) * (width + 0.22f), 0.05f, MathHelper.sin(a) * (width + 0.22f), 0.045f, 0xFFFFEA00);
-}
-}
-case 5 -> { // Двойная спираль ДНК вокруг цели
-for (int i = 0; i < 20; i++) {
-float t = i / 20.0f;
-float y = t * height;
-float ang = time * 4.5f + t * MathHelper.TAU;
-float r = width + 0.12f;
-drawCube(vc, mat, MathHelper.cos(ang) * r, y, MathHelper.sin(ang) * r, 0.05f, col);
-drawCube(vc, mat, MathHelper.cos(ang + MathHelper.PI) * r, y, MathHelper.sin(ang + MathHelper.PI) * r, 0.05f, 0xFFFFEA00);
-}
-}
-case 6 -> { // Орбитальные Клинки (4 вращающихся лезвия)
-for (int b = 0; b < 4; b++) {
-float ang = time * 5.0f + b * MathHelper.HALF_PI;
-float r = width + 0.25f;
+// =========================================================================
+// 3. ТЕКСТУРИРОВАННОЕ НЕБО ИЗ textures/sky/sky1..5.png + ЗВЁЗДНЫЙ КУПОЛ
+// =========================================================================
+private static void renderTexturedAndPanoramicSky(MatrixStack matrices, VertexConsumerProvider consumers, MinecraftClient client, int preset) {
+int p = MathHelper.clamp(preset, 1, 5);
+Identifier skyTex = Identifier.of("sunvisuals", "textures/sky/sky" + p + ".png");
+boolean hasCustomTex = client.getResourceManager() != null && client.getResourceManager().getResource(skyTex).isPresent();
 matrices.push();
-matrices.translate(MathHelper.cos(ang) * r, height * 0.55f, MathHelper.sin(ang) * r);
-matrices.multiply(RotationAxis.POSITIVE_Y.rotation(-ang));
-drawCube(vc, matrices.peek().getPositionMatrix(), 0.0f, 0.0f, 0.0f, 0.04f, col);
+if (hasCustomTex) {
+VertexConsumer vc = consumers.getBuffer(RenderLayers.entityCutoutNoCull(skyTex));
+Matrix4f mat = matrices.peek().getPositionMatrix();
+float r = 205.0f;
+int slices = 32;
+for (int sl = 0; sl < slices; sl++) {
+float t1 = (sl / (float) slices) * MathHelper.TAU;
+float t2 = ((sl + 1) / (float) slices) * MathHelper.TAU;
+float u1 = sl / (float) slices;
+float u2 = (sl + 1) / (float) slices;
+vc.vertex(mat, MathHelper.cos(t1) * r, -95.0f, MathHelper.sin(t1) * r).color(255, 255, 255, 255).texture(u1, 1.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0, 1, 0);
+vc.vertex(mat, MathHelper.cos(t1) * r, 165.0f, MathHelper.sin(t1) * r).color(255, 255, 255, 255).texture(u1, 0.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0, 1, 0);
+vc.vertex(mat, MathHelper.cos(t2) * r, 165.0f, MathHelper.sin(t2) * r).color(255, 255, 255, 255).texture(u2, 0.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0, 1, 0);
+vc.vertex(mat, MathHelper.cos(t2) * r, -95.0f, MathHelper.sin(t2) * r).color(255, 255, 255, 255).texture(u2, 1.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0, 1, 0);
+}
 matrices.pop();
+return;
 }
-}
-case 7 -> { // Пульс-Сфера (расходящиеся кольца от центра тела)
-float pulse = (time * 1.4f) % 1.0f;
-drawRing(vc, mat, height * 0.5f, pulse * (width + 0.7f), pulse * (width + 0.85f), withAlpha(col, 1.0f - pulse));
-}
-default -> { // 1. Солнечное Кольцо (сканирование вверх-вниз)
-float scanY = (MathHelper.sin(time * 3.8f) * 0.5f + 0.5f) * height;
-drawRing(vc, mat, scanY, width, width + 0.14f, col);
-drawRing(vc, mat, Math.max(0.02f, scanY - 0.08f), width, width + 0.08f, withAlpha(col, 0.45f));
-}
-}
-matrices.pop();
-}
-// =========================================================================
-// 6. СКРУГЛЁННЫЙ TARGET HUD И ARMOR/TOTEM HUD
-// =========================================================================
-public static void renderHuds(DrawContext ctx, MinecraftClient client) {
-if (client == null || client.player == null) return;
-VisualConfig cfg = VisualConfig.INSTANCE;
-// Скруглённый TargetHUD при атаке цели
-if (cfg.targetHudEnabled) {
-LivingEntity target = getCurrentTarget();
-if (target != null && target != client.player) {
-int sw = ctx.getScaledWindowWidth();
-int sh = ctx.getScaledWindowHeight();
-int w = 136, h = 38;
-int x = sw / 2 + 24;
-int y = sh / 2 + 12;
-SunRender2D.drawRoundedRect(ctx, x, y, w, h, 8, 0xE60B0D14);
-SunRender2D.drawRoundedOutline(ctx, x, y, w, h, 8, (0xAA << 24) | (cfg.accentColor & 0x00FFFFFF));
-String name = target.getName().getString();
-float hp = MathHelper.clamp(target.getHealth(), 0.0f, target.getMaxHealth());
-float hpRatio = MathHelper.clamp(hp / Math.max(1.0f, target.getMaxHealth()), 0.0f, 1.0f);
-SunFont.drawScaledText(ctx, client, name, x + 10, y + 7, 0.88f, 0xFFFFFFFF, false);
-SunFont.drawScaledText(ctx, client, String.format("%.1f HP", hp), x + w - 42, y + 7, 0.82f, 0xFFFFD54F, false);
-// Скруглённая полоска здоровья
-SunRender2D.drawRoundedRect(ctx, x + 10, y + 22, w - 20, 8, 4, 0xFF1D2230);
-int fillW = (int) ((w - 20) * hpRatio);
-if (fillW > 2) {
-SunRender2D.drawRoundedRect(ctx, x + 10, y + 22, fillW, 8, 4, cfg.accentColor);
-}
-}
-}
-// Скруглённый Armor & Totem HUD рядом с хотбаром
-if (cfg.armorTotemHudEnabled) {
-int totems = 0;
-for (int i = 0; i < client.player.getInventory().size(); i++) {
-if (client.player.getInventory().getStack(i).isOf(Items.TOTEM_OF_UNDYING)) {
-totems += client.player.getInventory().getStack(i).getCount();
-}
-}
-int sw = ctx.getScaledWindowWidth();
-int sh = ctx.getScaledWindowHeight();
-int bx = sw / 2 + 98;
-int by = sh - 22;
-SunRender2D.drawRoundedRect(ctx, bx, by, 68, 18, 6, 0xCC0B0D14);
-SunRender2D.drawRoundedOutline(ctx, bx, by, 68, 18, 6, 0x44FFFFFF);
-SunFont.drawScaledText(ctx, client, "Тотемы: " + totems, bx + 8, by + 5, 0.78f, totems > 0 ? 0xFFFFD54F : 0xFF8C96A8, false);
-}
-}
-// =========================================================================
-// 7. ПАНОРАМНОЕ НЕБО (5 ПРЕСЕТОВ)
-// =========================================================================
-private static void renderPanoramicCustomSky(MatrixStack matrices, VertexConsumerProvider consumers, int preset) {
 int topCol, midCol, botCol, starCol;
-switch (preset) {
+switch (p) {
 case 2 -> { topCol = 0xFF050714; midCol = 0xFF131B3A; botCol = 0xFF28183B; starCol = 0xFFFFFFFF; }
 case 3 -> { topCol = 0xFF0D0221; midCol = 0xFF261447; botCol = 0xFFFF2A85; starCol = 0xFF00F5D4; }
 case 4 -> { topCol = 0xFF04131E; midCol = 0xFF0A3D42; botCol = 0xFF00E676; starCol = 0xFFB9F6CA; }
 case 5 -> { topCol = 0xFF02040A; midCol = 0xFF0B132B; botCol = 0xFF1C2541; starCol = 0xFFE0FBFC; }
 default -> { topCol = 0xFF141E30; midCol = 0xFF5C255C; botCol = 0xFFFF7E36; starCol = 0xFFFFF59D; }
 }
-matrices.push();
 VertexConsumer vc = consumers.getBuffer(RenderLayers.debugQuads());
 Matrix4f mat = matrices.peek().getPositionMatrix();
 float r = 210.0f;
-int slices = 32;
-int stacks = 12;
+int slices = 32, stacks = 12;
 for (int s = 0; s < stacks; s++) {
 float phi1 = MathHelper.lerp(s / (float) stacks, -0.52f, MathHelper.HALF_PI);
 float phi2 = MathHelper.lerp((s + 1) / (float) stacks, -0.52f, MathHelper.HALF_PI);
 int c1 = sampleSkyGradient(phi1, botCol, midCol, topCol);
 int c2 = sampleSkyGradient(phi2, botCol, midCol, topCol);
-float y1 = MathHelper.sin(phi1) * r;
-float y2 = MathHelper.sin(phi2) * r;
-float rad1 = MathHelper.cos(phi1) * r;
-float rad2 = MathHelper.cos(phi2) * r;
+float y1 = MathHelper.sin(phi1) * r, y2 = MathHelper.sin(phi2) * r;
+float rad1 = MathHelper.cos(phi1) * r, rad2 = MathHelper.cos(phi2) * r;
 for (int sl = 0; sl < slices; sl++) {
 float t1 = (sl / (float) slices) * MathHelper.TAU;
 float t2 = ((sl + 1) / (float) slices) * MathHelper.TAU;
@@ -565,6 +445,257 @@ putV(vc, mat, sx + size, sy, sz - size, sc);
 }
 matrices.pop();
 }
+// =========================================================================
+// 4. TARGET ESP (8 РЕЖИМОВ, В Т.Ч. 1. SHACKLES — ЦЕПИ-ОКОВЫ КАК НА ФОТО!)
+// =========================================================================
+private static void renderTargetEsp(MatrixStack matrices, VertexConsumerProvider consumers, LivingEntity target, Vec3d cameraPos, float tickDelta, VisualConfig cfg) {
+double tx = MathHelper.lerp(tickDelta, target.lastRenderX, target.getX()) - cameraPos.x;
+double ty = MathHelper.lerp(tickDelta, target.lastRenderY, target.getY()) - cameraPos.y;
+double tz = MathHelper.lerp(tickDelta, target.lastRenderZ, target.getZ()) - cameraPos.z;
+float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
+int col = cfg.targetEspColor;
+float height = target.getHeight();
+float width = target.getWidth() * 0.78f;
+matrices.push();
+matrices.translate(tx, ty, tz);
+VertexConsumer vc = cfg.targetEspShaderGlow
+? consumers.getBuffer(RenderLayers.lightning())
+: consumers.getBuffer(RenderLayers.debugQuads());
+Matrix4f mat = matrices.peek().getPositionMatrix();
+switch (cfg.targetEspMode) {
+case 1 -> { // 1. Shackles (Светящиеся цепи-оковы по спирали вокруг цели, как на 2-м референсе!)
+int chainLinks = 32;
+for (int i = 0; i < chainLinks; i++) {
+float t = i / (float) chainLinks;
+float ang = time * 3.0f + t * MathHelper.TAU * 2.2f;
+float y = 0.18f + t * (height * 0.85f);
+float r = width + 0.16f;
+matrices.push();
+matrices.translate(MathHelper.cos(ang) * r, y, MathHelper.sin(ang) * r);
+matrices.multiply(RotationAxis.POSITIVE_Y.rotation(-ang));
+matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(22.0f));
+matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees((i % 2 == 0) ? 0.0f : 90.0f));
+Matrix4f lMat = matrices.peek().getPositionMatrix();
+drawCube(vc, lMat, 0.0f, 0.045f, 0.0f, 0.065f, 0.016f, col);
+drawCube(vc, lMat, 0.0f, -0.045f, 0.0f, 0.065f, 0.016f, col);
+drawCube(vc, lMat, -0.055f, 0.0f, 0.0f, 0.016f, 0.045f, 0xFFFFEA00);
+drawCube(vc, lMat, 0.055f, 0.0f, 0.0f, 0.016f, 0.045f, 0xFFFFEA00);
+matrices.pop();
+}
+}
+case 2 -> { // 2. Солнечное Кольцо
+float scanY = (MathHelper.sin(time * 3.8f) * 0.5f + 0.5f) * height;
+drawRing(vc, mat, scanY, width, width + 0.15f, col);
+drawRing(vc, mat, Math.max(0.02f, scanY - 0.08f), width, width + 0.08f, withAlpha(col, 0.45f));
+}
+case 3 -> { // 3. Призраки (Jello)
+for (int i = 0; i < 16; i++) {
+float p = i / 16.0f;
+float angle = time * 4.8f - p * 3.4f;
+float y = (MathHelper.sin(time * 3.2f - p * 2.5f) * 0.5f + 0.5f) * height;
+float r = width + 0.15f;
+drawCube(vc, mat, MathHelper.cos(angle) * r, y, MathHelper.sin(angle) * r, (1.0f - p * 0.7f) * 0.095f, withAlpha(col, 1.0f - p * 0.85f));
+}
+}
+case 4 -> { // 4. 3D-Ромб над головой
+float bob = MathHelper.sin(time * 4.0f) * 0.1f;
+matrices.translate(0.0f, height + 0.45f + bob, 0.0f);
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 160.0f));
+matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(45.0f));
+matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(45.0f));
+drawCube(vc, matrices.peek().getPositionMatrix(), 0.0f, 0.0f, 0.0f, 0.17f, col);
+}
+case 5 -> { // 5. Магические Руны под ногами
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 65.0f));
+Matrix4f rMat = matrices.peek().getPositionMatrix();
+drawRing(vc, rMat, 0.03f, width + 0.25f, width + 0.36f, col);
+drawRing(vc, rMat, 0.03f, width + 0.05f, width + 0.10f, 0xFFFFEA00);
+for (int k = 0; k < 6; k++) {
+float a = k * (MathHelper.TAU / 6.0f);
+drawCube(vc, rMat, MathHelper.cos(a) * (width + 0.22f), 0.05f, MathHelper.sin(a) * (width + 0.22f), 0.045f, 0xFFFFEA00);
+}
+}
+case 6 -> { // 6. Спираль ДНК
+for (int i = 0; i < 20; i++) {
+float t = i / 20.0f;
+float y = t * height;
+float ang = time * 4.5f + t * MathHelper.TAU;
+float r = width + 0.12f;
+drawCube(vc, mat, MathHelper.cos(ang) * r, y, MathHelper.sin(ang) * r, 0.05f, col);
+drawCube(vc, mat, MathHelper.cos(ang + MathHelper.PI) * r, y, MathHelper.sin(ang + MathHelper.PI) * r, 0.05f, 0xFFFFEA00);
+}
+}
+case 7 -> { // 7. Орбитальные Клинки
+for (int b = 0; b < 4; b++) {
+float ang = time * 5.0f + b * MathHelper.HALF_PI;
+float r = width + 0.25f;
+matrices.push();
+matrices.translate(MathHelper.cos(ang) * r, height * 0.55f, MathHelper.sin(ang) * r);
+matrices.multiply(RotationAxis.POSITIVE_Y.rotation(-ang));
+drawCube(vc, matrices.peek().getPositionMatrix(), 0.0f, 0.0f, 0.0f, 0.045f, col);
+matrices.pop();
+}
+}
+default -> { // 8. Пульс-Сфера
+float pulse = (time * 1.4f) % 1.0f;
+drawRing(vc, mat, height * 0.5f, pulse * (width + 0.7f), pulse * (width + 0.85f), withAlpha(col, 1.0f - pulse));
+}
+}
+matrices.pop();
+}
+private static void renderPlayerAura(MatrixStack matrices, VertexConsumerProvider consumers, AbstractClientPlayerEntity player, Vec3d cameraPos, float tickDelta, int color) {
+double px = MathHelper.lerp(tickDelta, player.lastRenderX, player.getX()) - cameraPos.x;
+double py = MathHelper.lerp(tickDelta, player.lastRenderY, player.getY()) - cameraPos.y;
+double pz = MathHelper.lerp(tickDelta, player.lastRenderZ, player.getZ()) - cameraPos.z;
+float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
+matrices.push();
+matrices.translate(px, py + 0.03, pz);
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 60.0f));
+VertexConsumer vc = consumers.getBuffer(RenderLayers.lightning());
+Matrix4f mat = matrices.peek().getPositionMatrix();
+drawRing(vc, mat, 0.0f, 0.65f, 0.74f, withAlpha(color, 0.65f));
+matrices.pop();
+}
+private static void renderJumpWaves(MatrixStack matrices, VertexConsumerProvider consumers, Vec3d cameraPos) {
+long now = System.currentTimeMillis();
+VertexConsumer vc = consumers.getBuffer(RenderLayers.lightning());
+Iterator it = JUMP_WAVES.iterator();
+while (it.hasNext()) {
+JumpWave w = (JumpWave) it.next();
+long age = now - w.startMs;
+if (age >= 1100L) {
+it.remove();
+continue;
+}
+float p = age / 1100.0f;
+matrices.push();
+matrices.translate(w.pos.x - cameraPos.x, w.pos.y - cameraPos.y + 0.02, w.pos.z - cameraPos.z);
+Matrix4f mat = matrices.peek().getPositionMatrix();
+for (int ring = 0; ring < 3; ring++) {
+float rp = MathHelper.clamp(p * 1.25f - ring * 0.14f, 0.0f, 1.0f);
+if (rp <= 0.0f) continue;
+float radius = rp * 2.35f;
+float alpha = (1.0f - rp) * (0.85f - ring * 0.2f);
+drawRing(vc, mat, ring * 0.015f, Math.max(0.0f, radius - 0.10f), radius, withAlpha(w.color, alpha));
+}
+matrices.pop();
+}
+}
+private static void renderPlayerTrail(MatrixStack matrices, VertexConsumerProvider consumers, Vec3d cameraPos, int baseCol) {
+long now = System.currentTimeMillis();
+VertexConsumer vc = consumers.getBuffer(RenderLayers.lightning());
+Matrix4f mat = matrices.peek().getPositionMatrix();
+for (int i = 0; i < TRAIL_NODES.size() - 1; i++) {
+TrailNode n1 = TRAIL_NODES.get(i);
+TrailNode n2 = TRAIL_NODES.get(i + 1);
+float age1 = MathHelper.clamp((now - n1.timeMs) / 900.0f, 0.0f, 1.0f);
+float age2 = MathHelper.clamp((now - n2.timeMs) / 900.0f, 0.0f, 1.0f);
+int c1 = withAlpha(baseCol, (1.0f - age1) * 0.75f);
+int c2 = withAlpha(0xFFFFEA00, (1.0f - age2) * 0.75f);
+float x1 = (float) (n1.pos.x - cameraPos.x), y1 = (float) (n1.pos.y - cameraPos.y), z1 = (float) (n1.pos.z - cameraPos.z);
+float x2 = (float) (n2.pos.x - cameraPos.x), y2 = (float) (n2.pos.y - cameraPos.y), z2 = (float) (n2.pos.z - cameraPos.z);
+float h = 0.28f * (1.0f - age1 * 0.6f);
+putV(vc, mat, x1, y1, z1, c1);
+putV(vc, mat, x1, y1 + h, z1, c1);
+putV(vc, mat, x2, y2 + h, z2, c2);
+putV(vc, mat, x2, y2, z2, c2);
+}
+}
+private static void renderHitSparksAndPopups(MatrixStack matrices, VertexConsumerProvider consumers, MinecraftClient client, Vec3d cameraPos) {
+long now = System.currentTimeMillis();
+VertexConsumer vc = consumers.getBuffer(RenderLayers.lightning());
+Matrix4f mat = matrices.peek().getPositionMatrix();
+Iterator sIt = HIT_SPARKS.iterator();
+while (sIt.hasNext()) {
+HitSpark s = (HitSpark) sIt.next();
+long age = now - s.startMs;
+if (age >= 650L) {
+sIt.remove();
+continue;
+}
+float p = age / 650.0f;
+double sx = s.pos.x + s.vel.x * (age * 0.035) - cameraPos.x;
+double sy = s.pos.y + s.vel.y * (age * 0.035) - (p * p * 0.45) - cameraPos.y;
+double sz = s.pos.z + s.vel.z * (age * 0.035) - cameraPos.z;
+drawCube(vc, mat, (float) sx, (float) sy, (float) sz, 0.048f * (1.0f - p * 0.5f), withAlpha(s.color, 1.0f - p));
+}
+Iterator dIt = DAMAGE_POPUPS.iterator();
+while (dIt.hasNext()) {
+DamagePopup d = (DamagePopup) dIt.next();
+long age = now - d.startMs;
+if (age >= 950L) {
+dIt.remove();
+continue;
+}
+float p = age / 950.0f;
+int a = MathHelper.clamp((int) ((1.0f - p) * 255.0f), 10, 255);
+matrices.push();
+matrices.translate(
+d.startPos.x - cameraPos.x,
+d.startPos.y + p * 0.85 - cameraPos.y,
+d.startPos.z - cameraPos.z
+);
+matrices.multiply(client.gameRenderer.getCamera().getRotation());
+matrices.scale(0.022f, -0.022f, 0.022f);
+Text txt = SunFont.styled(d.text);
+float tw = client.textRenderer.getWidth(txt) * 0.5f;
+client.textRenderer.draw(txt, -tw, 0.0f, (a << 24) | (d.color & 0x00FFFFFF), true, matrices.peek().getPositionMatrix(), consumers, TextRenderer.TextLayerType.SEE_THROUGH, 0, 0xF000F0);
+matrices.pop();
+}
+}
+// =========================================================================
+// 5. ГЛАДКИЕ СТЕКЛЯННЫЕ HUD-ЭЛЕМЕНТЫ БЕЗ ОБВОДОК + ПОДДЕРЖКА ПЕРЕТАСКИВАНИЯ
+// =========================================================================
+public static void renderHuds(DrawContext ctx, MinecraftClient client) {
+if (client == null || client.player == null) return;
+VisualConfig cfg = VisualConfig.INSTANCE;
+int sw = ctx.getScaledWindowWidth();
+int sh = ctx.getScaledWindowHeight();
+// 1. Watermark (без обводки, плавное стекло)
+if (cfg.watermarkEnabled) {
+String wm = "SUNVISUALS  •  " + SunMenus.getDisplayNickname(client);
+int w = SunFont.getWidth(client, wm) + 22;
+int x = (cfg.watermarkX >= 0) ? cfg.watermarkX : 10;
+int y = (cfg.watermarkY >= 0) ? cfg.watermarkY : 10;
+SunRender2D.drawGlassPanel(ctx, x, y, w, 18, 7, 0xCC0B0D14);
+SunFont.drawScaledText(ctx, client, wm, x + 11, y + 5, 0.82f, 0xFFFFFFFF, false);
+}
+// 2. TargetHUD (в категории Misc, гладкое стекло без обводок, перетаскивается при открытом чате!)
+if (cfg.targetHudEnabled) {
+LivingEntity target = getCurrentTarget();
+boolean editingChat = (client.currentScreen instanceof net.minecraft.client.gui.screen.ChatScreen);
+if ((target != null && target != client.player) || editingChat) {
+int w = 142, h = 40;
+int x = (cfg.targetHudX >= 0) ? cfg.targetHudX : (sw / 2 + 24);
+int y = (cfg.targetHudY >= 0) ? cfg.targetHudY : (sh / 2 + 12);
+SunRender2D.drawGlassPanel(ctx, x, y, w, h, 9, 0xD80B0D14);
+String name = (target != null) ? target.getName().getString() : "TargetHUD (Preview)";
+float hp = (target != null) ? MathHelper.clamp(target.getHealth(), 0.0f, target.getMaxHealth()) : 16.5f;
+float maxHp = (target != null) ? Math.max(1.0f, target.getMaxHealth()) : 20.0f;
+float hpRatio = MathHelper.clamp(hp / maxHp, 0.0f, 1.0f);
+SunFont.drawScaledText(ctx, client, name, x + 10, y + 7, 0.88f, 0xFFFFFFFF, false);
+SunFont.drawScaledText(ctx, client, String.format("%.1f HP", hp), x + w - 44, y + 7, 0.82f, 0xFFFFD54F, false);
+SunRender2D.drawRoundedRect(ctx, x + 10, y + 23, w - 20, 8, 4, 0xFF1D2230);
+int fillW = (int) ((w - 20) * hpRatio);
+if (fillW > 2) {
+SunRender2D.drawRoundedRect(ctx, x + 10, y + 23, fillW, 8, 4, cfg.accentColor);
+}
+}
+}
+// 3. Armor & Totem HUD
+if (cfg.armorTotemHudEnabled) {
+int totems = 0;
+for (int i = 0; i < client.player.getInventory().size(); i++) {
+if (client.player.getInventory().getStack(i).isOf(Items.TOTEM_OF_UNDYING)) {
+totems += client.player.getInventory().getStack(i).getCount();
+}
+}
+int bx = (cfg.armorHudX >= 0) ? cfg.armorHudX : (sw / 2 + 98);
+int by = (cfg.armorHudY >= 0) ? cfg.armorHudY : (sh - 22);
+SunRender2D.drawGlassPanel(ctx, bx, by, 72, 18, 7, 0xCC0B0D14);
+SunFont.drawScaledText(ctx, client, "Тотемы: " + totems, bx + 9, by + 5, 0.80f, totems > 0 ? 0xFFFFD54F : 0xFF8C96A8, false);
+}
+}
 private static int sampleSkyGradient(float phi, int bot, int mid, int top) {
 float norm = MathHelper.clamp((phi + 0.52f) / (MathHelper.HALF_PI + 0.52f), 0.0f, 1.0f);
 if (norm < 0.35f) {
@@ -587,7 +718,10 @@ putV(vc, mat, c2 * rIn, y, s2 * rIn, col);
 }
 }
 private static void drawCube(VertexConsumer vc, Matrix4f mat, float cx, float cy, float cz, float h, int col) {
-float x0 = cx - h, x1 = cx + h, y0 = cy - h, y1 = cy + h, z0 = cz - h, z1 = cz + h;
+drawCube(vc, mat, cx, cy, cz, h, h, col);
+}
+private static void drawCube(VertexConsumer vc, Matrix4f mat, float cx, float cy, float cz, float hx, float hy, int col) {
+float x0 = cx - hx, x1 = cx + hx, y0 = cy - hy, y1 = cy + hy, z0 = cz - hx, z1 = cz + hx;
 putV(vc, mat, x0, y1, z0, col); putV(vc, mat, x0, y1, z1, col); putV(vc, mat, x1, y1, z1, col); putV(vc, mat, x1, y1, z0, col);
 putV(vc, mat, x0, y0, z0, col); putV(vc, mat, x1, y0, z0, col); putV(vc, mat, x1, y0, z1, col); putV(vc, mat, x0, y0, z1, col);
 putV(vc, mat, x0, y0, z1, col); putV(vc, mat, x1, y0, z1, col); putV(vc, mat, x1, y1, z1, col); putV(vc, mat, x0, y1, z1, col);
