@@ -9,8 +9,6 @@ import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
 import net.minecraft.client.gui.screen.world.CreateWorldScreen;
 import net.minecraft.client.gui.screen.world.SelectWorldScreen;
 import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.network.MultiplayerServerListPinger;
-import net.minecraft.client.network.NetworkingBackend;
 import net.minecraft.client.network.ServerAddress;
 import net.minecraft.client.network.ServerInfo;
 import net.minecraft.client.option.ServerList;
@@ -43,7 +41,6 @@ public class Ps5SelectScreen extends Screen {
     private final List<LevelSummary> worlds = new ArrayList<>();
     private final List<ServerInfo> servers = new ArrayList<>();
     private final Map<String, Identifier> iconCache = new HashMap<>();
-    private final MultiplayerServerListPinger pinger = new MultiplayerServerListPinger();
 
     public Ps5SelectScreen(Screen parent, boolean startMultiplayer) {
         super(Text.literal("PS5 Hub"));
@@ -55,21 +52,6 @@ public class Ps5SelectScreen extends Screen {
     protected void init() {
         super.init();
         loadWorldsAndServers();
-    }
-
-    @Override
-    public void tick() {
-        super.tick();
-        pinger.tick();
-        for (int i = 0; i < servers.size(); i++) {
-            registerServerFavicon(servers.get(i), i);
-        }
-    }
-
-    @Override
-    public void removed() {
-        pinger.cancel();
-        super.removed();
     }
 
     private void loadWorldsAndServers() {
@@ -93,14 +75,6 @@ public class Ps5SelectScreen extends Screen {
                 ServerInfo srv = list.get(i);
                 servers.add(srv);
                 registerServerFavicon(srv, i);
-                if (srv.getFavicon() == null) {
-                    new Thread(() -> {
-                        try {
-                            pinger.add(srv, () -> {}, () -> {}, NetworkingBackend.remote(client.options.shouldUseNativeTransport()));
-                        } catch (Exception ignored) {
-                        }
-                    }, "SunVisuals-Ping-" + i).start();
-                }
             }
         } catch (Exception ignored) {
         }
@@ -231,23 +205,27 @@ public class Ps5SelectScreen extends Screen {
         boolean hovPlay = mouseX >= playX && mouseX <= playX + playW && mouseY >= playY && mouseY <= playY + playH;
 
         SunRender2D.drawRoundedRect(ctx, playX, playY, playW, playH, 13, hovPlay ? 0xFFFFFFFF : 0xDDE6ECF5);
-SunFont.drawScaledText(ctx, client, "Играть", playX + playW / 2, playY + 8, 1.05f, 0xFF0A0D18, true);
-int listX = playX + playW + 12;
-SunRender2D.drawRoundedRect(ctx, listX, playY, 130, playH, 13, 0x44FFFFFF);
-SunFont.drawScaledText(ctx, client, "Полный список", listX + 65, playY + 8, 0.90f, 0xFFFFFFFF, true);
-}
-@Override
-public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-int totalItems = isMultiplayerTab ? (servers.size() + 1) : (worlds.size() + 1);
-if (totalItems <= 1) return true;
-int dir = verticalAmount < 0 ? 1 : -1;
-selectedIndex = MathHelper.clamp(selectedIndex + dir, 0, totalItems - 1);
-return true;
-}
-@Override
-public boolean mouseClicked(Click click, boolean doubled) {
-if (click.button() != 0 || client == null) return super.mouseClicked(click, doubled);
-double mx = click.x(), my = click.y();
+        SunFont.drawScaledText(ctx, client, "Играть", playX + playW / 2, playY + 8, 1.05f, 0xFF0A0D18, true);
+
+        int listX = playX + playW + 12;
+        SunRender2D.drawRoundedRect(ctx, listX, playY, 130, playH, 13, 0x44FFFFFF);
+        SunFont.drawScaledText(ctx, client, "Полный список", listX + 65, playY + 8, 0.90f, 0xFFFFFFFF, true);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        int totalItems = isMultiplayerTab ? (servers.size() + 1) : (worlds.size() + 1);
+        if (totalItems <= 1) return true;
+        int dir = verticalAmount < 0 ? 1 : -1;
+        selectedIndex = MathHelper.clamp(selectedIndex + dir, 0, totalItems - 1);
+        return true;
+    }
+
+    @Override
+    public boolean mouseClicked(Click click, boolean doubled) {
+        if (click.button() != 0 || client == null) return super.mouseClicked(click, doubled);
+        double mx = click.x(), my = click.y();
+
 if (my >= 10 && my <= 36) {
 if (mx >= 30 && mx <= 135) { isMultiplayerTab = false; selectedIndex = 0; return true; }
 if (mx >= 145 && mx <= 250) { isMultiplayerTab = true; selectedIndex = 0; return true; }
