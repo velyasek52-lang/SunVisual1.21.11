@@ -6,7 +6,9 @@
     "TitleScreenMixin",
     "SplashOverlayMixin",
     "InGameHudMixin",
-    "HeldItemRendererMixin"
+    "HeldItemRendererMixin",
+    "ChatScreenMixin",
+    "LevelLoadingScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1
