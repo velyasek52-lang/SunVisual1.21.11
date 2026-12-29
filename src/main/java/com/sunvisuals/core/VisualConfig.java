@@ -15,68 +15,98 @@ public class VisualConfig {
 
     public static VisualConfig INSTANCE = new VisualConfig();
 
-    // === 1. Килл-эффекты (1..16) ===
+    // === COMBAT ===
+    public boolean targetEspEnabled = true;
+    public int targetEspMode = 1; // 1=Shackles (Цепи-оковы), 2=Солнечное Кольцо, 3=Призраки, 4=3D-Ромб, 5=Руны, 6=Спираль ДНК, 7=Орбитальные Клинки, 8=Пульс-Сфера
+    public int targetFilter = 0;  // 0=Все, 1=Игроки, 2=Мобы
+    public boolean targetEspShaderGlow = true;
+    public int targetEspColor = 0xFFFF5722;
+
+    public boolean hitColorEnabled = true;
+    public int customHitColor = 0xFFFF5722;
+    public boolean hitParticlesEnabled = true;
+    public boolean damagePopupsEnabled = true;
+
     public boolean killEffectsEnabled = true;
-    public int killEffectId = 15;
+    public int killEffectId = 16; // 1..16 (11=Цепи Тьмы под пол, 15=Шахед, 16=Захват Вардена под пол)
+    public boolean killEffectShaderGlow = true;
     public float killEffectScale = 1.0f;
 
-    // === 2. Cosmetics ===
-    public int selectedWings = 1;    // 0..15
-    public int selectedHalo = 1;     // 0..15
-    public int selectedHat = 0;      // 0..15
-    public int selectedPet = 2;      // 0 = выкл, 1 = ChatGPT, 2 = Claude, 3 = DeepSeek, 4 = Gemini (в уголке экрана)
-    public int selectedCape = 0;     // 0..15
-    public int customSwordStyle = 1; // 0 = ваниль, 1..6 = 3D-Мечи с текстурами
-    public int customMaceStyle = 1;  // 0 = ваниль, 1..5 = 3D-Булавы с текстурами
-    public boolean autoFitHelmet = true;
+    public boolean killPhrasesEnabled = true;
+    public boolean killPhrasesMobs = true;
+    public boolean killPhrasesSendToChat = false;
+    public int selectedPhraseIndex = 0; // -1 = свой текст из поля ввода
+    public String customKillPhrase = "Свет придаёт мне силу! Короля не убить.";
 
-    // === 3. Visuals ===
+    // === RENDER (Визуалы мира и рук) ===
     public boolean punchyHandsEnabled = true;
+    public boolean punchyHideSleeve = true; // Убирает ванильный рукав как в Punchy!
     public float handOffsetX = 0.05f;
     public float handOffsetY = -0.04f;
     public float handOffsetZ = -0.07f;
     public float handScale = 1.0f;
     public float punchySpringStiffness = 1.0f;
+    public int swingAnimationMode = 1; // 1=Punchy, 2=Плавный разрез, 3=Круговой, 4=Мощный удар
+
+    public boolean whiteSnowEnabled = true;
+    public boolean blizzardEnabled = true; // Кинематографичная метель как в Pulse Visuals
+    public int snowRadius = 1000;
+    public float snowBrightness = 1.0f;
+
+    public boolean customSkyEnabled = true;
+    public int skyPreset = 1;
+    public boolean customSunEnabled = true;
+    public boolean customTimeEnabled = false;
+    public long customWorldTime = 18000L;
+    public boolean customFogEnabled = true;
+    public int customFogColor = 0xFF141824;
+    public float fogDensity = 1.0f;
+    public boolean fullbrightEnabled = false;
 
     public boolean jumpWavesEnabled = true;
     public boolean trailsEnabled = true;
     public boolean playerAuraEnabled = true;
-    public boolean hitParticlesEnabled = true;
-    public boolean chinaHatEnabled = false;
-    public boolean armorTotemHudEnabled = true;
+    public boolean blockOverlayEnabled = true;
+    public boolean itemPhysicsEnabled = true;
+    public boolean shaderBloomGlow = true;
 
-    // === 4. TargetESP и TargetHUD ===
-    public boolean targetEspEnabled = true;
-    public boolean targetHudEnabled = true;
-    public int targetEspMode = 1; // 1..7
-    public int targetEspColor = 0xFFFF5722;
-
-    // === 5. Атмосфера и Мир ===
-    public boolean customSkyEnabled = true;
-    public int skyPreset = 1;
-    public boolean whiteSnowEnabled = true;
-    public int snowRadius = 1000;
-    public float snowBrightness = 1.0f;
-
-    // === 6. Медиа и HUD ===
+    // === MISC (Перетаскиваемые HUD-элементы при открытом чате!) ===
     public boolean dynamicIslandEnabled = true;
-    public boolean worldLyricsEnabled = true;
-    public float lyricsScale = 1.15f;
+    public int dynamicIslandX = -1, dynamicIslandY = 8;
 
-    // === 7. Интерфейс и Темы ===
+    public boolean targetHudEnabled = true;
+    public int targetHudX = -1, targetHudY = -1;
+
+    public boolean watermarkEnabled = true;
+    public int watermarkX = 10, watermarkY = 10;
+
+    public boolean worldLyricsEnabled = true;
+    public int lyricsX = -1, lyricsY = -1;
+
+    public boolean armorTotemHudEnabled = true;
+    public int armorHudX = -1, armorHudY = -1;
+
+    public int cornerPetX = -1, cornerPetY = -1;
+
+    // === COSMETICS (Только на тебе, без дублирования на чужих игроков) ===
+    public int selectedWings = 1;     // 0..15
+    public int selectedHalo = 1;      // 0..15
+    public int selectedHat = 0;       // 0..15
+    public boolean chinaHatEnabled = false;
+    public int selectedCape = 0;      // 0..15
+    public int selectedPet = 2;       // 0=выкл, 1=ChatGPT, 2=Claude, 3=DeepSeek, 4=Gemini (в правом нижнем углу!)
+    public int customSwordStyle = 1;  // 0..20 (20 Живых 3D-Мечей!)
+    public int customMaceStyle = 1;   // 0..5 (5 3D-Булав)
+    public boolean autoFitHelmet = true;
+
+    // === APPEARANCE & THEMES ===
     public boolean customSplashEnabled = true;
-    public boolean pressAnyKeyEnabled = true;
+    public boolean clockScreenEnabled = true; // Большие часы вместо Press Any Key
     public boolean customMainMenuEnabled = true;
-    public int mainMenuBackgroundId = 1;
     public boolean ps5MenusEnabled = true;
+    public boolean smoothWorldLoadingEnabled = true; // Скруглённый экран «Заходим в мир...»
     public String customAccountName = "";
     public int accentColor = 0xFFFF5722;
-
-    // === 8. Kill Phrases ===
-    public boolean killPhrasesEnabled = true;
-    public boolean killPhrasesSendToChat = false;
-    public int selectedPhraseIndex = 0;
-    public String customKillPhrase = "Свет придаёт мне силу! Короля не убить.";
 
     public static void load() {
         try {
@@ -104,5 +134,10 @@ public class VisualConfig {
         } catch (Exception e) {
             e.printStackTrace();
         }
+    }
+
+    public static void resetDefaults() {
+        INSTANCE = new VisualConfig();
+        save();
     }
 }
