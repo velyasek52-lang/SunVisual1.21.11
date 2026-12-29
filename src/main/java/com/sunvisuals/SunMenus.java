@@ -12,18 +12,15 @@ import net.minecraft.client.input.KeyInput;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.MathHelper;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+
 public class SunMenus {
 
     public static boolean splashCompletedOnce = false;
     public static boolean pressAnyKeyPassed = false;
-
-    private static final String[] ASCII_SUN = {
-            "        \\   |   /        ",
-            "      .  - * -  .      ",
-            "   --  (   ☀   )  --   ",
-            "      '  - * -  '      ",
-            "        /   |   \\        "
-    };
 
     public static String getDisplayNickname(MinecraftClient client) {
         if (VisualConfig.INSTANCE.customAccountName != null && !VisualConfig.INSTANCE.customAccountName.isBlank()) {
@@ -35,16 +32,36 @@ public class SunMenus {
         return "Player";
     }
 
+    /**
+     * Первый запуск игры -> тёплая надпись «Здравствуйте, <Ник>».
+     * Перезагрузка текстурпаков (splashCompletedOnce == true) -> только гладкая скруглённая полоска загрузки!
+     */
     public static void renderCustomSplash(DrawContext ctx, int width, int height, float progress, float alpha) {
         MinecraftClient client = MinecraftClient.getInstance();
         int a = MathHelper.clamp((int) (alpha * 255.0f), 0, 255);
         if (a <= 2) return;
 
-        renderPresetBackground(ctx, width, height, 1, a);
-
         int centerX = width / 2;
         int centerY = height / 2;
 
+        if (splashCompletedOnce) {
+            // Перезагрузка ресурспаков: полупрозрачное затемнение + гладкая полоска
+            ctx.fill(0, 0, width, height, (Math.min(a, 165) << 24) | 0x090B10);
+            int barW = 200;
+            int barH = 5;
+            int barX = centerX - barW / 2;
+            int barY = centerY;
+
+            SunRender2D.drawRoundedRect(ctx, barX, barY, barW, barH, 3, (Math.min(a, 180) << 24) | 0x1A1E29);
+            int filledW = MathHelper.clamp((int) (barW * MathHelper.clamp(progress, 0.0f, 1.0f)), 0, barW);
+            if (filledW > 2) {
+                SunRender2D.drawRoundedRect(ctx, barX, barY, filledW, barH, 3, (a << 24) | (VisualConfig.INSTANCE.accentColor & 0x00FFFFFF));
+            }
+            return;
+        }
+
+        // Первый запуск игры
+        ctx.fillGradient(0, 0, width, height, (a << 24) | 0x1E1226, (a << 24) | 0x7A371C);
         String nick = getDisplayNickname(client);
         SunFont.drawScaledText(ctx, client, "Здравствуйте, " + nick, centerX, centerY - 6, 1.35f, (a << 24) | 0xFFFFD54F, true);
 
@@ -64,24 +81,39 @@ public class SunMenus {
         }
     }
 
+    /**
+     * Экран с большими часами по центру (вместо PRESS ANY KEY).
+     * Нажатие любой кнопки или ЛКМ плавно открывает Main Menu.
+     */
     public static class PressAnyKeyScreen extends Screen {
+        private long openTimeMs = System.currentTimeMillis();
+
         public PressAnyKeyScreen() {
-            super(Text.literal("Press Any Key"));
+            super(Text.literal("Welcome Clock"));
+        }
+
+        @Override
+        protected void init() {
+            super.init();
+            openTimeMs = System.currentTimeMillis();
         }
 
         @Override
         public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-            float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
-            renderPresetBackground(ctx, this.width, this.height, VisualConfig.INSTANCE.mainMenuBackgroundId, 255);
+            float fade = MathHelper.clamp((System.currentTimeMillis() - openTimeMs) / 450.0f, 0.0f, 1.0f);
+            int a = (int) (fade * 255.0f);
+
+            SunAnimatedBg.render(ctx, this.width, this.height, a);
+            ctx.fill(0, 0, this.width, this.height, (Math.min(a, 110) << 24) | 0x07090F);
 
             int cx = this.width / 2;
             int cy = this.height / 2;
 
-            float pulse = 0.45f + 0.55f * Math.abs(MathHelper.sin(time * 3.0f));
-            int alpha = MathHelper.clamp((int) (pulse * 255.0f), 85, 255);
+            String timeStr = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
+            String dateStr = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("ru")));
 
-            SunFont.drawScaledText(ctx, client, "PRESS ANY KEY", cx, cy - 8, 1.35f, (alpha << 24) | 0xFFFFE082, true);
-            SunFont.drawScaledText(ctx, client, "Нажмите любую клавишу или кнопку мыши", cx, cy + 14, 0.82f, 0xCCCFD8DC, true);
+            SunFont.drawScaledText(ctx, client, timeStr, cx, cy - 26, 3.1f, (a << 24) | 0xFFFFFFFF, true);
+            SunFont.drawScaledText(ctx, client, dateStr, cx, cy + 12, 0.95f, (Math.min(a, 210) << 24) | 0xFFB8C2D4, true);
         }
 
         @Override
@@ -99,11 +131,16 @@ public class SunMenus {
         }
     }
 
+    /**
+     * Плавное Main Menu с твоим sunvisuals_bg.gif на фоне, компактными гладкими кнопками без красной обводки и без лишнего логотипа солнца.
+     */
     public static class SunMainMenuScreen extends Screen {
-        private static final String[] TOP_BUTTONS = {
+        private long openTimeMs = System.currentTimeMillis();
+
+        private static final String[] MAIN_BUTTONS = {
                 "Одиночная игра",
                 "Сетевая игра",
-                "Customization"
+                "Визуалы"
         };
 
         public SunMainMenuScreen() {
@@ -111,60 +148,56 @@ public class SunMenus {
         }
 
         @Override
+        protected void init() {
+            super.init();
+            openTimeMs = System.currentTimeMillis();
+        }
+
+        @Override
         public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-            float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
-            int splitX = (int) (this.width * 0.64f);
+            float fade = MathHelper.clamp((System.currentTimeMillis() - openTimeMs) / 400.0f, 0.0f, 1.0f);
+            int a = (int) (fade * 255.0f);
 
-            renderPresetBackground(ctx, splitX, this.height, VisualConfig.INSTANCE.mainMenuBackgroundId, 255);
+            // Твой анимированный фон sunvisuals_bg.gif на весь экран
+            SunAnimatedBg.render(ctx, this.width, this.height, a);
 
-            // ASCII-солнце в левой части главного меню
-            int artCx = splitX / 2;
-            int artCy = this.height / 2 - 28;
-            float pulse = 0.78f + 0.22f * MathHelper.sin(time * 2.5f);
-            int sunAlpha = MathHelper.clamp((int) (pulse * 255.0f), 140, 255);
-            for (int i = 0; i < ASCII_SUN.length; i++) {
-                int lineCol = (i == 2) ? ((sunAlpha << 24) | 0xFFFFF59D) : ((sunAlpha << 24) | 0xFFFFB300);
-                SunFont.drawScaledText(ctx, client, ASCII_SUN[i], artCx, artCy + i * 14, 1.25f, lineCol, true);
-            }
-
-            ctx.fill(splitX, 0, this.width, this.height, 0xF20D0F14);
-            ctx.fill(splitX, 0, splitX + 1, this.height, 0x22FFFFFF);
+            int splitX = (int) (this.width * 0.68f);
+            ctx.fill(splitX, 0, this.width, this.height, (Math.min(a, 238) << 24) | 0x0B0D14);
 
             int panelW = this.width - splitX;
             int panelCx = splitX + panelW / 2;
-            int startY = this.height / 2 - 76;
+            int startY = this.height / 2 - 58;
 
-            renderBrightSunLogo(ctx, panelCx - 64, startY - 22, 10.5f, time, 1.0f);
-            SunFont.drawScaledText(ctx, client, "SUNVISUALS", panelCx + 12, startY - 28, 1.45f, 0xFFFFFFFF, true);
+            SunFont.drawScaledText(ctx, client, "SUNVISUALS", panelCx, startY - 26, 1.30f, (a << 24) | 0xFFFFFFFF, true);
 
-            int btnW = Math.min(200, panelW - 36);
-            int btnH = 23;
+            // Аккуратные компактные кнопки без красных обводок
+            int btnW = Math.min(168, panelW - 32);
+            int btnH = 20;
             int bx = panelCx - btnW / 2;
 
-            for (int i = 0; i < TOP_BUTTONS.length; i++) {
-                int by = startY + i * 29;
+            for (int i = 0; i < MAIN_BUTTONS.length; i++) {
+                int by = startY + i * 25;
                 boolean hov = isHov(mouseX, mouseY, bx, by, btnW, btnH);
-                SunRender2D.drawRoundedRect(ctx, bx, by, btnW, btnH, 7, hov ? 0xFF282E3D : 0xFF181C26);
-                SunRender2D.drawRoundedOutline(ctx, bx, by, btnW, btnH, 7, hov ? VisualConfig.INSTANCE.accentColor : 0x33FFFFFF);
-                SunFont.drawScaledText(ctx, client, TOP_BUTTONS[i], panelCx, by + 7, 0.90f, hov ? 0xFFFFD54F : 0xFFE6ECF5, true);
+                int bg = hov ? ((a << 24) | 0x242A3B) : ((Math.min(a, 220) << 24) | 0x151924);
+                int txtCol = hov ? ((a << 24) | 0xFFFFD54F) : ((a << 24) | 0xFFE6ECF5);
+                SunRender2D.drawRoundedRect(ctx, bx, by, btnW, btnH, 6, bg);
+                SunFont.drawScaledText(ctx, client, MAIN_BUTTONS[i], panelCx, by + 6, 0.84f, txtCol, true);
             }
 
-            int rowY = startY + 3 * 29;
+            int rowY = startY + 3 * 25;
             int halfW = (btnW - 6) / 2;
 
             boolean hovSet = isHov(mouseX, mouseY, bx, rowY, halfW, btnH);
-            SunRender2D.drawRoundedRect(ctx, bx, rowY, halfW, btnH, 7, hovSet ? 0xFF282E3D : 0xFF181C26);
-            SunRender2D.drawRoundedOutline(ctx, bx, rowY, halfW, btnH, 7, hovSet ? VisualConfig.INSTANCE.accentColor : 0x33FFFFFF);
-            SunFont.drawScaledText(ctx, client, "Настройки", bx + halfW / 2, rowY + 7, 0.85f, 0xFFE6ECF5, true);
+            SunRender2D.drawRoundedRect(ctx, bx, rowY, halfW, btnH, 6, hovSet ? ((a << 24) | 0x242A3B) : ((Math.min(a, 220) << 24) | 0x151924));
+            SunFont.drawScaledText(ctx, client, "Настройки", bx + halfW / 2, rowY + 6, 0.80f, (a << 24) | 0xFFE6ECF5, true);
 
             int quitX = bx + halfW + 6;
             boolean hovQuit = isHov(mouseX, mouseY, quitX, rowY, halfW, btnH);
-            SunRender2D.drawRoundedRect(ctx, quitX, rowY, halfW, btnH, 7, hovQuit ? 0xFF3B1D22 : 0xFF181C26);
-            SunRender2D.drawRoundedOutline(ctx, quitX, rowY, halfW, btnH, 7, hovQuit ? 0xFFFF5252 : 0x33FFFFFF);
-            SunFont.drawScaledText(ctx, client, "Выйти из игры", quitX + halfW / 2, rowY + 7, 0.85f, 0xFFE6ECF5, true);
+            SunRender2D.drawRoundedRect(ctx, quitX, rowY, halfW, btnH, 6, hovQuit ? ((a << 24) | 0x3A1E24) : ((Math.min(a, 220) << 24) | 0x151924));
+            SunFont.drawScaledText(ctx, client, "Выйти", quitX + halfW / 2, rowY + 6, 0.80f, (a << 24) | 0xFFE6ECF5, true);
 
-            String accText = "Текущий аккаунт: " + getDisplayNickname(client);
-            SunFont.drawScaledText(ctx, client, accText, panelCx, rowY + 33, 0.82f, 0xFF9AA3B2, true);
+            String accText = getDisplayNickname(client);
+            SunFont.drawScaledText(ctx, client, accText, panelCx, rowY + 28, 0.78f, (Math.min(a, 180) << 24) | 0xFF8C96A8, true);
         }
 
         @Override
@@ -172,141 +205,37 @@ public class SunMenus {
             if (click.button() != 0 || client == null) return super.mouseClicked(click, doubled);
             double mx = click.x(), my = click.y();
 
-            int splitX = (int) (this.width * 0.64f);
+            int splitX = (int) (this.width * 0.68f);
             int panelW = this.width - splitX;
             int panelCx = splitX + panelW / 2;
-            int startY = this.height / 2 - 76;
-            int btnW = Math.min(200, panelW - 36);
-            int btnH = 23;
+            int startY = this.height / 2 - 58;
+            int btnW = Math.min(168, panelW - 32);
+            int btnH = 20;
             int bx = panelCx - btnW / 2;
 
             if (isHov(mx, my, bx, startY, btnW, btnH)) {
                 client.setScreen(VisualConfig.INSTANCE.ps5MenusEnabled ? new Ps5SelectScreen(this, false) : new SelectWorldScreen(this));
                 return true;
             }
-            if (isHov(mx, my, bx, startY + 29, btnW, btnH)) {
-                client.setScreen(VisualConfig.INSTANCE.ps5MenusEnabled ? new Ps5SelectScreen(this, true) : new MultiplayerScreen(this));
-                return true;
-            }
-            if (isHov(mx, my, bx, startY + 58, btnW, btnH)) {
-                client.setScreen(new BackgroundCustomizationScreen(this));
-                return true;
-            }
-
-            int rowY = startY + 87;
-            int halfW = (btnW - 6) / 2;
-            if (isHov(mx, my, bx, rowY, halfW, btnH)) {
-                client.setScreen(new OptionsScreen(this, client.options));
-                return true;
-            }
-            if (isHov(mx, my, bx + halfW + 6, rowY, halfW, btnH)) {
-                client.scheduleStop();
-                return true;
-            }
-            return super.mouseClicked(click, doubled);
-        }
-    }
-
-    public static class BackgroundCustomizationScreen extends Screen {
-        private final Screen parent;
-        private static final String[] BG_NAMES = {
-                "1. Солнечный Закат",
-                "2. Глубокий Космос",
-                "3. Киберпанк Неон",
-                "4. Изумрудное Сияние"
-        };
-
-        public BackgroundCustomizationScreen(Screen parent) {
-            super(Text.literal("Customization"));
-            this.parent = parent;
-        }
-
-        @Override
-        public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-            int sel = VisualConfig.INSTANCE.mainMenuBackgroundId;
-            renderPresetBackground(ctx, this.width, this.height, sel, 255);
-int boxW = 360, boxH = 220;
-int bx = (this.width - boxW) / 2;
-int by = (this.height - boxH) / 2;
-SunRender2D.drawRoundedRect(ctx, bx, by, boxW, boxH, 12, 0xE60B0D14);
-SunRender2D.drawRoundedOutline(ctx, bx, by, boxW, boxH, 12, VisualConfig.INSTANCE.accentColor);
-SunFont.drawScaledText(ctx, client, "CUSTOMIZATION — КАСТОМНЫЙ ФОН", bx + boxW / 2, by + 14, 1.10f, 0xFFFFFFFF, true);
-int cardW = 160, cardH = 64;
-for (int i = 0; i < 4; i++) {
-int cx = bx + 14 + (i % 2) * (cardW + 12);
-int cy = by + 40 + (i / 2) * (cardH + 10);
-boolean active = (sel == i + 1);
-ctx.enableScissor(cx + 2, cy + 2, cx + cardW - 2, cy + cardH - 2);
-renderPresetBackground(ctx, cx + cardW, cy + cardH, i + 1, 255);
-ctx.disableScissor();
-SunRender2D.drawRoundedOutline(ctx, cx, cy, cardW, cardH, 8, active ? 0xFFFFD54F : 0x55FFFFFF);
-SunRender2D.drawRoundedRect(ctx, cx + 4, cy + cardH - 18, cardW - 8, 14, 4, 0xCC0B0D14);
-SunFont.drawScaledText(ctx, client, BG_NAMES[i], cx + cardW / 2, cy + cardH - 14, 0.72f, active ? 0xFFFFD54F : 0xFFFFFFFF, true);
-}
-int doneW = 130, doneH = 22;
-int dx = bx + (boxW - doneW) / 2;
-int dy = by + boxH - 30;
-SunRender2D.drawRoundedRect(ctx, dx, dy, doneW, doneH, 7, 0xFF1F2536);
-SunRender2D.drawRoundedOutline(ctx, dx, dy, doneW, doneH, 7, VisualConfig.INSTANCE.accentColor);
-SunFont.drawScaledText(ctx, client, "Применить и назад", dx + doneW / 2, dy + 7, 0.85f, 0xFFFFFFFF, true);
-}
-@Override
-public boolean mouseClicked(Click click, boolean doubled) {
-if (click.button() != 0 || client == null) return super.mouseClicked(click, doubled);
-double mx = click.x(), my = click.y();
-int boxW = 360, boxH = 220;
-int bx = (this.width - boxW) / 2;
-int by = (this.height - boxH) / 2;
-int cardW = 160, cardH = 64;
-for (int i = 0; i < 4; i++) {
-int cx = bx + 14 + (i % 2) * (cardW + 12);
-int cy = by + 40 + (i / 2) * (cardH + 10);
-if (isHov(mx, my, cx, cy, cardW, cardH)) {
-VisualConfig.INSTANCE.mainMenuBackgroundId = i + 1;
-VisualConfig.save();
+if (isHov(mx, my, bx, startY + 25, btnW, btnH)) {
+client.setScreen(VisualConfig.INSTANCE.ps5MenusEnabled ? new Ps5SelectScreen(this, true) : new MultiplayerScreen(this));
 return true;
 }
+if (isHov(mx, my, bx, startY + 50, btnW, btnH)) {
+client.setScreen(new CsGuiScreen());
+return true;
 }
-int doneW = 130, doneH = 22;
-int dx = bx + (boxW - doneW) / 2;
-int dy = by + boxH - 30;
-if (isHov(mx, my, dx, dy, doneW, doneH)) {
-client.setScreen(parent);
+int rowY = startY + 75;
+int halfW = (btnW - 6) / 2;
+if (isHov(mx, my, bx, rowY, halfW, btnH)) {
+client.setScreen(new OptionsScreen(this, client.options));
+return true;
+}
+if (isHov(mx, my, bx + halfW + 6, rowY, halfW, btnH)) {
+client.scheduleStop();
 return true;
 }
 return super.mouseClicked(click, doubled);
-}
-}
-public static void renderPresetBackground(DrawContext ctx, int w, int h, int preset, int alpha) {
-int top, bot, sunCol;
-switch (preset) {
-case 2 -> { top = 0x050714; bot = 0x24173D; sunCol = 0x90CAF9; }
-case 3 -> { top = 0x120326; bot = 0x8E1454; sunCol = 0xFF4081; }
-case 4 -> { top = 0x04161E; bot = 0x0D4D3B; sunCol = 0x69F0AE; }
-default -> { top = 0x2B1538; bot = 0xD95B26; sunCol = 0xFFFFB300; }
-}
-ctx.fillGradient(0, 0, w, h, (alpha << 24) | top, (alpha << 24) | bot);
-int sunX = (int) (w * 0.72f);
-int sunY = (int) (h * 0.46f);
-drawFilledCircle(ctx, sunX, sunY, 55.0f, (Math.min(alpha, 45) << 24) | sunCol);
-drawFilledCircle(ctx, sunX, sunY, 26.0f, (Math.min(alpha, 160) << 24) | 0xFFF59D);
-int horizon = (int) (h * 0.62f);
-ctx.fillGradient(0, horizon, w, h, (alpha << 24) | 0x1E1218, (alpha << 24) | 0x0B080C);
-}
-public static void renderBrightSunLogo(DrawContext ctx, int cx, int cy, float radius, float timeSec, float alpha) {
-int a = MathHelper.clamp((int) (alpha * 255.0f), 0, 255);
-float pulse = 1.0f + MathHelper.sin(timeSec * 3.2f) * 0.06f;
-drawFilledCircle(ctx, cx, cy, radius * 1.55f * pulse, (Math.min(a, 50) << 24) | 0xFF8F00);
-drawFilledCircle(ctx, cx, cy, radius * 1.02f, (a << 24) | 0xFF6F00);
-drawFilledCircle(ctx, cx, cy, radius * 0.85f, (a << 24) | 0xFFCA28);
-drawFilledCircle(ctx, cx, cy, radius * 0.50f, (a << 24) | 0xFFF59D);
-}
-private static void drawFilledCircle(DrawContext ctx, int cx, int cy, float r, int color) {
-int ir = (int) Math.ceil(r);
-float rSq = r * r;
-for (int dy = -ir; dy <= ir; dy++) {
-int dx = (int) Math.sqrt(Math.max(0.0f, rSq - dy * dy));
-if (dx > 0) ctx.fill(cx - dx, cy + dy, cx + dx + 1, cy + dy + 1, color);
 }
 }
 private static boolean isHov(double mx, double my, int x, int y, int w, int h) {
