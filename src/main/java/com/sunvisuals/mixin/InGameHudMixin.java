@@ -21,6 +21,6 @@ public class InGameHudMixin {
         SunMediaTracker.renderDynamicIsland(ctx, client);
         AtmosphereAndTargetRenderer.renderHuds(ctx, client);
         CosmeticsRenderer.renderCornerAiPetHud(ctx, client);
-        SunRender2D.renderGuiShatter(ctx, tickCounter.getDynamicDeltaSeconds() / 20.0f);
+        SunRender2D.renderGuiShatter(ctx, 0.016f);
     }
 }
