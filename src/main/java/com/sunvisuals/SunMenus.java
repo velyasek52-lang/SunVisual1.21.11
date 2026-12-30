@@ -5,9 +5,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
 import net.minecraft.client.gui.screen.option.OptionsScreen;
-import net.minecraft.client.gui.screen.world.SelectWorldScreen;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.MathHelper;
@@ -15,7 +13,6 @@ import net.minecraft.util.math.MathHelper;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
@@ -34,10 +31,6 @@ public class SunMenus {
         return "Player";
     }
 
-    /**
-     * Первый запуск игры -> «Здравствуйте, <Ник>».
-     * Заход на сервер / перезагрузка ресурсов -> тёмное полупрозрачное стекло + гладкая полоска (никакого красного экрана Mojang!).
-     */
     public static void renderCustomSplash(DrawContext ctx, int width, int height, float progress, float alpha) {
         MinecraftClient client = MinecraftClient.getInstance();
         int a = MathHelper.clamp((int) (alpha * 255.0f), 0, 255);
@@ -47,16 +40,16 @@ public class SunMenus {
         int centerY = height / 2;
 
         if (splashCompletedOnce) {
-            ctx.fill(0, 0, width, height, (Math.min(a, 185) << 24) | 0x090B10);
-            int barW = 200;
+            ctx.fill(0, 0, width, height, 0xFF090B10);
+            int barW = 210;
             int barH = 5;
             int barX = centerX - barW / 2;
             int barY = centerY;
 
-            SunRender2D.drawRoundedRect(ctx, barX, barY, barW, barH, 3, (Math.min(a, 180) << 24) | 0x1A1E29);
+            SunRender2D.drawRoundedRect(ctx, barX, barY, barW, barH, 3, 0xFF1A1E29);
             int filledW = MathHelper.clamp((int) (barW * MathHelper.clamp(progress, 0.0f, 1.0f)), 0, barW);
             if (filledW > 2) {
-                SunRender2D.drawRoundedRect(ctx, barX, barY, filledW, barH, 3, (a << 24) | (VisualConfig.INSTANCE.accentColor & 0x00FFFFFF));
+                SunRender2D.drawRoundedRect(ctx, barX, barY, filledW, barH, 3, VisualConfig.INSTANCE.accentColor);
             }
             return;
         }
@@ -76,14 +69,11 @@ public class SunMenus {
             SunRender2D.drawRoundedRect(ctx, barX, barY, filledW, barH, 2, (a << 24) | 0xFFFF9E00);
         }
 
-        if (progress >= 0.99f) {
+        if (progress >= 0.98f) {
             splashCompletedOnce = true;
         }
     }
 
-    /**
-     * Экран часов + живой обратный отсчёт до Нового 2027 года!
-     */
     public static class PressAnyKeyScreen extends Screen {
         private long openTimeMs = System.currentTimeMillis();
 
@@ -140,16 +130,12 @@ public class SunMenus {
         }
     }
 
-    /**
-     * Главное меню с чётким sunvisuals_bg.gif на фоне и гладкими кнопками без обводок.
-     */
     public static class SunMainMenuScreen extends Screen {
         private long openTimeMs = System.currentTimeMillis();
 
-                private static final String[] MAIN_BUTTONS = {
+        private static final String[] MAIN_BUTTONS = {
                 "Одиночная игра",
-                "Сетевая игра",
-                "Визуалы"
+                "Сетевая игра"
         };
 
         public SunMainMenuScreen() {
@@ -170,11 +156,11 @@ public class SunMenus {
             SunAnimatedBg.render(ctx, this.width, this.height, a);
 
             int splitX = (int) (this.width * 0.68f);
-            ctx.fill(splitX, 0, this.width, this.height, (Math.min(a, 238) << 24) | 0x0B0D14);
+            ctx.fill(splitX, 0, this.width, this.height, (Math.min(a, 240) << 24) | 0x0B0D14);
 
             int panelW = this.width - splitX;
             int panelCx = splitX + panelW / 2;
-            int startY = this.height / 2 - 58;
+            int startY = this.height / 2 - 46;
 
             SunFont.drawScaledText(ctx, client, "SUNVISUALS", panelCx, startY - 26, 1.30f, (a << 24) | 0xFFFFFFFF, true);
 
@@ -191,7 +177,7 @@ public class SunMenus {
                 SunFont.drawScaledText(ctx, client, MAIN_BUTTONS[i], panelCx, by + 6, 0.84f, txtCol, true);
             }
 
-            int rowY = startY + 3 * 25;
+            int rowY = startY + 2 * 25;
             int halfW = (btnW - 6) / 2;
 
             boolean hovSet = isHov(mouseX, mouseY, bx, rowY, halfW, btnH);
@@ -215,37 +201,35 @@ public class SunMenus {
             int splitX = (int) (this.width * 0.68f);
             int panelW = this.width - splitX;
             int panelCx = splitX + panelW / 2;
-            int startY = this.height / 2 - 58;
+            int startY = this.height / 2 - 46;
             int btnW = Math.min(168, panelW - 32);
             int btnH = 20;
             int bx = panelCx - btnW / 2;
 
             if (isHov(mx, my, bx, startY, btnW, btnH)) {
-                client.setScreen(VisualConfig.INSTANCE.ps5MenusEnabled ? new Ps5SelectScreen(this, false) : new SelectWorldScreen(this));
+                client.setScreen(new Ps5SelectScreen(this, false));
                 return true;
             }
-if (isHov(mx, my, bx, startY + 25, btnW, btnH)) {
-client.setScreen(VisualConfig.INSTANCE.ps5MenusEnabled ? new Ps5SelectScreen(this, true) : new MultiplayerScreen(this));
-return true;
-}
-if (isHov(mx, my, bx, startY + 50, btnW, btnH)) {
-client.setScreen(new CsGuiScreen());
-return true;
-}
-int rowY = startY + 75;
-int halfW = (btnW - 6) / 2;
-if (isHov(mx, my, bx, rowY, halfW, btnH)) {
-client.setScreen(new OptionsScreen(this, client.options));
-return true;
-}
-if (isHov(mx, my, bx + halfW + 6, rowY, halfW, btnH)) {
-client.scheduleStop();
-return true;
-}
-return super.mouseClicked(click, doubled);
-}
-}
-private static boolean isHov(double mx, double my, int x, int y, int w, int h) {
-return mx >= x && mx <= x + w && my >= y && my <= y + h;
-}
+            if (isHov(mx, my, bx, startY + 25, btnW, btnH)) {
+                client.setScreen(new Ps5SelectScreen(this, true));
+                return true;
+            }
+
+            int rowY = startY + 50;
+            int halfW = (btnW - 6) / 2;
+            if (isHov(mx, my, bx, rowY, halfW, btnH)) {
+                client.setScreen(new OptionsScreen(this, client.options));
+                return true;
+            }
+            if (isHov(mx, my, bx + halfW + 6, rowY, halfW, btnH)) {
+                client.scheduleStop();
+                return true;
+            }
+            return super.mouseClicked(click, doubled);
+        }
+    }
+
+    private static boolean isHov(double mx, double my, int x, int y, int w, int h) {
+        return mx >= x && mx <= x + w && my >= y && my <= y + h;
+    }
 }
