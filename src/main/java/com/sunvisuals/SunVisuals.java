@@ -28,3 +28,4 @@ public class SunVisuals implements ModInitializer {
 		return Identifier.of(MOD_ID, path);
 	}
 }
+ываыавыа
