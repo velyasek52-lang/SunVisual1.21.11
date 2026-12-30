@@ -12,7 +12,9 @@ import net.minecraft.client.input.KeyInput;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.MathHelper;
 
+import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -33,8 +35,8 @@ public class SunMenus {
     }
 
     /**
-     * Первый запуск игры -> тёплая надпись «Здравствуйте, <Ник>».
-     * Перезагрузка текстурпаков (splashCompletedOnce == true) -> только гладкая скруглённая полоска загрузки!
+     * Первый запуск игры -> «Здравствуйте, <Ник>».
+     * Заход на сервер / перезагрузка ресурсов -> тёмное полупрозрачное стекло + гладкая полоска (никакого красного экрана Mojang!).
      */
     public static void renderCustomSplash(DrawContext ctx, int width, int height, float progress, float alpha) {
         MinecraftClient client = MinecraftClient.getInstance();
@@ -45,8 +47,7 @@ public class SunMenus {
         int centerY = height / 2;
 
         if (splashCompletedOnce) {
-            // Перезагрузка ресурспаков: полупрозрачное затемнение + гладкая полоска
-            ctx.fill(0, 0, width, height, (Math.min(a, 165) << 24) | 0x090B10);
+            ctx.fill(0, 0, width, height, (Math.min(a, 185) << 24) | 0x090B10);
             int barW = 200;
             int barH = 5;
             int barX = centerX - barW / 2;
@@ -60,7 +61,6 @@ public class SunMenus {
             return;
         }
 
-        // Первый запуск игры
         ctx.fillGradient(0, 0, width, height, (a << 24) | 0x1E1226, (a << 24) | 0x7A371C);
         String nick = getDisplayNickname(client);
         SunFont.drawScaledText(ctx, client, "Здравствуйте, " + nick, centerX, centerY - 6, 1.35f, (a << 24) | 0xFFFFD54F, true);
@@ -82,8 +82,7 @@ public class SunMenus {
     }
 
     /**
-     * Экран с большими часами по центру (вместо PRESS ANY KEY).
-     * Нажатие любой кнопки или ЛКМ плавно открывает Main Menu.
+     * Экран часов + живой обратный отсчёт до Нового 2027 года!
      */
     public static class PressAnyKeyScreen extends Screen {
         private long openTimeMs = System.currentTimeMillis();
@@ -109,11 +108,21 @@ public class SunMenus {
             int cx = this.width / 2;
             int cy = this.height / 2;
 
-            String timeStr = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
+            LocalDateTime now = LocalDateTime.now();
+            String timeStr = now.format(DateTimeFormatter.ofPattern("HH:mm"));
             String dateStr = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("ru")));
 
-            SunFont.drawScaledText(ctx, client, timeStr, cx, cy - 26, 3.1f, (a << 24) | 0xFFFFFFFF, true);
-            SunFont.drawScaledText(ctx, client, dateStr, cx, cy + 12, 0.95f, (Math.min(a, 210) << 24) | 0xFFB8C2D4, true);
+            SunFont.drawScaledText(ctx, client, timeStr, cx, cy - 34, 3.1f, (a << 24) | 0xFFFFFFFF, true);
+            SunFont.drawScaledText(ctx, client, dateStr, cx, cy + 4, 0.95f, (Math.min(a, 210) << 24) | 0xFFB8C2D4, true);
+
+            LocalDateTime nextNewYear = LocalDateTime.of(now.getYear() + 1, 1, 1, 0, 0, 0);
+            Duration rem = Duration.between(now, nextNewYear);
+            long days = rem.toDays();
+            long hours = rem.toHoursPart();
+            long mins = rem.toMinutesPart();
+            long secs = rem.toSecondsPart();
+            String countdown = String.format("До %d года: %d дн. %02d:%02d:%02d", now.getYear() + 1, days, hours, mins, secs);
+            SunFont.drawScaledText(ctx, client, countdown, cx, cy + 24, 0.86f, (a << 24) | 0xFF80D8FF, true);
         }
 
         @Override
@@ -132,12 +141,12 @@ public class SunMenus {
     }
 
     /**
-     * Плавное Main Menu с твоим sunvisuals_bg.gif на фоне, компактными гладкими кнопками без красной обводки и без лишнего логотипа солнца.
+     * Главное меню с чётким sunvisuals_bg.gif на фоне и гладкими кнопками без обводок.
      */
     public static class SunMainMenuScreen extends Screen {
         private long openTimeMs = System.currentTimeMillis();
 
-        private static final String[] MAIN_BUTTONS = {
+        private static final String MAIN_BUTTONS = {
                 "Одиночная игра",
                 "Сетевая игра",
                 "Визуалы"
@@ -158,7 +167,6 @@ public class SunMenus {
             float fade = MathHelper.clamp((System.currentTimeMillis() - openTimeMs) / 400.0f, 0.0f, 1.0f);
             int a = (int) (fade * 255.0f);
 
-            // Твой анимированный фон sunvisuals_bg.gif на весь экран
             SunAnimatedBg.render(ctx, this.width, this.height, a);
 
             int splitX = (int) (this.width * 0.68f);
@@ -170,7 +178,6 @@ public class SunMenus {
 
             SunFont.drawScaledText(ctx, client, "SUNVISUALS", panelCx, startY - 26, 1.30f, (a << 24) | 0xFFFFFFFF, true);
 
-            // Аккуратные компактные кнопки без красных обводок
             int btnW = Math.min(168, panelW - 32);
             int btnH = 20;
             int bx = panelCx - btnW / 2;
