@@ -205,7 +205,6 @@ public class CosmeticsRenderer {
             return;
         }
 
-Используйте код с осторожностью.
 float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
 matrices.push();
 matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 45.0f));
