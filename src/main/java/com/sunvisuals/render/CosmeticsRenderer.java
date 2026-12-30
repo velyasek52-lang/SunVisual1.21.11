@@ -1,5 +1,6 @@
 package com.sunvisuals.render;
 
+import com.sunvisuals.SunAiMascots;
 import com.sunvisuals.SunFont;
 import com.sunvisuals.SunRender2D;
 import com.sunvisuals.core.VisualConfig;
@@ -27,19 +28,19 @@ public class CosmeticsRenderer {
     public static final String[] WINGS_NAMES = {
             "1. Ангельские крылья", "2. Крылья Демона", "3. Крылья Дракона", "4. Неоновые крылья", "5. Солнечные крылья",
             "6. Кристальные крылья", "7. Крылья Феникса", "8. Теневые крылья", "9. Крылья Сакуры", "10. Кибер-крылья",
-            "11. Летучая мышь", "12. Крылья Бабочки", "13. Крылья Валькирии", "14. Плазменные крылья", "15. Золотые крылья"
+            "11. Летучая мышь", "12. Крылья Бабочки", "13. Крылья Валькирии", "14. Плазменные крылья", "15. Снежные крылья"
     };
 
     public static final String[] HALO_NAMES = {
             "1. Классический нимб", "2. Двойной нимб", "3. Шипастый нимб", "4. Солнечный нимб", "5. Неоновый нимб",
             "6. Разбитый нимб", "7. Ангельское кольцо", "8. Демон-кольцо", "9. Звёздный нимб", "10. Нимб Сердце",
-            "11. Императорский нимб", "12. Кибер-кольцо", "13. Орбитальный нимб", "14. Огненный нимб", "15. Кристальный нимб"
+            "11. Императорский нимб", "12. Кибер-кольцо", "13. Орбитальный нимб", "14. Огненный нимб", "15. Снежный нимб"
     };
 
     public static final String[] HAT_NAMES = {
             "1. Ушки Кота", "2. Ушки Лисы", "3. Ушки Зайца", "4. Рога Демона", "5. Рога Оленя",
             "6. Шапка-Пропеллер", "7. Корона Солнца", "8. Новогодняя шапка", "9. Шляпа Ведьмы", "10. Игровые наушники",
-            "11. Теневой капюшон", "12. Цилиндр", "13. Кепка Sun", "14. Лавровый венок", "15. Астро-шлем"
+            "11. Теневой капюшон", "12. Цилиндр", "13. Кепка Sun", "14. Лавровый венок", "15. Ледяная корона"
     };
 
     public static final String[] AI_PET_NAMES = {
@@ -52,16 +53,12 @@ public class CosmeticsRenderer {
     public static final String[] CAPE_NAMES = {
             "1. Солнечный плащ", "2. Теневой плащ", "3. Императорский", "4. Неоновый шлейф", "5. Плащ Феникса",
             "6. Ледяной плащ", "7. Плащ Сакуры", "8. Кибер-плащ", "9. Плащ Дракона", "10. Кровавый плащ",
-            "11. Звёздный плащ", "12. Изумрудный плащ", "13. Плащ Валькирии", "14. Пустотный плащ", "15. Золотой плащ"
+            "11. Звёздный плащ", "12. Изумрудный плащ", "13. Плащ Валькирии", "14. Пустотный плащ", "15. Новогодний плащ"
     };
 
     private static final Identifier TEX_WHITE_WOOL = Identifier.of("minecraft", "textures/block/white_wool.png");
     private static final Identifier TEX_GOLD = Identifier.of("minecraft", "textures/block/gold_block.png");
     private static final Identifier TEX_NETHERITE = Identifier.of("minecraft", "textures/block/netherite_block.png");
-    private static final Identifier TEX_TERRACOTTA = Identifier.of("minecraft", "textures/block/orange_terracotta.png");
-    private static final Identifier TEX_LAPIS = Identifier.of("minecraft", "textures/block/lapis_block.png");
-    private static final Identifier TEX_EMERALD = Identifier.of("minecraft", "textures/block/emerald_block.png");
-    private static final Identifier TEX_AMETHYST = Identifier.of("minecraft", "textures/block/amethyst_block.png");
 
     private static final int[][] STYLE_PALETTES = {
             {0xFFFFFFFF, 0xFFE0F7FA},
@@ -78,18 +75,12 @@ public class CosmeticsRenderer {
             {0xFFFF4081, 0xFF7C4DFF},
             {0xFFFFD700, 0xFFFFFFFF},
             {0xFF651FFF, 0xFF00E5FF},
-            {0xFFFFB300, 0xFFFFF59D}
+            {0xFF80D8FF, 0xFFFFFFFF}
     };
 
-    /**
-     * Рендерит косметику ТОЛЬКО на самом владельце клиента (чужие игроки не копируют твою косметику).
-     * ИИ-пет около головы убран — он живёт в правом нижнем углу экрана (HUD)!
-     */
     public static void renderAllPlayersInWorld(MatrixStack matrices, VertexConsumerProvider consumers, Vec3d cameraPos, float tickDelta) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client == null || client.world == null || client.player == null) return;
-
-        // В 1-м лице косметика над головой/за спиной не мешает обзору
         if (client.options.getPerspective().isFirstPerson()) return;
 
         VisualConfig cfg = VisualConfig.INSTANCE;
@@ -131,29 +122,30 @@ public class CosmeticsRenderer {
             boolean hasHelmet
     ) {
         float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
-        float bodyHeightOffset = sneaking ? -0.22f : 0.0f;
+        float bodyHeightOffset = sneaking ? -0.24f : 0.0f;
+        // При нажатии Shift тело наклоняется вперёд (+28°), поэтому поворачиваем точку спины на +28° и сдвигаем назад (-0.18f),
+        // чтобы плащ и крылья НИКОГДА не вылезали вперёд из груди!
         float bodyLeanPitch = sneaking ? 28.0f : 0.0f;
+        float backZ = sneaking ? -0.18f : -0.145f;
 
-        // 1. СПИНА (КРЫЛЬЯ И ПЛАЩ)
         if ((cfg.selectedWings >= 1 && cfg.selectedWings <= 15) || (cfg.selectedCape >= 1 && cfg.selectedCape <= 15)) {
             matrices.push();
             matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-bodyYaw));
-            matrices.translate(0.0f, 1.38f + bodyHeightOffset, -0.14f);
-            matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-bodyLeanPitch));
+            matrices.translate(0.0f, 1.38f + bodyHeightOffset, backZ);
+            matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(bodyLeanPitch));
 
             if (cfg.selectedWings >= 1 && cfg.selectedWings <= 15) {
                 renderWingsModel(matrices, consumers, cfg.selectedWings, time, flying, horizontalSpeed);
             }
             if (cfg.selectedCape >= 1 && cfg.selectedCape <= 15) {
-                renderCapeModel(matrices, consumers, cfg.selectedCape, time, flying, horizontalSpeed);
+                renderCapeModel(matrices, consumers, cfg.selectedCape, time, flying, horizontalSpeed, sneaking);
             }
             matrices.pop();
         }
 
-        // 2. ГОЛОВА (УШКИ И ШАПКИ РОВНО НА МАКУШКЕ + НИМБ + CHINA HAT)
         if ((cfg.selectedHalo >= 1 && cfg.selectedHalo <= 15) || (cfg.selectedHat >= 1 && cfg.selectedHat <= 15) || cfg.chinaHatEnabled) {
             matrices.push();
-            matrices.translate(0.0f, 1.50f + bodyHeightOffset, 0.0f);
+            matrices.translate(0.0f, 1.50f + bodyHeightOffset, sneaking ? 0.05f : 0.0f);
             matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-headYaw));
             matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(headPitch));
 
@@ -175,8 +167,7 @@ public class CosmeticsRenderer {
     }
 
     /**
-     * Живой текстурированный ИИ-пет (ChatGPT, Claude, DeepSeek, Gemini) в ПРАВОМ НИЖНЕМ УГЛУ экрана (HUD).
-     * Поддерживает перетаскивание мышкой при открытом чате!
+     * Живой маскот ИИ (Claude, ChatGPT, DeepSeek, Gemini) в ПРАВОМ НИЖНЕМ УГЛУ экрана (HUD) — всегда чётко виден поверх плашки!
      */
     public static void renderCornerAiPetHud(DrawContext ctx, MinecraftClient client) {
         int petId = VisualConfig.INSTANCE.selectedPet;
@@ -190,38 +181,31 @@ public class CosmeticsRenderer {
         int boxX = (VisualConfig.INSTANCE.cornerPetX >= 0) ? VisualConfig.INSTANCE.cornerPetX : (sw - boxW - 12);
         int boxY = (VisualConfig.INSTANCE.cornerPetY >= 0) ? VisualConfig.INSTANCE.cornerPetY : (sh - boxH - 12);
 
-        SunRender2D.drawGlassPanel(ctx, boxX, boxY, boxW, boxH, 12, 0xCC0B0D14);
+        SunRender2D.drawGlassPanel(ctx, boxX, boxY, boxW, boxH, 12, 0xD80B0D14);
 
         float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
-        float bob = MathHelper.sin(time * 3.5f) * 2.2f;
+        SunAiMascots.drawMascot(ctx, petId, boxX + boxW / 2.0f, boxY + 21.0f, 24.0f, time);
 
-        MatrixStack ms = new MatrixStack();
-        ms.push();
-        ms.translate(boxX + boxW / 2.0f, boxY + 24.0f + bob, 160.0f);
-        ms.scale(56.0f, -56.0f, 56.0f);
-        ms.multiply(RotationAxis.POSITIVE_X.rotationDegrees(14.0f));
+        String shortName = switch (petId) {
+            case 1 -> "ChatGPT";
+            case 2 -> "Claude";
+            case 3 -> "DeepSeek";
+            default -> "Gemini";
+        };
+        SunFont.drawScaledText(ctx, client, shortName, boxX + boxW / 2, boxY + boxH - 11, 0.68f, 0xFFFFD54F, true);
+    }
 
-VertexConsumerProvider.Immediate imm = client.getBufferBuilders().getEntityVertexConsumers();
-renderTexturedAiPetModel(ms, imm, petId, time);
-imm.draw();
-ms.pop();
-String shortName = switch (petId) {
-case 1 -> "ChatGPT";
-case 2 -> "Claude";
-case 3 -> "DeepSeek";
-default -> "Gemini";
-};
-SunFont.drawScaledText(ctx, client, shortName, boxX + boxW / 2, boxY + boxH - 11, 0.68f, 0xFFFFD54F, true);
-}
-public static void renderCardPreview(MatrixStack matrices, VertexConsumerProvider consumers, int subTab, int styleIndex) {
-if (subTab == 5) {
-HandsAndWeaponsRenderer.renderWeaponCardPreview(matrices, consumers, false, styleIndex);
-return;
-}
-if (subTab == 6) {
-HandsAndWeaponsRenderer.renderWeaponCardPreview(matrices, consumers, true, styleIndex);
-return;
-}
+    public static void renderCardPreview(MatrixStack matrices, VertexConsumerProvider consumers, int subTab, int styleIndex) {
+        if (subTab == 5) {
+            HandsAndWeaponsRenderer.renderWeaponCardPreview(matrices, consumers, false, styleIndex);
+            return;
+        }
+        if (subTab == 6) {
+            HandsAndWeaponsRenderer.renderWeaponCardPreview(matrices, consumers, true, styleIndex);
+            return;
+        }
+
+Используйте код с осторожностью.
 float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
 matrices.push();
 matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 45.0f));
@@ -240,69 +224,11 @@ matrices.translate(0.0f, -0.52f, 0.0f);
 matrices.scale(1.5f, 1.5f, 1.5f);
 renderHatModel(matrices, consumers, styleIndex, time);
 }
-case 3 -> {
-matrices.scale(1.9f, 1.9f, 1.9f);
-renderTexturedAiPetModel(matrices, consumers, styleIndex, time);
-}
 case 4 -> {
 matrices.translate(0.0f, 0.45f, 0.0f);
 matrices.scale(0.95f, 0.95f, 0.95f);
-renderCapeModel(matrices, consumers, styleIndex, time, false, 0.1f);
+renderCapeModel(matrices, consumers, styleIndex, time, false, 0.1f, false);
 }
-}
-matrices.pop();
-}
-// =========================================================================
-// ТЕКСТУРИРОВАННЫЕ 3D ИИ-ПЕТЫ: 1=ChatGPT, 2=Claude, 3=DeepSeek, 4=Gemini
-// =========================================================================
-private static void renderTexturedAiPetModel(MatrixStack matrices, VertexConsumerProvider consumers, int style, float time) {
-matrices.push();
-matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 48.0f));
-VertexConsumer glowVc = consumers.getBuffer(RenderLayers.lightning());
-if (style == 1) {
-// 1. ChatGPT AI (изумрудный текстурированный узел + 6 вращающихся лепестков)
-VertexConsumer bodyVc = consumers.getBuffer(RenderLayers.entityCutoutNoCull(TEX_EMERALD));
-drawTexturedBox(matrices, bodyVc, 0.0f, 0.0f, 0.0f, 0.085f, 0.085f, 0.085f, 0xFF10A37F);
-for (int i = 0; i < 6; i++) {
-float a = time * 2.6f + (i * MathHelper.TAU / 6.0f);
-matrices.push();
-matrices.translate(MathHelper.cos(a) * 0.145f, MathHelper.sin(a) * 0.145f, 0.0f);
-matrices.multiply(RotationAxis.POSITIVE_Z.rotation(a));
-drawShaderBox(matrices, glowVc, 0.0f, 0.0f, 0.0f, 0.055f, 0.022f, 0.04f, 0xFF69F0AE);
-matrices.pop();
-}
-} else if (style == 2) {
-// 2. Claude AI (текстурированный терракотовый маскот с глазками, ручками и 4 ножками)
-VertexConsumer bodyVc = consumers.getBuffer(RenderLayers.entityCutoutNoCull(TEX_TERRACOTTA));
-VertexConsumer eyeVc = consumers.getBuffer(RenderLayers.entityCutoutNoCull(TEX_NETHERITE));
-drawTexturedBox(matrices, bodyVc, 0.0f, 0.02f, 0.0f, 0.125f, 0.095f, 0.085f, 0xFFFF9E7D);
-drawTexturedBox(matrices, bodyVc, -0.15f, 0.02f, 0.0f, 0.025f, 0.04f, 0.05f, 0xFFFF9E7D);
-drawTexturedBox(matrices, bodyVc, 0.15f, 0.02f, 0.0f, 0.025f, 0.04f, 0.05f, 0xFFFF9E7D);
-drawTexturedBox(matrices, bodyVc, -0.08f, -0.10f, 0.03f, 0.02f, 0.03f, 0.02f, 0xFFE07A5F);
-drawTexturedBox(matrices, bodyVc, 0.08f, -0.10f, 0.03f, 0.02f, 0.03f, 0.02f, 0xFFE07A5F);
-drawTexturedBox(matrices, bodyVc, -0.08f, -0.10f, -0.03f, 0.02f, 0.03f, 0.02f, 0xFFE07A5F);
-drawTexturedBox(matrices, bodyVc, 0.08f, -0.10f, -0.03f, 0.02f, 0.03f, 0.02f, 0xFFE07A5F);
-drawTexturedBox(matrices, eyeVc, -0.05f, 0.03f, 0.088f, 0.016f, 0.025f, 0.006f, 0xFFFFFFFF);
-drawTexturedBox(matrices, eyeVc, 0.05f, 0.03f, 0.088f, 0.016f, 0.025f, 0.006f, 0xFFFFFFFF);
-} else if (style == 3) {
-// 3. DeepSeek AI (текстурированный синий кит с плавниками, хвостом и белым глазом)
-VertexConsumer whaleVc = consumers.getBuffer(RenderLayers.entityCutoutNoCull(TEX_LAPIS));
-VertexConsumer bellyVc = consumers.getBuffer(RenderLayers.entityCutoutNoCull(TEX_WHITE_WOOL));
-drawTexturedBox(matrices, whaleVc, 0.0f, 0.0f, 0.02f, 0.125f, 0.105f, 0.135f, 0xFF2979FF);
-drawTexturedBox(matrices, bellyVc, 0.0f, -0.07f, 0.02f, 0.11f, 0.035f, 0.12f, 0xFFBBDEFB);
-drawTexturedBox(matrices, whaleVc, -0.155f, -0.03f, 0.02f, 0.035f, 0.015f, 0.055f, 0xFF1565C0);
-drawTexturedBox(matrices, whaleVc, 0.155f, -0.03f, 0.02f, 0.035f, 0.015f, 0.055f, 0xFF1565C0);
-drawShaderBox(matrices, glowVc, 0.0f, 0.03f, -0.155f, 0.075f, 0.045f, 0.035f, 0xFF00E5FF);
-drawTexturedBox(matrices, bellyVc, 0.08f, 0.02f, 0.158f, 0.022f, 0.022f, 0.006f, 0xFFFFFFFF);
-} else {
-// 4. Gemini AI (сияющая сине-фиолетовая звезда с аметистовым сердечником)
-VertexConsumer coreVc = consumers.getBuffer(RenderLayers.entityCutoutNoCull(TEX_AMETHYST));
-matrices.push();
-matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(time * 28.0f));
-drawShaderBox(matrices, glowVc, 0.0f, 0.0f, 0.0f, 0.038f, 0.19f, 0.038f, 0xFF4285F4);
-drawShaderBox(matrices, glowVc, 0.0f, 0.0f, 0.0f, 0.19f, 0.038f, 0.038f, 0xFFD500F9);
-drawTexturedBox(matrices, coreVc, 0.0f, 0.0f, 0.0f, 0.085f, 0.085f, 0.055f, 0xFFFFFFFF);
-matrices.pop();
 }
 matrices.pop();
 }
@@ -328,9 +254,6 @@ MathHelper.cos(a2) * radius, 0.0f, MathHelper.sin(a2) * radius, c2,
 }
 matrices.pop();
 }
-// =========================================================================
-// ОБНОВЛЁННЫЕ МНОГОСУСТАВНЫЕ КРЫЛЬЯ С ШЕЙДЕРНЫМ СВЕЧЕНИЕМ
-// =========================================================================
 private static void renderWingsModel(MatrixStack matrices, VertexConsumerProvider consumers, int style, float time, boolean flying, float speed) {
 int[] pal = STYLE_PALETTES[(style - 1) % 15];
 float flapSpeed = flying ? 8.5f : (speed > 0.05f ? 4.8f : 2.3f);
@@ -345,14 +268,12 @@ matrices.push();
 matrices.translate(side * 0.08f, -0.05f, 0.0f);
 matrices.multiply(RotationAxis.POSITIVE_Y.rotation(side * (spread + flap)));
 matrices.multiply(RotationAxis.POSITIVE_Z.rotation(side * (isBatOrDragon ? 0.25f : 0.12f)));
-// Плечевая и локтевая кость крыла (текстурированный каркас)
 drawTexturedBox(matrices, boneVc, side * 0.24f, 0.08f, 0.0f, 0.25f, 0.026f, 0.024f, pal[0]);
 matrices.push();
 matrices.translate(side * 0.48f, 0.14f, 0.0f);
 matrices.multiply(RotationAxis.POSITIVE_Z.rotation(side * -0.22f));
 drawTexturedBox(matrices, boneVc, side * 0.22f, 0.0f, 0.0f, 0.24f, 0.020f, 0.020f, pal[1]);
 matrices.pop();
-// Светящиеся шейдерные перья с плавным веерным раскрытием
 for (int f = 0; f < featherCount; f++) {
 float t = f / (float) (featherCount - 1);
 int col = lerpColor(pal[0], pal[1], t);
@@ -367,9 +288,6 @@ matrices.pop();
 matrices.pop();
 }
 }
-// =========================================================================
-// ОБНОВЛЁННЫЕ ШЕЙДЕРНЫЕ НИМБЫ
-// =========================================================================
 private static void renderHaloModel(MatrixStack matrices, VertexConsumerProvider consumers, int style, float time) {
 int[] pal = STYLE_PALETTES[(style - 1) % 15];
 float hover = MathHelper.sin(time * 3.0f) * 0.018f;
@@ -397,8 +315,8 @@ float a2 = ((i + 1) / 24.0f) * MathHelper.TAU;
 drawRingSegment(matrices, glowVc, a1, a2, 0.14f, 0.18f, 0.016f, pal[1]);
 }
 matrices.pop();
-} else if (style == 3 || style == 4 || style == 8 || style == 11 || style == 14) {
-int spikes = (style == 4) ? 12 : 8;
+} else if (style == 3 || style == 4 || style == 8 || style == 11 || style == 14 || style == 15) {
+int spikes = (style == 4 || style == 15) ? 12 : 8;
 for (int s = 0; s < spikes; s++) {
 float ang = (s / (float) spikes) * MathHelper.TAU + time * 1.5f;
 matrices.push();
@@ -407,7 +325,7 @@ matrices.translate(0.0f, 0.02f, 0.29f);
 drawShaderBox(matrices, glowVc, 0.0f, 0.02f, 0.03f, 0.018f, 0.048f, 0.04f, pal[1]);
 matrices.pop();
 }
-} else if (style == 10 || style == 15) {
+} else if (style == 10) {
 matrices.push();
 matrices.translate(0.0f, 0.08f, 0.0f);
 matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 110.0f));
@@ -417,9 +335,6 @@ matrices.pop();
 }
 matrices.pop();
 }
-// =========================================================================
-// ОБНОВЛЁННЫЕ ТЕКСТУРИРОВАННЫЕ ШАПКИ И УШКИ СТРОГО НА МАКУШКЕ ГОЛОВЫ
-// =========================================================================
 private static void renderHatModel(MatrixStack matrices, VertexConsumerProvider consumers, int style, float time) {
 int[] pal = STYLE_PALETTES[(style - 1) % 15];
 matrices.push();
@@ -468,13 +383,14 @@ drawShaderBox(matrices, glowVc, 0.0f, 0.055f + topH * 0.5f, 0.0f, topW, topH * 0
 }
 matrices.pop();
 }
-private static void renderCapeModel(MatrixStack matrices, VertexConsumerProvider consumers, int style, float time, boolean flying, float speed) {
+private static void renderCapeModel(MatrixStack matrices, VertexConsumerProvider consumers, int style, float time, boolean flying, float speed, boolean sneaking) {
 int[] pal = STYLE_PALETTES[(style - 1) % 15];
 int segments = 8;
 Vector3f[] nodes = new Vector3f[segments + 1];
 float segLen = 0.135f;
-float baseAngle = flying ? 1.15f : MathHelper.clamp(0.12f + speed * 1.6f, 0.12f, 0.85f);
-nodes[0] = new Vector3f(0.0f, 0.05f, 0.0f);
+float baseAngle = flying ? 1.15f : (sneaking ? 0.28f : MathHelper.clamp(0.14f + speed * 1.6f, 0.14f, 0.85f));
+// Начинаем плащ строго сзади плеч (z = -0.02f), чтобы при Shift он не вылезал вперёд
+nodes[0] = new Vector3f(0.0f, 0.03f, -0.02f);
 for (int i = 1; i <= segments; i++) {
 float factor = i / (float) segments;
 float wave = MathHelper.sin(time * 5.0f - i * 0.8f) * 0.045f * factor;
