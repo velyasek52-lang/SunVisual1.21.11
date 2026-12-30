@@ -199,10 +199,19 @@ public class SunMediaTracker {
         }
     }
 
+private static String stripBrackets(String s) {
+if (s == null) return "";
+String res = s;
+int p1 = res.indexOf('(');
+if (p1 > 0) res = res.substring(0, p1);
+int p2 = res.indexOf('[');
+if (p2 > 0) res = res.substring(0, p2);
+return res.trim();
+}
 private static void fetchRealLyricsAsync(String artist, String title) {
 new Thread(() -> {
-String cleanTitle = title.replaceAll("\(.?\)|\[.?\]", "").trim();
-String cleanArtist = artist.split(",|feat\.|ft\.")[0].trim();
+String cleanTitle = stripBrackets(title);
+String cleanArtist = artist.split(",")[0].trim();
 try {
 String q = URLEncoder.encode((cleanArtist + " " + cleanTitle).trim(), StandardCharsets.UTF_8);
 String urlStr = "https://" + "lrclib.net" + "/api/search?q=" + q;
@@ -308,7 +317,7 @@ String rightPart;
 int rightColor;
 boolean playingNow = isPlaying && !currentTitle.isEmpty();
 if (playingNow) {
-String shortTitle = currentTitle.replaceAll("\(.?\)|\[.?\]", "").trim();
+String shortTitle = stripBrackets(currentTitle);
 if (shortTitle.isEmpty()) shortTitle = currentTitle;
 if (shortTitle.length() > 28) shortTitle = shortTitle.substring(0, 26) + "..";
 rightPart = shortTitle;
