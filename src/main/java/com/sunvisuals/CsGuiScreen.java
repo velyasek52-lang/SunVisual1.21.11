@@ -11,12 +11,12 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.ingame.InventoryScreen;
 import net.minecraft.client.input.CharInput;
 import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.RotationAxis;
 import org.lwjgl.glfw.GLFW;
+
+import java.util.List;
+import java.util.Random;
 
 public class CsGuiScreen extends Screen {
 
@@ -26,21 +26,20 @@ public class CsGuiScreen extends Screen {
             "Misc",
             "Cosmetics",
             "Themes",
-            "Appearance",
             "Configs"
     };
 
     private static final String[] CAT_ICONS = {
-            "⚔", "◈", "☰", "✦", "◐", "⚙", "❖"
+            "⚔", "◈", "☰", "✦", "◐", "❖"
     };
 
     private static final String[] COSMETIC_SUBTABS = {
-            "Крылья", "Нимбы", "Шапки", "ИИ-Петы", "Плащи", "20 Мечей", "Булавы", "Килл-Эффекты"
+            "Крылья", "Нимбы", "Шапки", "ИИ-Петы", "Плащи", "22 Меча", "Булавы", "Килл-Эффекты"
     };
 
     private static final int[] ACCENT_THEMES = {
-            0xFFFF5722,
             0xFF00E5FF,
+            0xFFFF5722,
             0xFFD500F9,
             0xFF00E676,
             0xFFFF1744,
@@ -48,18 +47,21 @@ public class CsGuiScreen extends Screen {
     };
 
     private static final String[] THEME_NAMES = {
+            "Ледяной Циан (Зима)",
             "Солнечный Оранжевый",
-            "Неоновый Циан",
             "Кибер-Фиолетовый",
             "Изумрудный",
             "Алый Рассвет",
             "Золото Императора"
     };
 
-    private int activeCategory = 0; // 0=Combat, 1=Render, 2=Misc, 3=Cosmetics, 4=Themes, 5=Appearance, 6=Configs
+    private int activeCategory = 0; // 0=Combat, 1=Render, 2=Misc, 3=Cosmetics, 4=Themes, 5=Configs
     private int cosmeticSubTab = 0;
     private int scrollOffset = 0;
+
     private boolean editingCustomPhrase = false;
+    private boolean editingConfigName = false;
+    private String configNameInput = "";
 
     private int guiX, guiY;
     private final int guiW = 660;
@@ -87,18 +89,22 @@ public class CsGuiScreen extends Screen {
         this.renderBackground(ctx, mouseX, mouseY, delta);
         VisualConfig cfg = VisualConfig.INSTANCE;
 
-        // 1. Главный стеклянный корпус (без обводок!)
+        // 1. Главный стеклянный корпус (без единой обводки!)
         SunRender2D.drawGlassPanel(ctx, guiX, guiY, guiW, guiH, 16, 0xF20C0E14);
 
-        // 2. Левый сайдбар в стиле Evolution/Pulse (счётчики активных модулей + профиль внизу)
+        // Падающие снежинки внутри ClickGUI
+        if (cfg.guiSnowEnabled) {
+            renderGuiSnowflakes(ctx);
+        }
+
+        // 2. Левый сайдбар
         int sideW = 148;
         SunRender2D.drawRoundedRect(ctx, guiX + 6, guiY + 6, sideW - 12, guiH - 12, 12, 0xFF090B10);
 
-        SunFont.drawScaledText(ctx, client, "SunVisuals", guiX + 18, guiY + 18, 1.25f, 0xFFFFFFFF, false);
-        SunFont.drawScaledText(ctx, client, "CLIENT 1.21.11", guiX + 18, guiY + 34, 0.68f, cfg.accentColor, false);
+        SunFont.drawScaledText(ctx, client, "SunVisuals", guiX + 18, guiY + 20, 1.25f, 0xFFFFFFFF, false);
 
         for (int i = 0; i < CATEGORIES.length; i++) {
-            int itemY = guiY + 54 + i * 28 + (i >= 4 ? 12 : 0);
+            int itemY = guiY + 52 + i * 29 + (i >= 4 ? 12 : 0);
             if (i == 4) {
                 ctx.fill(guiX + 18, itemY - 7, guiX + sideW - 18, itemY - 6, 0x1AFFFFFF);
             }
@@ -121,11 +127,10 @@ public class CsGuiScreen extends Screen {
             }
         }
 
-        // Карточка профиля пользователя в самом низу сайдбара
-        int profY = guiY + guiH - 46;
-        SunRender2D.drawRoundedRect(ctx, guiX + 12, profY, sideW - 24, 34, 9, 0xFF12151E);
-        SunFont.drawScaledText(ctx, client, SunMenus.getDisplayNickname(client), guiX + 22, profY + 8, 0.85f, 0xFFFFFFFF, false);
-        SunFont.drawScaledText(ctx, client, "Premium Build", guiX + 22, profY + 20, 0.68f, cfg.accentColor, false);
+        // Карточка профиля пользователя без лишней надписи Premium Build
+        int profY = guiY + guiH - 38;
+        SunRender2D.drawRoundedRect(ctx, guiX + 12, profY, sideW - 24, 26, 8, 0xFF12151E);
+        SunFont.drawScaledText(ctx, client, SunMenus.getDisplayNickname(client), guiX + 22, profY + 9, 0.85f, 0xFFFFFFFF, false);
 
         // 3. Правая рабочая область модулей
         int bodyX = guiX + sideW + 6;
@@ -138,7 +143,6 @@ public class CsGuiScreen extends Screen {
         int gridY = bodyY + 26;
         int gridH = bodyH - 26;
 
-        // Жёсткая обрезка области прокрутки — карточки больше никогда не вылезут за пределы окна!
         ctx.enableScissor(bodyX, gridY, bodyX + bodyW, gridY + gridH);
 
         switch (activeCategory) {
@@ -147,7 +151,6 @@ public class CsGuiScreen extends Screen {
             case 2 -> renderMiscModules(ctx, bodyX, gridY - scrollOffset, bodyW, cfg);
             case 3 -> renderCosmeticsAndEffects(ctx, bodyX, gridY, bodyW, gridH, mouseX, mouseY, cfg);
             case 4 -> renderThemesTab(ctx, bodyX, gridY, bodyW, cfg);
-            case 5 -> renderAppearanceTab(ctx, bodyX, gridY, bodyW, cfg);
             default -> renderConfigsTab(ctx, bodyX, gridY, bodyW);
         }
 
@@ -156,67 +159,71 @@ public class CsGuiScreen extends Screen {
         super.render(ctx, mouseX, mouseY, delta);
     }
 
+    private void renderGuiSnowflakes(DrawContext ctx) {
+        float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
+        Random r = new Random(30122026L);
+        for (int i = 0; i < 48; i++) {
+            float sx = guiX + 14 + r.nextFloat() * (guiW - 28) + MathHelper.sin(time * 1.5f + i) * 6.0f;
+            float sy = guiY + 10 + ((r.nextFloat() * guiH + time * (18.0f + (i % 4) * 7.0f)) % (guiH - 20));
+            int sz = (i % 3 == 0) ? 2 : 1;
+            ctx.fill((int) sx, (int) sy, (int) sx + sz, (int) sy + sz, 0x66FFFFFF);
+        }
+    }
+
     private int getActiveCountForCategory(int cat, VisualConfig cfg) {
         return switch (cat) {
-            case 0 -> (cfg.targetEspEnabled ? 1 : 0) + (cfg.hitColorEnabled ? 1 : 0) + (cfg.hitParticlesEnabled ? 1 : 0) + (cfg.killEffectsEnabled ? 1 : 0) + (cfg.killPhrasesEnabled ? 1 : 0);
+            case 0 -> (cfg.targetEspEnabled ? 1 : 0) + (cfg.hitColorEnabled ? 1 : 0) + (cfg.hitParticlesEnabled ? 1 : 0) + (cfg.killPhrasesEnabled ? 1 : 0);
             case 1 -> (cfg.punchyHandsEnabled ? 1 : 0) + (cfg.whiteSnowEnabled ? 1 : 0) + (cfg.customSkyEnabled ? 1 : 0) + (cfg.jumpWavesEnabled ? 1 : 0) + (cfg.trailsEnabled ? 1 : 0) + (cfg.playerAuraEnabled ? 1 : 0) + (cfg.fullbrightEnabled ? 1 : 0);
-            case 2 -> (cfg.dynamicIslandEnabled ? 1 : 0) + (cfg.targetHudEnabled ? 1 : 0) + (cfg.watermarkEnabled ? 1 : 0) + (cfg.worldLyricsEnabled ? 1 : 0) + (cfg.armorTotemHudEnabled ? 1 : 0);
-            case 3 -> (cfg.selectedWings > 0 ? 1 : 0) + (cfg.selectedHalo > 0 ? 1 : 0) + (cfg.selectedHat > 0 ? 1 : 0) + (cfg.selectedPet > 0 ? 1 : 0) + (cfg.customSwordStyle > 0 ? 1 : 0);
+            case 2 -> (cfg.dynamicIslandEnabled ? 1 : 0) + (cfg.targetHudEnabled ? 1 : 0) + (cfg.worldLyricsEnabled ? 1 : 0) + (cfg.armorTotemHudEnabled ? 1 : 0);
+            case 3 -> (cfg.selectedWings > 0 ? 1 : 0) + (cfg.selectedHalo > 0 ? 1 : 0) + (cfg.selectedHat > 0 ? 1 : 0) + (cfg.selectedPet > 0 ? 1 : 0) + (cfg.customSwordStyle > 0 ? 1 : 0) + (cfg.killEffectsEnabled ? 1 : 0);
             default -> 0;
         };
     }
 
     // =========================================================================
-    // КАТЕГОРИЯ 0: COMBAT (2 колонки карточек с iOS-тумблерами)
+    // КАТЕГОРИЯ 0: COMBAT (Без Kill Effects — они перенесены в Cosmetics!)
     // =========================================================================
     private void renderCombatModules(DrawContext ctx, int x, int y, int w, VisualConfig cfg) {
         int colW = (w - 10) / 2;
         int lx = x, rx = x + colW + 10;
 
-        // Левая колонка: TargetESP + Kill Effects
         drawModuleCard(ctx, lx, y, colW, 114, "TargetESP", cfg.targetEspEnabled, cfg.accentColor);
         drawCardRow(ctx, lx + 12, y + 36, colW - 24, "Режим", AtmosphereAndTargetRenderer.TARGET_ESP_MODES[MathHelper.clamp(cfg.targetEspMode - 1, 0, 7)].substring(3));
         drawCardRow(ctx, lx + 12, y + 60, colW - 24, "Цели", AtmosphereAndTargetRenderer.TARGET_FILTERS[MathHelper.clamp(cfg.targetFilter, 0, 2)]);
         drawCardSwitchRow(ctx, lx + 12, y + 84, colW - 24, "Шейдерное свечение", cfg.targetEspShaderGlow, cfg.accentColor);
 
-        drawModuleCard(ctx, lx, y + 124, colW, 92, "Kill Effects", cfg.killEffectsEnabled, cfg.accentColor);
-        drawCardRow(ctx, lx + 12, y + 160, colW - 24, "Эффект", KillEffectsRenderer.EFFECT_NAMES[MathHelper.clamp(cfg.killEffectId - 1, 0, 15)]);
-        drawCardSwitchRow(ctx, lx + 12, y + 184, colW - 24, "Шейдеры анимации", cfg.killEffectShaderGlow, cfg.accentColor);
+        drawModuleCard(ctx, lx, y + 124, colW, 92, "Hit Visuals", cfg.hitParticlesEnabled, cfg.accentColor);
+        drawCardSwitchRow(ctx, lx + 12, y + 160, colW - 24, "Всплывающий урон", cfg.damagePopupsEnabled, cfg.accentColor);
+        drawCardSwitchRow(ctx, lx + 12, y + 184, colW - 24, "Подсветка удара", cfg.hitColorEnabled, cfg.accentColor);
 
-        // Правая колонка: Hit Effects + Kill Phrases (с вводом своего текста!)
-        drawModuleCard(ctx, rx, y, colW, 92, "Hit Visuals", cfg.hitParticlesEnabled, cfg.accentColor);
-        drawCardSwitchRow(ctx, rx + 12, y + 36, colW - 24, "Всплывающий урон", cfg.damagePopupsEnabled, cfg.accentColor);
-        drawCardSwitchRow(ctx, rx + 12, y + 60, colW - 24, "Подсветка удара", cfg.hitColorEnabled, cfg.accentColor);
-
-        drawModuleCard(ctx, rx, y + 102, colW, 138, "Kill Phrases", cfg.killPhrasesEnabled, cfg.accentColor);
-        drawCardSwitchRow(ctx, rx + 12, y + 138, colW - 24, "Срабатывать на мобов", cfg.killPhrasesMobs, cfg.accentColor);
-        drawCardSwitchRow(ctx, rx + 12, y + 162, colW - 24, "Писать в общий чат", cfg.killPhrasesSendToChat, cfg.accentColor);
+        drawModuleCard(ctx, rx, y, colW, 138, "Kill Phrases", cfg.killPhrasesEnabled, cfg.accentColor);
+        drawCardSwitchRow(ctx, rx + 12, y + 36, colW - 24, "Срабатывать на мобов", cfg.killPhrasesMobs, cfg.accentColor);
+        drawCardSwitchRow(ctx, rx + 12, y + 60, colW - 24, "Писать в общий чат", cfg.killPhrasesSendToChat, cfg.accentColor);
         String pLabel = (cfg.selectedPhraseIndex == -1) ? "Своя фраза" : (cfg.selectedPhraseIndex == 0 ? "Случайная" : "Пресет #" + cfg.selectedPhraseIndex);
-        drawCardRow(ctx, rx + 12, y + 186, colW - 24, "Режим фразы", pLabel);
+        drawCardRow(ctx, rx + 12, y + 84, colW - 24, "Режим фразы", pLabel);
 
-        // Интерактивное поле ввода своей фразы
-        int inputY = y + 210;
+        int inputY = y + 108;
         SunRender2D.drawRoundedRect(ctx, rx + 12, inputY, colW - 24, 20, 5, editingCustomPhrase ? 0xFF22293B : 0xFF151924);
         String shownText = cfg.customKillPhrase + (editingCustomPhrase && ((System.currentTimeMillis() / 500) % 2 == 0) ? "|" : "");
-SunFont.drawScaledText(ctx, client, shownText, rx + 18, inputY + 6, 0.74f, editingCustomPhrase ? 0xFFFFD54F : 0xFFB0B8C8, false);
-}
-// =========================================================================
-// КАТЕГОРИЯ 1: RENDER (Punchy! на 1-м месте, Снег, Небо, Солнце, Волны, Аура)
-// =========================================================================
-private void renderRenderModules(DrawContext ctx, int x, int y, int w, VisualConfig cfg) {
-int colW = (w - 10) / 2;
+        SunFont.drawScaledText(ctx, client, shownText, rx + 18, inputY + 6, 0.74f, editingCustomPhrase ? 0xFFFFD54F : 0xFFB0B8C8, false);
+    }
+
+    // =========================================================================
+    // КАТЕГОРИЯ 1: RENDER (Punchy! 3D-Руки на 1-м месте + Снег и Метель без слова Pulse)
+    // =========================================================================
+    private void renderRenderModules(DrawContext ctx, int x, int y, int w, VisualConfig cfg) {
+        int colW = (w - 10) / 2;
 int lx = x, rx = x + colW + 10;
-// Левая колонка: Punchy! 3D-Руки (на 1-м месте!) + Снег и Метель
 drawModuleCard(ctx, lx, y, colW, 114, "Punchy! 3D-Руки", cfg.punchyHandsEnabled, cfg.accentColor);
 String[] swingNames = {"Punchy", "Разрез", "Круговой", "Сверху"};
 drawCardRow(ctx, lx + 12, y + 36, colW - 24, "Анимация удара", swingNames[MathHelper.clamp(cfg.swingAnimationMode - 1, 0, 3)]);
 String springStr = cfg.punchySpringStiffness > 1.3f ? "Мощная" : (cfg.punchySpringStiffness < 0.8f ? "Мягкая" : "Норма");
 drawCardRow(ctx, lx + 12, y + 60, colW - 24, "Сила пружины", springStr);
 drawCardSwitchRow(ctx, lx + 12, y + 84, colW - 24, "Скрыть ванильный рукав", cfg.punchyHideSleeve, cfg.accentColor);
-drawModuleCard(ctx, lx, y + 124, colW, 92, "Pulse Snow & Метель", cfg.whiteSnowEnabled, cfg.accentColor);
+drawModuleCard(ctx, lx, y + 124, colW, 138, "Снег и Метель", cfg.whiteSnowEnabled, cfg.accentColor);
 drawCardRow(ctx, lx + 12, y + 160, colW - 24, "Дальность снега", cfg.snowRadius + " блоков");
 drawCardSwitchRow(ctx, lx + 12, y + 184, colW - 24, "Кинематографичная метель", cfg.blizzardEnabled, cfg.accentColor);
-// Правая колонка: Атмосфера и Шейдеры мира + Эффекты движения
+drawCardSwitchRow(ctx, lx + 12, y + 208, colW - 24, "Позёмка и Снежное дыхание", cfg.frostBreathEnabled, cfg.accentColor);
 drawModuleCard(ctx, rx, y, colW, 114, "Небо и Солнце", cfg.customSkyEnabled, cfg.accentColor);
 drawCardRow(ctx, rx + 12, y + 36, colW - 24, "Пресет неба", AtmosphereAndTargetRenderer.SKY_PRESETS[MathHelper.clamp(cfg.skyPreset - 1, 0, 4)].substring(3));
 drawCardSwitchRow(ctx, rx + 12, y + 60, colW - 24, "Сияющее Солнце", cfg.customSunEnabled, cfg.accentColor);
@@ -227,48 +234,44 @@ drawCardSwitchRow(ctx, rx + 12, y + 184, colW - 24, "Trails", cfg.trailsEnabled,
 drawCardSwitchRow(ctx, rx + 12, y + 208, colW - 24, "Player Aura", cfg.playerAuraEnabled, cfg.accentColor);
 }
 // =========================================================================
-// КАТЕГОРИЯ 2: MISC (TargetHUD здесь! + Dynamic Island, World Lyrics, Watermark, Armor HUD)
+// КАТЕГОРИЯ 2: MISC (TargetHUD, Dynamic Island + Watermark, 3D World Lyrics, Totem HUD)
 // =========================================================================
 private void renderMiscModules(DrawContext ctx, int x, int y, int w, VisualConfig cfg) {
 int colW = (w - 10) / 2;
 int lx = x, rx = x + colW + 10;
 drawModuleCard(ctx, lx, y, colW, 64, "TargetHUD", cfg.targetHudEnabled, cfg.accentColor);
-SunFont.drawScaledText(ctx, client, "Перетаскивается в чате", lx + 12, y + 38, 0.75f, 0xFF7A8599, false);
+SunFont.drawScaledText(ctx, client, "Перетаскивается при открытом чате", lx + 12, y + 38, 0.75f, 0xFF7A8599, false);
 drawModuleCard(ctx, lx, y + 74, colW, 64, "Dynamic Island", cfg.dynamicIslandEnabled, cfg.accentColor);
-SunFont.drawScaledText(ctx, client, "Время • MS • FPS • Музыка", lx + 12, y + 112, 0.75f, 0xFF7A8599, false);
-drawModuleCard(ctx, lx, y + 148, colW, 64, "World Lyrics", cfg.worldLyricsEnabled, cfg.accentColor);
-SunFont.drawScaledText(ctx, client, "Слова песни на экране", lx + 12, y + 186, 0.75f, 0xFF7A8599, false);
-drawModuleCard(ctx, rx, y, colW, 64, "Watermark", cfg.watermarkEnabled, cfg.accentColor);
-SunFont.drawScaledText(ctx, client, "Плашка клиента в углу", rx + 12, y + 38, 0.75f, 0xFF7A8599, false);
-drawModuleCard(ctx, rx, y + 74, colW, 64, "Armor & Totem HUD", cfg.armorTotemHudEnabled, cfg.accentColor);
+SunFont.drawScaledText(ctx, client, "Ник • Статистика • Музыка • Гирлянда", lx + 12, y + 112, 0.75f, 0xFF7A8599, false);
+drawModuleCard(ctx, lx, y + 148, colW, 64, "3D World Lyrics", cfg.worldLyricsEnabled, cfg.accentColor);
+SunFont.drawScaledText(ctx, client, "Куплеты песни в 3D впереди игрока", lx + 12, y + 186, 0.75f, 0xFF7A8599, false);
+drawModuleCard(ctx, rx, y, colW, 64, "Новогодняя гирлянда", cfg.holidayGarlandEnabled, cfg.accentColor);
+SunFont.drawScaledText(ctx, client, "Огоньки на Dynamic Island", rx + 12, y + 38, 0.75f, 0xFF7A8599, false);
+drawModuleCard(ctx, rx, y + 74, colW, 64, "Totem HUD", cfg.armorTotemHudEnabled, cfg.accentColor);
 SunFont.drawScaledText(ctx, client, "Счётчик тотемов у хотбара", rx + 12, y + 112, 0.75f, 0xFF7A8599, false);
 drawModuleCard(ctx, rx, y + 148, colW, 64, "Сброс позиций HUD", true, cfg.accentColor);
-SunFont.drawScaledText(ctx, client, "Клик для возврата на места", rx + 12, y + 186, 0.75f, 0xFFFFD54F, false);
+SunFont.drawScaledText(ctx, client, "Клик для возврата на стандартные места", rx + 12, y + 186, 0.75f, 0xFFFFD54F, false);
 }
 // =========================================================================
-// КАТЕГОРИЯ 3: COSMETICS & 3D ПРЕВЬЮ (С РАБОЧИМ 3D-РЕНДЕРОМ И ОБРЕЗКОЙ!)
+// КАТЕГОРИЯ 3: COSMETICS & KILL EFFECTS (С РАБОЧИМИ МАСКОТАМИ И ОПИСАНИЯМИ, БЕЗ КНОПКИ СНЯТЬ!)
 // =========================================================================
 private void renderCosmeticsAndEffects(DrawContext ctx, int x, int y, int w, int h, int mouseX, int mouseY, VisualConfig cfg) {
-// Верхние подвкладки
 int pillW = (w - (COSMETIC_SUBTABS.length - 1) * 3) / COSMETIC_SUBTABS.length;
 for (int i = 0; i < COSMETIC_SUBTABS.length; i++) {
 int sx = x + i * (pillW + 3);
 boolean sel = (i == cosmeticSubTab);
 SunRender2D.drawRoundedRect(ctx, sx, y, pillW, 18, 6, sel ? cfg.accentColor : 0xFF141822);
-SunFont.drawScaledText(ctx, client, COSMETIC_SUBTABS[i], sx + pillW / 2, y + 5, 0.64f, sel ? 0xFFFFFFFF : 0xFF9AA3B5, true);
+SunFont.drawScaledText(ctx, client, COSMETIC_SUBTABS[i], sx + pillW / 2, y + 5, 0.62f, sel ? 0xFF0A0D18 : 0xFF9AA3B5, true);
 }
-// Слева — превью игрока + кнопка «Снять / Выкл»
+// Слева — живое превью игрока (без лишней кнопки «Снять / Отключить»!)
 int previewW = 146;
 int subAreaY = y + 24;
 int subAreaH = h - 24;
-SunRender2D.drawRoundedRect(ctx, x, subAreaY, previewW, subAreaH - 26, 10, 0xFF090B10);
+SunRender2D.drawRoundedRect(ctx, x, subAreaY, previewW, subAreaH, 10, 0xFF090B10);
 if (client != null && client.player != null) {
-InventoryScreen.drawEntity(ctx, x + 6, subAreaY + 10, x + previewW - 6, subAreaY + subAreaH - 32, 54, 0.0625f, mouseX, mouseY, client.player);
+InventoryScreen.drawEntity(ctx, x + 6, subAreaY + 12, x + previewW - 6, subAreaY + subAreaH - 12, 56, 0.0625f, mouseX, mouseY, client.player);
 }
-int offBtnY = subAreaY + subAreaH - 22;
-SunRender2D.drawRoundedRect(ctx, x, offBtnY, previewW, 20, 6, 0xFF181D2B);
-SunFont.drawScaledText(ctx, client, "Снять / Отключить", x + previewW / 2, offBtnY + 6, 0.75f, 0xFFFFD54F, true);
-// Справа — сетка карточек 3 в ряд с рабочими 3D-превью (z = 260!)
+// Справа — сетка карточек 3 в ряд с визуальным превью и описанием
 int cardsX = x + previewW + 8;
 int cardsW = w - previewW - 8;
 ctx.enableScissor(cardsX, subAreaY, cardsX + cardsW, subAreaY + subAreaH);
@@ -285,7 +288,7 @@ default -> KillEffectsRenderer.EFFECT_NAMES;
 int curVal = getCosmeticValue(cosmeticSubTab, cfg);
 int cols = 3, gap = 6;
 int cardW = (cardsW - gap * (cols - 1)) / cols;
-int cardH = 68;
+int cardH = 66;
 float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
 for (int i = 0; i < names.length; i++) {
 int cx = cardsX + (i % cols) * (cardW + gap);
@@ -293,29 +296,41 @@ int cy = subAreaY + (i / cols) * (cardH + gap) - scrollOffset;
 if (cy + cardH < subAreaY || cy > subAreaY + subAreaH) continue;
 boolean sel = (curVal == i + 1);
 SunRender2D.drawRoundedRect(ctx, cx, cy, cardW, cardH, 8, sel ? 0xFF1E2538 : 0xFF131722);
-if (client != null) {
-MatrixStack ms = new MatrixStack();
-ms.push();
-// z = 260 гарантирует рендер 3D-модели ПОВЕРХ фона карточки!
-ms.translate(cx + cardW / 2.0f, cy + (cosmeticSubTab == 7 ? cardH - 16.0f : 30.0f), 260.0f);
-float sc = (cosmeticSubTab == 7) ? 11.5f : 26.0f;
-ms.scale(sc, -sc, sc);
-ms.multiply(RotationAxis.POSITIVE_X.rotationDegrees(15.0f));
-if (cosmeticSubTab == 7) {
-ms.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 40.0f));
-}
-VertexConsumerProvider.Immediate imm = client.getBufferBuilders().getEntityVertexConsumers();
-if (cosmeticSubTab == 7) {
-KillEffectsRenderer.renderGuiPreview(ms, imm, i + 1, (time * 0.45f) % 1.0f);
+if (cosmeticSubTab == 3) {
+// В подвкладке ИИ-Петы рисуем точных маскотов Claude, ChatGPT, DeepSeek, Gemini прямо поверх карточки!
+SunAiMascots.drawMascot(ctx, i + 1, cx + cardW / 2.0f, cy + 25.0f, 26.0f, time);
 } else {
-CosmeticsRenderer.renderCardPreview(ms, imm, cosmeticSubTab, i + 1);
+// Аккуратная визуальная эмблема стиля и описание особенности
+int badgeCol = getStylePreviewColor(i);
+SunRender2D.drawRoundedRect(ctx, cx + cardW / 2 - 11, cy + 10, 22, 22, 7, (0x33 << 24) | (badgeCol & 0x00FFFFFF));
+SunRender2D.drawRoundedRect(ctx, cx + cardW / 2 - 5, cy + 16, 10, 10, 5, badgeCol);
 }
-imm.draw();
-ms.pop();
-}
-SunFont.drawScaledText(ctx, client, names[i], cx + cardW / 2, cy + cardH - 11, 0.64f, sel ? 0xFFFFD54F : 0xFFD0D7E5, true);
+String subDesc = getCosmeticDescription(cosmeticSubTab, i);
+SunFont.drawScaledText(ctx, client, subDesc, cx + cardW / 2, cy + cardH - 22, 0.58f, 0xFF7A8599, true);
+SunFont.drawScaledText(ctx, client, names[i], cx + cardW / 2, cy + cardH - 11, 0.64f, sel ? 0xFFFFD54F : 0xFFE6ECF5, true);
 }
 ctx.disableScissor();
+}
+private String getCosmeticDescription(int subTab, int idx) {
+return switch (subTab) {
+case 0 -> "Перья со свечением";
+case 1 -> "Световой обруч";
+case 2 -> "3D-аксессуар";
+case 3 -> switch (idx) {
+case 0 -> "Узел OpenAI";
+case 1 -> "Пиксель-краб";
+case 2 -> "Синий кит";
+default -> "4-цветная искра";
+};
+case 4 -> "Физика ткани";
+case 5 -> (idx >= 20 ? "Зимний клинок" : "Живой 3D-меч");
+case 6 -> "Тяжёлая 3D-булава";
+default -> (idx >= 16 ? "Зимний 3D-шейдер" : "3D-анимация килла");
+};
+}
+private int getStylePreviewColor(int idx) {
+int[] cols = {0xFF00E5FF, 0xFFFF5722, 0xFFD500F9, 0xFF00E676, 0xFFFFEA00, 0xFF80D8FF, 0xFFFF1744};
+return cols[idx % cols.length];
 }
 private void renderThemesTab(DrawContext ctx, int x, int y, int w, VisualConfig cfg) {
 int cols = 2, gap = 10;
@@ -330,16 +345,42 @@ SunRender2D.drawRoundedRect(ctx, cx + 12, cy + 12, 20, 20, 6, ACCENT_THEMES[i]);
 SunFont.drawScaledText(ctx, client, THEME_NAMES[i], cx + 42, cy + 17, 0.85f, sel ? 0xFFFFFFFF : 0xFFB0B8C8, false);
 }
 }
-private void renderAppearanceTab(DrawContext ctx, int x, int y, int w, VisualConfig cfg) {
-drawModuleCard(ctx, x, y, w, 130, "Интерфейс и Загрузка", true, cfg.accentColor);
-drawCardSwitchRow(ctx, x + 12, y + 36, w - 24, "Кастомная загрузка (Здравствуйте, Ник)", cfg.customSplashEnabled, cfg.accentColor);
-drawCardSwitchRow(ctx, x + 12, y + 62, w - 24, "Экран часов перед главным меню", cfg.clockScreenEnabled, cfg.accentColor);
-drawCardSwitchRow(ctx, x + 12, y + 88, w - 24, "Плавный скруглённый экран входа в мир", cfg.smoothWorldLoadingEnabled, cfg.accentColor);
-}
+// =========================================================================
+// КАТЕГОРИЯ 5: ПОЛНОЦЕННАЯ СИСТЕМА КОНФИГОВ (.sunvis)
+// =========================================================================
 private void renderConfigsTab(DrawContext ctx, int x, int y, int w) {
-drawModuleCard(ctx, x, y, w, 100, "Управление конфигурацией", true, VisualConfig.INSTANCE.accentColor);
-SunFont.drawScaledText(ctx, client, "Сохранить текущий конфиг в sunvisuals.json", x + 14, y + 40, 0.85f, 0xFF69F0AE, false);
-SunFont.drawScaledText(ctx, client, "Сбросить все настройки и позиции HUD по умолчанию", x + 14, y + 68, 0.85f, 0xFFFF8A80, false);
+VisualConfig cfg = VisualConfig.INSTANCE;
+boolean blink = (System.currentTimeMillis() / 500L) % 2 == 0;
+// Верхняя панель создания нового .sunvis конфига
+SunRender2D.drawRoundedRect(ctx, x, y, w, 66, 10, 0xFF12151F);
+SunFont.drawScaledText(ctx, client, "Создать / Сохранить конфиг (.sunvis)   |   Активен: " + VisualConfig.activeConfigName + ".sunvis", x + 12, y + 10, 0.80f, 0xFFFFFFFF, false);
+int inputW = w - 150;
+SunRender2D.drawRoundedRect(ctx, x + 12, y + 30, inputW, 22, 6, editingConfigName ? 0xFF1F2638 : 0xFF161A26);
+String shown = configNameInput.isEmpty() && !editingConfigName
+? "Введите имя (например: xdwd)"
+: (configNameInput + (editingConfigName && blink ? "|" : ""));
+SunFont.drawScaledText(ctx, client, shown, x + 18, y + 37, 0.78f, configNameInput.isEmpty() && !editingConfigName ? 0xFF5D667A : 0xFFFFD54F, false);
+int saveBtnX = x + 18 + inputW;
+SunRender2D.drawRoundedRect(ctx, saveBtnX, y + 30, 120, 22, 6, cfg.accentColor);
+SunFont.drawScaledText(ctx, client, "Сохранить .sunvis", saveBtnX + 60, y + 37, 0.78f, 0xFF0A0D18, true);
+// Список сохранённых .sunvis конфигов
+List configs = VisualConfig.listConfigs();
+int listTop = y + 76;
+for (int i = 0; i < Math.min(configs.size(), 6); i++) {
+String name = configs.get(i);
+int rowY = listTop + i * 32;
+boolean isCur = name.equals(VisualConfig.activeConfigName);
+SunRender2D.drawRoundedRect(ctx, x, rowY, w, 26, 7, isCur ? 0xFF192030 : 0xFF12151F);
+SunFont.drawScaledText(ctx, client, name + ".sunvis", x + 12, rowY + 9, 0.82f, isCur ? cfg.accentColor : 0xFFE6ECF5, false);
+int loadX = x + w - 134;
+SunRender2D.drawRoundedRect(ctx, loadX, rowY + 4, 62, 18, 5, 0xFF1F2738);
+SunFont.drawScaledText(ctx, client, "Загрузить", loadX + 31, rowY + 9, 0.70f, 0xFF69F0AE, true);
+if (!"default".equals(name)) {
+int delX = x + w - 66;
+SunRender2D.drawRoundedRect(ctx, delX, rowY + 4, 54, 18, 5, 0xFF2B1820);
+SunFont.drawScaledText(ctx, client, "Удалить", delX + 27, rowY + 9, 0.70f, 0xFFFF8A80, true);
+}
+}
 }
 private void drawModuleCard(DrawContext ctx, int x, int y, int w, int h, String title, boolean enabled, int accent) {
 SunRender2D.drawRoundedRect(ctx, x, y, w, h, 10, 0xFF12151F);
@@ -374,12 +415,31 @@ return true;
 }
 return true;
 }
+if (editingConfigName) {
+if (input.key() == GLFW.GLFW_KEY_ENTER) {
+editingConfigName = false;
+if (!configNameInput.isBlank()) {
+VisualConfig.saveNamed(configNameInput);
+configNameInput = "";
+}
+return true;
+}
+if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
+editingConfigName = false;
+return true;
+}
+if (input.key() == GLFW.GLFW_KEY_BACKSPACE && !configNameInput.isEmpty()) {
+configNameInput = configNameInput.substring(0, configNameInput.length() - 1);
+return true;
+}
+return true;
+}
 return super.keyPressed(input);
 }
 @Override
 public boolean charTyped(CharInput input) {
-if (editingCustomPhrase) {
 char chr = (char) input.codepoint();
+if (editingCustomPhrase) {
 if (chr >= 32 && VisualConfig.INSTANCE.customKillPhrase.length() < 64) {
 VisualConfig.INSTANCE.customKillPhrase += chr;
 VisualConfig.INSTANCE.selectedPhraseIndex = -1;
@@ -387,11 +447,17 @@ VisualConfig.save();
 }
 return true;
 }
+if (editingConfigName) {
+if (chr >= 32 && configNameInput.length() < 24) {
+configNameInput += chr;
+}
+return true;
+}
 return super.charTyped(input);
 }
 @Override
 public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-int maxScroll = (activeCategory == 3) ? 260 : 40;
+int maxScroll = (activeCategory == 3) ? 280 : 40;
 scrollOffset = MathHelper.clamp(scrollOffset - (int) (verticalAmount * 24), 0, maxScroll);
 return true;
 }
@@ -402,11 +468,12 @@ double mx = click.x(), my = click.y();
 VisualConfig cfg = VisualConfig.INSTANCE;
 int sideW = 148;
 for (int i = 0; i < CATEGORIES.length; i++) {
-int itemY = guiY + 54 + i * 28 + (i >= 4 ? 12 : 0);
+int itemY = guiY + 52 + i * 29 + (i >= 4 ? 12 : 0);
 if (isHov(mx, my, guiX + 12, itemY, sideW - 24, 23)) {
 activeCategory = i;
 scrollOffset = 0;
 editingCustomPhrase = false;
+editingConfigName = false;
 return true;
 }
 }
@@ -420,22 +487,19 @@ if (isHov(mx, my, lx + colW - 42, gridY + 6, 34, 20)) { cfg.targetEspEnabled = !
 if (isHov(mx, my, lx + 12, gridY + 36, colW - 24, 18)) { cfg.targetEspMode = (cfg.targetEspMode % 8) + 1; VisualConfig.save(); return true; }
 if (isHov(mx, my, lx + 12, gridY + 60, colW - 24, 18)) { cfg.targetFilter = (cfg.targetFilter + 1) % 3; VisualConfig.save(); return true; }
 if (isHov(mx, my, lx + 12, gridY + 84, colW - 24, 18)) { cfg.targetEspShaderGlow = !cfg.targetEspShaderGlow; VisualConfig.save(); return true; }
-if (isHov(mx, my, lx + colW - 42, gridY + 130, 34, 20)) { cfg.killEffectsEnabled = !cfg.killEffectsEnabled; VisualConfig.save(); return true; }
-if (isHov(mx, my, lx + 12, gridY + 160, colW - 24, 18)) { cfg.killEffectId = (cfg.killEffectId % 16) + 1; VisualConfig.save(); return true; }
-if (isHov(mx, my, lx + 12, gridY + 184, colW - 24, 18)) { cfg.killEffectShaderGlow = !cfg.killEffectShaderGlow; VisualConfig.save(); return true; }
-if (isHov(mx, my, rx + colW - 42, gridY + 6, 34, 20)) { cfg.hitParticlesEnabled = !cfg.hitParticlesEnabled; VisualConfig.save(); return true; }
-if (isHov(mx, my, rx + 12, gridY + 36, colW - 24, 18)) { cfg.damagePopupsEnabled = !cfg.damagePopupsEnabled; VisualConfig.save(); return true; }
-if (isHov(mx, my, rx + 12, gridY + 60, colW - 24, 18)) { cfg.hitColorEnabled = !cfg.hitColorEnabled; VisualConfig.save(); return true; }
-if (isHov(mx, my, rx + colW - 42, gridY + 108, 34, 20)) { cfg.killPhrasesEnabled = !cfg.killPhrasesEnabled; VisualConfig.save(); return true; }
-if (isHov(mx, my, rx + 12, gridY + 138, colW - 24, 18)) { cfg.killPhrasesMobs = !cfg.killPhrasesMobs; VisualConfig.save(); return true; }
-if (isHov(mx, my, rx + 12, gridY + 162, colW - 24, 18)) { cfg.killPhrasesSendToChat = !cfg.killPhrasesSendToChat; VisualConfig.save(); return true; }
-if (isHov(mx, my, rx + 12, gridY + 186, colW - 24, 18)) {
+if (isHov(mx, my, lx + colW - 42, gridY + 130, 34, 20)) { cfg.hitParticlesEnabled = !cfg.hitParticlesEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, lx + 12, gridY + 160, colW - 24, 18)) { cfg.damagePopupsEnabled = !cfg.damagePopupsEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, lx + 12, gridY + 184, colW - 24, 18)) { cfg.hitColorEnabled = !cfg.hitColorEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, rx + colW - 42, gridY + 6, 34, 20)) { cfg.killPhrasesEnabled = !cfg.killPhrasesEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, rx + 12, gridY + 36, colW - 24, 18)) { cfg.killPhrasesMobs = !cfg.killPhrasesMobs; VisualConfig.save(); return true; }
+if (isHov(mx, my, rx + 12, gridY + 60, colW - 24, 18)) { cfg.killPhrasesSendToChat = !cfg.killPhrasesSendToChat; VisualConfig.save(); return true; }
+if (isHov(mx, my, rx + 12, gridY + 84, colW - 24, 18)) {
 cfg.selectedPhraseIndex++;
 if (cfg.selectedPhraseIndex > KillEffectsRenderer.DEFAULT_PHRASES.length) cfg.selectedPhraseIndex = -1;
 VisualConfig.save();
 return true;
 }
-if (isHov(mx, my, rx + 12, gridY + 210, colW - 24, 20)) {
+if (isHov(mx, my, rx + 12, gridY + 108, colW - 24, 20)) {
 editingCustomPhrase = !editingCustomPhrase;
 cfg.selectedPhraseIndex = -1;
 return true;
@@ -446,8 +510,9 @@ if (isHov(mx, my, lx + 12, gridY + 36, colW - 24, 18)) { cfg.swingAnimationMode 
 if (isHov(mx, my, lx + 12, gridY + 60, colW - 24, 18)) { cfg.punchySpringStiffness = (cfg.punchySpringStiffness < 0.8f) ? 1.0f : (cfg.punchySpringStiffness < 1.3f ? 1.6f : 0.6f); VisualConfig.save(); return true; }
 if (isHov(mx, my, lx + 12, gridY + 84, colW - 24, 18)) { cfg.punchyHideSleeve = !cfg.punchyHideSleeve; VisualConfig.save(); return true; }
 if (isHov(mx, my, lx + colW - 42, gridY + 130, 34, 20)) { cfg.whiteSnowEnabled = !cfg.whiteSnowEnabled; VisualConfig.save(); return true; }
-if (isHov(mx, my, lx + 12, gridY + 160, colW - 24, 18)) { cfg.snowRadius = (cfg.snowRadius >= 1000) ? 256 : Math.min(1000, cfg.snowRadius + 256); VisualConfig.save(); return true; }
+if (isHov(mx, my, lx + 12, gridY + 160, colW - 24, 18)) { cfg.snowRadius = (cfg.snowRadius >= 256) ? 128 : 256; AtmosphereAndTargetRenderer.invalidateSnowNow(); VisualConfig.save(); return true; }
 if (isHov(mx, my, lx + 12, gridY + 184, colW - 24, 18)) { cfg.blizzardEnabled = !cfg.blizzardEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, lx + 12, gridY + 208, colW - 24, 18)) { cfg.frostBreathEnabled = !cfg.frostBreathEnabled; cfg.snowDriftEnabled = cfg.frostBreathEnabled; VisualConfig.save(); return true; }
 if (isHov(mx, my, rx + colW - 42, gridY + 6, 34, 20)) { cfg.customSkyEnabled = !cfg.customSkyEnabled; VisualConfig.save(); return true; }
 if (isHov(mx, my, rx + 12, gridY + 36, colW - 24, 18)) { cfg.skyPreset = (cfg.skyPreset % 5) + 1; VisualConfig.save(); return true; }
 if (isHov(mx, my, rx + 12, gridY + 60, colW - 24, 18)) { cfg.customSunEnabled = !cfg.customSunEnabled; VisualConfig.save(); return true; }
@@ -460,13 +525,11 @@ if (isHov(mx, my, rx + 12, gridY + 208, colW - 24, 18)) { cfg.playerAuraEnabled 
 if (isHov(mx, my, lx, gridY, colW, 64)) { cfg.targetHudEnabled = !cfg.targetHudEnabled; VisualConfig.save(); return true; }
 if (isHov(mx, my, lx, gridY + 74, colW, 64)) { cfg.dynamicIslandEnabled = !cfg.dynamicIslandEnabled; VisualConfig.save(); return true; }
 if (isHov(mx, my, lx, gridY + 148, colW, 64)) { cfg.worldLyricsEnabled = !cfg.worldLyricsEnabled; VisualConfig.save(); return true; }
-if (isHov(mx, my, rx, gridY, colW, 64)) { cfg.watermarkEnabled = !cfg.watermarkEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, rx, gridY, colW, 64)) { cfg.holidayGarlandEnabled = !cfg.holidayGarlandEnabled; VisualConfig.save(); return true; }
 if (isHov(mx, my, rx, gridY + 74, colW, 64)) { cfg.armorTotemHudEnabled = !cfg.armorTotemHudEnabled; VisualConfig.save(); return true; }
 if (isHov(mx, my, rx, gridY + 148, colW, 64)) {
 cfg.dynamicIslandX = -1; cfg.dynamicIslandY = 8;
 cfg.targetHudX = -1; cfg.targetHudY = -1;
-cfg.watermarkX = 10; cfg.watermarkY = 10;
-cfg.lyricsX = -1; cfg.lyricsY = -1;
 cfg.armorHudX = -1; cfg.armorHudY = -1;
 cfg.cornerPetX = -1; cfg.cornerPetY = -1;
 VisualConfig.save();
@@ -486,24 +549,18 @@ return true;
 }
 int previewW = 146;
 int subAreaY = subTop + 24;
-int offBtnY = subAreaY + subAreaH - 22;
-if (isHov(mx, my, bodyX, offBtnY, previewW, 20)) {
-setCosmeticValue(cosmeticSubTab, 0, cfg);
-VisualConfig.save();
-return true;
-}
 int cardsX = bodyX + previewW + 8;
 int cardsW = bodyW - previewW - 8;
 int maxItems = switch (cosmeticSubTab) {
 case 3 -> 4;
-case 5 -> 20;
+case 5 -> 22;
 case 6 -> 5;
-case 7 -> 16;
+case 7 -> 22;
 default -> 15;
 };
 int cols = 3, gap = 6;
 int cardW = (cardsW - gap * (cols - 1)) / cols;
-int cardH = 68;
+int cardH = 66;
 for (int i = 0; i < maxItems; i++) {
 int cx = cardsX + (i % cols) * (cardW + gap);
 int cy = subAreaY + (i / cols) * (cardH + gap) - scrollOffset;
@@ -529,15 +586,40 @@ VisualConfig.save();
 return true;
 }
 }
-} else if (activeCategory == 5) {
-int top = guiY + 38;
-if (isHov(mx, my, bodyX + 12, top + 36, bodyW - 24, 18)) { cfg.customSplashEnabled = !cfg.customSplashEnabled; VisualConfig.save(); return true; }
-if (isHov(mx, my, bodyX + 12, top + 62, bodyW - 24, 18)) { cfg.clockScreenEnabled = !cfg.clockScreenEnabled; VisualConfig.save(); return true; }
-if (isHov(mx, my, bodyX + 12, top + 88, bodyW - 24, 18)) { cfg.smoothWorldLoadingEnabled = !cfg.smoothWorldLoadingEnabled; VisualConfig.save(); return true; }
 } else {
 int top = guiY + 38;
-if (isHov(mx, my, bodyX + 12, top + 34, bodyW - 24, 22)) { VisualConfig.save(); return true; }
-if (isHov(mx, my, bodyX + 12, top + 62, bodyW - 24, 22)) { VisualConfig.resetDefaults(); return true; }
+int inputW = bodyW - 150;
+if (isHov(mx, my, bodyX + 12, top + 30, inputW, 22)) {
+editingConfigName = true;
+return true;
+}
+int saveBtnX = bodyX + 18 + inputW;
+if (isHov(mx, my, saveBtnX, top + 30, 120, 22)) {
+editingConfigName = false;
+String targetName = configNameInput.isBlank() ? VisualConfig.activeConfigName : configNameInput;
+VisualConfig.saveNamed(targetName);
+configNameInput = "";
+return true;
+}
+List configs = VisualConfig.listConfigs();
+int listTop = top + 76;
+for (int i = 0; i < Math.min(configs.size(), 6); i++) {
+String name = configs.get(i);
+int rowY = listTop + i * 32;
+int loadX = bodyX + bodyW - 134;
+if (isHov(mx, my, loadX, rowY + 4, 62, 18)) {
+VisualConfig.loadNamed(name);
+AtmosphereAndTargetRenderer.invalidateSnowNow();
+return true;
+}
+if (!"default".equals(name)) {
+int delX = bodyX + bodyW - 66;
+if (isHov(mx, my, delX, rowY + 4, 54, 18)) {
+VisualConfig.deleteNamed(name);
+return true;
+}
+}
+}
 }
 return super.mouseClicked(click, doubled);
 }
