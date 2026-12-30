@@ -10,6 +10,7 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
@@ -27,7 +28,7 @@ public class SunVisualsClient implements ClientModInitializer {
     private static KeyBinding openGuiKey;
     private static final Set<Integer> DEAD_TRACKED = new HashSet<>();
 
-    // Перетаскивание HUD-модулей при открытом чате (0=нет, 1=Island, 2=TargetHUD, 3=Lyrics, 4=Watermark, 5=ArmorHUD, 6=AiPet)
+    // Перетаскивание HUD-модулей при открытом чате (0=нет, 1=Island, 2=TargetHUD, 3=ArmorHUD, 4=AiPet)
     private static int draggingHudId = 0;
     private static int dragOffsetX = 0;
     private static int dragOffsetY = 0;
@@ -44,9 +45,17 @@ public class SunVisualsClient implements ClientModInitializer {
                 KeyBinding.Category.MISC
         ));
 
-        // Мгновенное обновление снега за 0 мс при ломании блока!
+        // Мгновенное обновление снега за 0 мс при ломании блока
         PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, blockEntity) -> {
             AtmosphereAndTargetRenderer.invalidateSnowNow();
+        });
+
+        // Мгновенное появление снега за 0 мс при установке блока
+        UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
+            if (world.isClient()) {
+                MinecraftClient.getInstance().execute(AtmosphereAndTargetRenderer::invalidateSnowNow);
+            }
+            return ActionResult.PASS;
         });
 
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
@@ -70,7 +79,10 @@ public class SunVisualsClient implements ClientModInitializer {
                     if (entity instanceof LivingEntity living && entity != client.player) {
                         if (living.isDead() || living.getHealth() <= 0.0f) {
                             if (DEAD_TRACKED.add(living.getId())) {
-                                KillEffectsRenderer.spawn(living);
+                                // Срабатывает СТРОГО только на тех, кого ударил лично ты в последние 5 секунд!
+                                if (AtmosphereAndTargetRenderer.wasAttackedByMe(living.getId(), 5000L)) {
+                                    KillEffectsRenderer.spawn(living);
+                                }
                             }
                         } else {
                             DEAD_TRACKED.remove(living.getId());
@@ -91,15 +103,16 @@ public class SunVisualsClient implements ClientModInitializer {
             AtmosphereAndTargetRenderer.renderAll(context.matrices(), context.consumers(), camPos, tickDelta);
             CosmeticsRenderer.renderAllPlayersInWorld(context.matrices(), context.consumers(), camPos, tickDelta);
             KillEffectsRenderer.renderWorld(context.matrices(), context.consumers(), camPos);
+            SunMediaTracker.renderWorldLyricsInFrontOfPlayer(context.matrices(), context.consumers(), camPos, tickDelta);
         });
     }
 
     public static boolean handleHudMouseClick(double mx, double my, int screenW, int screenH) {
         VisualConfig cfg = VisualConfig.INSTANCE;
 
-        int ix = (cfg.dynamicIslandX >= 0) ? cfg.dynamicIslandX : (screenW / 2 - 90);
+        int ix = (cfg.dynamicIslandX >= 0) ? cfg.dynamicIslandX : (screenW / 2 - 120);
         int iy = (cfg.dynamicIslandY >= 0) ? cfg.dynamicIslandY : 8;
-        if (cfg.dynamicIslandEnabled && inBox(mx, my, ix, iy, 180, 32)) {
+        if (cfg.dynamicIslandEnabled && inBox(mx, my, ix, iy, 240, 22)) {
             draggingHudId = 1; dragOffsetX = (int) mx - ix; dragOffsetY = (int) my - iy; return true;
         }
 
@@ -109,28 +122,16 @@ public class SunVisualsClient implements ClientModInitializer {
             draggingHudId = 2; dragOffsetX = (int) mx - tx; dragOffsetY = (int) my - ty; return true;
         }
 
-        int lx = (cfg.lyricsX >= 0) ? cfg.lyricsX : (screenW / 2 - 80);
-        int ly = (cfg.lyricsY >= 0) ? cfg.lyricsY : (screenH - 56);
-        if (cfg.worldLyricsEnabled && inBox(mx, my, lx, ly, 160, 20)) {
-            draggingHudId = 3; dragOffsetX = (int) mx - lx; dragOffsetY = (int) my - ly; return true;
-        }
-
-        int wx = (cfg.watermarkX >= 0) ? cfg.watermarkX : 10;
-        int wy = (cfg.watermarkY >= 0) ? cfg.watermarkY : 10;
-        if (cfg.watermarkEnabled && inBox(mx, my, wx, wy, 130, 18)) {
-            draggingHudId = 4; dragOffsetX = (int) mx - wx; dragOffsetY = (int) my - wy; return true;
-        }
-
         int ax = (cfg.armorHudX >= 0) ? cfg.armorHudX : (screenW / 2 + 98);
         int ay = (cfg.armorHudY >= 0) ? cfg.armorHudY : (screenH - 22);
         if (cfg.armorTotemHudEnabled && inBox(mx, my, ax, ay, 72, 18)) {
-            draggingHudId = 5; dragOffsetX = (int) mx - ax; dragOffsetY = (int) my - ay; return true;
+            draggingHudId = 3; dragOffsetX = (int) mx - ax; dragOffsetY = (int) my - ay; return true;
         }
 
         int px = (cfg.cornerPetX >= 0) ? cfg.cornerPetX : (screenW - 66);
         int py = (cfg.cornerPetY >= 0) ? cfg.cornerPetY : (screenH - 66);
         if (cfg.selectedPet > 0 && inBox(mx, my, px, py, 54, 54)) {
-            draggingHudId = 6; dragOffsetX = (int) mx - px; dragOffsetY = (int) my - py; return true;
+            draggingHudId = 4; dragOffsetX = (int) mx - px; dragOffsetY = (int) my - py; return true;
         }
 
         return false;
@@ -145,10 +146,8 @@ public class SunVisualsClient implements ClientModInitializer {
         switch (draggingHudId) {
             case 1 -> { cfg.dynamicIslandX = nx; cfg.dynamicIslandY = ny; }
             case 2 -> { cfg.targetHudX = nx; cfg.targetHudY = ny; }
-            case 3 -> { cfg.lyricsX = nx; cfg.lyricsY = ny; }
-            case 4 -> { cfg.watermarkX = nx; cfg.watermarkY = ny; }
-            case 5 -> { cfg.armorHudX = nx; cfg.armorHudY = ny; }
-            case 6 -> { cfg.cornerPetX = nx; cfg.cornerPetY = ny; }
+            case 3 -> { cfg.armorHudX = nx; cfg.armorHudY = ny; }
+            case 4 -> { cfg.cornerPetX = nx; cfg.cornerPetY = ny; }
         }
     }
 
