@@ -6,15 +6,24 @@ import com.google.gson.JsonParser;
 import com.sunvisuals.core.VisualConfig;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.texture.NativeImage;
+import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 
+import javax.imageio.ImageIO;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URI;
@@ -23,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -35,7 +45,11 @@ public class SunMediaTracker {
     private static volatile boolean isPlaying = false;
     private static volatile String lastFetchedTrackKey = "";
 
-    private static final List<LyricLine> CURRENT_LYRICS = new ArrayList<>();
+    private static final Identifier COVER_TEX_ID = Identifier.of("sunvisuals", "dynamic_island_cover");
+    private static volatile boolean hasCoverTexture = false;
+    private static volatile String pendingCoverBase64 = null;
+
+    private static final List CURRENT_LYRICS = new ArrayList();
     private static volatile long trackStartEstimateMs = System.currentTimeMillis();
     private static boolean trackerStarted = false;
 
@@ -67,6 +81,7 @@ public class SunMediaTracker {
                     "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " +
                     "try { " +
                     "  [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,Windows.Media.Control,ContentType=WindowsRuntime] | Out-Null; " +
+                    "  [Windows.Storage.Streams.DataReader,Windows.Storage.Streams,ContentType=WindowsRuntime] | Out-Null; " +
                     "  Add-Type -AssemblyName System.Runtime.WindowsRuntime; " +
                     "  $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]; " +
                     "  function Await($WinRtTask, $ResultType) { " +
@@ -83,7 +98,21 @@ public class SunMediaTracker {
                     "      $info = Await ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties]); " +
                     "      if (-not [string]::IsNullOrWhiteSpace($info.Title)) { " +
                     "        $pos = [long]$s.GetTimelineProperties().Position.TotalMilliseconds; " +
-                    "        Write-Output ('OK|' + $pos + '|' + $info.Title + '|' + $info.Artist); " +
+                    "        $b64 = ''; " +
+                    "        if ($info.Thumbnail -ne $null) { " +
+                    "          try { " +
+                    "            $stream = Await ($info.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType]); " +
+                    "            $sz = [uint32]$stream.Size; " +
+                    "            if ($sz -gt 0 -and $sz -lt 524288) { " +
+                    "              $reader = New-Object Windows.Storage.Streams.DataReader($stream.GetInputStreamAt(0)); " +
+                    "              Await ($reader.LoadAsync($sz)) ([uint32]) | Out-Null; " +
+                    "              $bytes = New-Object byte[] $sz; " +
+                    "              $reader.ReadBytes($bytes); " +
+                    "              $b64 = [Convert]::ToBase64String($bytes); " +
+                    "            } " +
+                    "          } catch {} " +
+                    "        } " +
+                    "        Write-Output ('OK|' + $pos + '|' + $info.Title + '|' + $info.Artist + '|' + $b64); " +
                     "        break; " +
                     "      } " +
                     "    } " +
@@ -97,13 +126,14 @@ public class SunMediaTracker {
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
                 String line = reader.readLine();
                 if (line != null && line.startsWith("OK|")) {
-                    String[] parts = line.split("\\|", 4);
+                    String[] parts = line.split("\\|", 5);
                     if (parts.length >= 4 && !parts[2].trim().isEmpty()) {
                         isPlaying = true;
                         long posMs = 0L;
                         try { posMs = Long.parseLong(parts[1].trim()); } catch (NumberFormatException ignored) {}
                         String title = parts[2].trim();
                         String artist = parts[3].trim();
+                        String coverB64 = (parts.length >= 5) ? parts[4].trim() : "";
 
                         currentTitle = title;
                         currentArtist = artist.isEmpty() ? "" : artist;
@@ -116,11 +146,17 @@ public class SunMediaTracker {
                             lastFetchedTrackKey = trackKey;
                             pinnedLyricIndex = -1;
                             pinnedAnchorPos = null;
+                            hasCoverTexture = false;
+                            if (!coverB64.isEmpty()) {
+                                pendingCoverBase64 = coverB64;
+                            }
                             trackStartEstimateMs = System.currentTimeMillis() - posMs;
                             synchronized (CURRENT_LYRICS) {
                                 CURRENT_LYRICS.clear();
                             }
                             fetchRealLyricsAsync(currentArtist, currentTitle);
+                        } else if (!hasCoverTexture && !coverB64.isEmpty() && pendingCoverBase64 == null) {
+                            pendingCoverBase64 = coverB64;
                         }
                         process.waitFor(1200, TimeUnit.MILLISECONDS);
                         return;
@@ -128,71 +164,94 @@ public class SunMediaTracker {
                 }
             }
             isPlaying = false;
+            hasCoverTexture = false;
             process.waitFor(1200, TimeUnit.MILLISECONDS);
         } catch (Throwable ignored) {
         }
     }
 
-    private static void fetchRealLyricsAsync(String artist, String title) {
-        new Thread(() -> {
-            String cleanTitle = title.replaceAll("\\(.*?\\)|\\[.*?\\]", "").trim();
-            String cleanArtist = artist.split(",|feat\\.|ft\\.")[0].trim();
+    private static void uploadPendingCoverIfNeeded(MinecraftClient client) {
+        String b64 = pendingCoverBase64;
+        if (b64 == null || client == null) return;
+        pendingCoverBase64 = null;
 
-            try {
-                String q = URLEncoder.encode((cleanArtist + " " + cleanTitle).trim(), StandardCharsets.UTF_8);
-                String urlStr = "https://" + "lrclib.net" + "/api/search?q=" + q;
-                HttpURLConnection conn = (HttpURLConnection) URI.create(urlStr).toURL().openConnection();
-                conn.setRequestProperty("User-Agent", "SunVisuals-Mod/1.21.11");
-                conn.setConnectTimeout(4500);
-                conn.setReadTimeout(4500);
+        try {
+            byte[] raw = Base64.getDecoder().decode(b64);
+            BufferedImage src = ImageIO.read(new ByteArrayInputStream(raw));
+            if (src == null) return;
 
-                if (conn.getResponseCode() == 200) {
-                    try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-                        StringBuilder sb = new StringBuilder();
-                        String l;
-                        while ((l = br.readLine()) != null) sb.append(l);
+            int sz = 32;
+            BufferedImage scaled = new BufferedImage(sz, sz, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g = scaled.createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.drawImage(src, 0, 0, sz, sz, null);
+            g.dispose();
 
-                        JsonArray arr = JsonParser.parseString(sb.toString()).getAsJsonArray();
-                        if (!arr.isEmpty()) {
-                            JsonObject first = arr.get(0).getAsJsonObject();
-                            List<LyricLine> parsed = new ArrayList<>();
-
-                            if (first.has("syncedLyrics") && !first.get("syncedLyrics").isJsonNull()) {
-                                parseLrcLyrics(first.get("syncedLyrics").getAsString(), parsed);
-                            } else if (first.has("plainLyrics") && !first.get("plainLyrics").isJsonNull()) {
-                                splitPlainLyrics(first.get("plainLyrics").getAsString(), parsed);
-                            }
-
-                            if (!parsed.isEmpty()) {
-                                synchronized (CURRENT_LYRICS) {
-                                    CURRENT_LYRICS.clear();
-                                    CURRENT_LYRICS.addAll(parsed);
-                                }
-                                return;
-                            }
-                        }
-                    }
+            NativeImage ni = new NativeImage(NativeImage.Format.RGBA, sz, sz, false);
+            for (int y = 0; y != sz; y++) {
+                for (int x = 0; x != sz; x++) {
+                    ni.setColorArgb(x, y, scaled.getRGB(x, y));
                 }
-            } catch (Throwable ignored) {
             }
+            client.getTextureManager().registerTexture(COVER_TEX_ID, new NativeImageBackedTexture(() -> "island_cover", ni));
+            hasCoverTexture = true;
+        } catch (Throwable ignored) {
+        }
+    }
 
-            if (!cleanArtist.isEmpty()) {
-                try {
-                    String aEnc = URLEncoder.encode(cleanArtist, StandardCharsets.UTF_8).replace("+", "%20");
-                    String tEnc = URLEncoder.encode(cleanTitle, StandardCharsets.UTF_8).replace("+", "%20");
-                    String urlStr = "https://" + "api.lyrics.ovh" + "/v1/" + aEnc + "/" + tEnc;
-                    HttpURLConnection conn = (HttpURLConnection) URI.create(urlStr).toURL().openConnection();
-                    conn.setConnectTimeout(4000);
-                    conn.setReadTimeout(4000);
-
-                    if (conn.getResponseCode() == 200) {
-                        try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-                            StringBuilder sb = new StringBuilder();
-                            String l;
-                            while ((l = br.readLine()) != null) sb.append(l);
-                            JsonObject obj = JsonParser.parseString(sb.toString()).getAsJsonObject();
+private static void fetchRealLyricsAsync(String artist, String title) {
+new Thread(() -> {
+String cleanTitle = title.replaceAll("\(.?\)|\[.?\]", "").trim();
+String cleanArtist = artist.split(",|feat\.|ft\.")[0].trim();
+try {
+String q = URLEncoder.encode((cleanArtist + " " + cleanTitle).trim(), StandardCharsets.UTF_8);
+String urlStr = "https://" + "lrclib.net" + "/api/search?q=" + q;
+HttpURLConnection conn = (HttpURLConnection) URI.create(urlStr).toURL().openConnection();
+conn.setRequestProperty("User-Agent", "SunVisuals-Mod/1.21.11");
+conn.setConnectTimeout(4500);
+conn.setReadTimeout(4500);
+if (conn.getResponseCode() == 200) {
+try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+StringBuilder sb = new StringBuilder();
+String l;
+while ((l = br.readLine()) != null) sb.append(l);
+JsonArray arr = JsonParser.parseString(sb.toString()).getAsJsonArray();
+if (!arr.isEmpty()) {
+JsonObject first = arr.get(0).getAsJsonObject();
+List parsed = new ArrayList();
+if (first.has("syncedLyrics") && !first.get("syncedLyrics").isJsonNull()) {
+parseLrcLyrics(first.get("syncedLyrics").getAsString(), parsed);
+} else if (first.has("plainLyrics") && !first.get("plainLyrics").isJsonNull()) {
+splitPlainLyrics(first.get("plainLyrics").getAsString(), parsed);
+}
+if (!parsed.isEmpty()) {
+synchronized (CURRENT_LYRICS) {
+CURRENT_LYRICS.clear();
+CURRENT_LYRICS.addAll(parsed);
+}
+return;
+}
+}
+}
+}
+} catch (Throwable ignored) {
+}
+if (!cleanArtist.isEmpty()) {
+try {
+String aEnc = URLEncoder.encode(cleanArtist, StandardCharsets.UTF_8).replace("+", "%20");
+String tEnc = URLEncoder.encode(cleanTitle, StandardCharsets.UTF_8).replace("+", "%20");
+String urlStr = "https://" + "api.lyrics.ovh" + "/v1/" + aEnc + "/" + tEnc;
+HttpURLConnection conn = (HttpURLConnection) URI.create(urlStr).toURL().openConnection();
+conn.setConnectTimeout(4000);
+conn.setReadTimeout(4000);
+if (conn.getResponseCode() == 200) {
+try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+StringBuilder sb = new StringBuilder();
+String l;
+while ((l = br.readLine()) != null) sb.append(l);
+JsonObject obj = JsonParser.parseString(sb.toString()).getAsJsonObject();
 if (obj.has("lyrics") && !obj.get("lyrics").isJsonNull()) {
-List parsed = new ArrayList<>();
+List parsed = new ArrayList();
 splitPlainLyrics(obj.get("lyrics").getAsString(), parsed);
 if (!parsed.isEmpty()) {
 synchronized (CURRENT_LYRICS) {
@@ -212,7 +271,8 @@ return;
 private static void splitPlainLyrics(String raw, List out) {
 String[] lines = raw.split("\n");
 long t = 0L;
-for (String s : lines) {
+for (int i = 0; i != lines.length; i++) {
+String s = lines[i];
 if (!s.trim().isEmpty()) {
 out.add(new LyricLine(t, s.trim()));
 t += 3000L;
@@ -220,8 +280,9 @@ t += 3000L;
 }
 }
 private static void parseLrcLyrics(String lrc, List out) {
-for (String line : lrc.split("\n")) {
-String trimmed = line.trim();
+String[] lines = lrc.split("\n");
+for (int i = 0; i != lines.length; i++) {
+String trimmed = lines[i].trim();
 if (trimmed.startsWith("[") && trimmed.contains("]")) {
 int closeIdx = trimmed.indexOf(']');
 String timePart = trimmed.substring(1, closeIdx);
@@ -240,12 +301,14 @@ out.add(new LyricLine(min * 60_000L + (long) (sec * 1000.0), text));
 }
 public static void renderDynamicIsland(DrawContext ctx, MinecraftClient client) {
 if (!VisualConfig.INSTANCE.dynamicIslandEnabled || client == null || client.textRenderer == null) return;
+uploadPendingCoverIfNeeded(client);
 String nick = SunMenus.getDisplayNickname(client);
 String prefix = "SUNVISUALS • " + nick;
 String rightPart;
 int rightColor;
-if (isPlaying && !currentTitle.isEmpty()) {
-            String shortTitle = currentTitle.replaceAll("\\(.*?\\)|\\[.*?\\]", "").trim();
+boolean playingNow = isPlaying && !currentTitle.isEmpty();
+if (playingNow) {
+String shortTitle = currentTitle.replaceAll("\(.?\)|\[.?\]", "").trim();
 if (shortTitle.isEmpty()) shortTitle = currentTitle;
 if (shortTitle.length() > 28) shortTitle = shortTitle.substring(0, 26) + "..";
 rightPart = shortTitle;
@@ -268,8 +331,9 @@ rightPart = String.format("%s • %d MS • %d FPS • %.1f BPS", timeStr, ping,
 rightColor = 0xFFE6ECF5;
 }
 float scale = 0.82f;
-int width = (int) (SunFont.getWidth(client, prefix + " | " + rightPart) * scale) + 22;
-int height = 19;
+int coverSpace = playingNow ? 18 : 0;
+int width = (int) (SunFont.getWidth(client, prefix + " | " + rightPart) * scale) + 22 + coverSpace;
+int height = 20;
 int screenW = ctx.getScaledWindowWidth();
 int x = (VisualConfig.INSTANCE.dynamicIslandX >= 0) ? VisualConfig.INSTANCE.dynamicIslandX : ((screenW - width) / 2);
 int y = (VisualConfig.INSTANCE.dynamicIslandY >= 0) ? VisualConfig.INSTANCE.dynamicIslandY : 8;
@@ -278,14 +342,26 @@ if (VisualConfig.INSTANCE.holidayGarlandEnabled) {
 int[] bulbCols = {0xFFFF1744, 0xFFFFEA00, 0xFF00E5FF, 0xFF00E676, 0xFFD500F9};
 long step = System.currentTimeMillis() / 380L;
 int count = Math.max(4, (width - 18) / 16);
-for (int i = 0; i < count; i++) {
+for (int i = 0; i != count; i++) {
 int bx = x + 10 + i * 16;
 int by = y + height - 2;
 int c = bulbCols[(int) ((i + step) % bulbCols.length)];
 ctx.fill(bx, by, bx + 3, by + 2, c);
 }
 }
-int curX = x + 11;
+int curX = x + 10;
+if (playingNow) {
+int covX = x + 6;
+int covY = y + 3;
+int covSz = 14;
+if (hasCoverTexture) {
+ctx.drawTexture(RenderPipelines.GUI_TEXTURED, COVER_TEX_ID, covX, covY, 0.0f, 0.0f, covSz, covSz, 32, 32, 32, 32, 0xFFFFFFFF);
+} else {
+SunRender2D.drawRoundedRect(ctx, covX, covY, covSz, covSz, 4, VisualConfig.INSTANCE.accentColor);
+SunRender2D.drawRoundedRect(ctx, covX + 5, covY + 5, 4, 4, 2, 0xFF0B0D14);
+}
+curX += 16;
+}
 SunFont.drawScaledText(ctx, client, prefix, curX, y + 6, scale, VisualConfig.INSTANCE.accentColor, false);
 curX += (int) (SunFont.getWidth(client, prefix) * scale);
 SunFont.drawScaledText(ctx, client, " | ", curX, y + 6, scale, 0xFF6E778A, false);
@@ -303,22 +379,23 @@ float lineProgress;
 synchronized (CURRENT_LYRICS) {
 if (CURRENT_LYRICS.isEmpty()) return;
 long elapsed = System.currentTimeMillis() - trackStartEstimateMs;
-for (int i = 0; i < CURRENT_LYRICS.size(); i++) {
-if (elapsed >= CURRENT_LYRICS.get(i).timeMs) {
+for (int i = 0; i != CURRENT_LYRICS.size(); i++) {
+LyricLine item = (LyricLine) CURRENT_LYRICS.get(i);
+if (elapsed >= item.timeMs) {
 activeIdx = i;
 } else {
 break;
 }
 }
-LyricLine cur = CURRENT_LYRICS.get(activeIdx);
+LyricLine cur = (LyricLine) CURRENT_LYRICS.get(activeIdx);
 activeLine = cur.text;
 long lineAge = Math.max(0L, elapsed - cur.timeMs);
-long lineDur = (activeIdx + 1 < CURRENT_LYRICS.size())
-? Math.max(800L, CURRENT_LYRICS.get(activeIdx + 1).timeMs - cur.timeMs)
+long lineDur = (activeIdx + 1 != CURRENT_LYRICS.size())
+? Math.max(800L, ((LyricLine) CURRENT_LYRICS.get(activeIdx + 1)).timeMs - cur.timeMs)
 : 3000L;
 lineProgress = MathHelper.clamp(lineAge / (float) lineDur, 0.0f, 1.0f);
-if (activeIdx + 1 < CURRENT_LYRICS.size()) {
-nextLine = CURRENT_LYRICS.get(activeIdx + 1).text;
+if (activeIdx + 1 != CURRENT_LYRICS.size()) {
+nextLine = ((LyricLine) CURRENT_LYRICS.get(activeIdx + 1)).text;
 }
 }
 if (pinnedAnchorPos == null || activeIdx != pinnedLyricIndex || !lastFetchedTrackKey.equals(pinnedTrackKey) || pinnedAnchorPos.squaredDistanceTo(cameraPos) > 100.0) {
@@ -328,10 +405,10 @@ Vec3d look = client.player.getRotationVec(tickDelta).normalize();
 pinnedAnchorPos = cameraPos.add(look.multiply(3.0)).add(0.0, 0.25, 0.0);
 }
 float alphaF;
-if (lineProgress < 0.20f) {
+if (lineProgress <= 0.20f) {
 float t = lineProgress / 0.20f;
 alphaF = t * t * (3.0f - 2.0f * t);
-} else if (lineProgress > 0.78f) {
+} else if (lineProgress >= 0.78f) {
 float t = (1.0f - lineProgress) / 0.22f;
 alphaF = t * t * (3.0f - 2.0f * t);
 } else {
