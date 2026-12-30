@@ -15,6 +15,7 @@ import javax.imageio.metadata.IIOMetadata;
 import javax.imageio.metadata.IIOMetadataNode;
 import javax.imageio.stream.ImageInputStream;
 import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -29,8 +30,8 @@ public class SunAnimatedBg {
     private static final List<Identifier> FRAME_IDS = new ArrayList<>();
     private static final List<Integer> FRAME_DELAYS_MS = new ArrayList<>();
     private static int totalDurationMs = 0;
-    private static int gifWidth = 1280;
-    private static int gifHeight = 720;
+    private static int outWidth = 1280;
+    private static int outHeight = 720;
 
     private static boolean loadAttempted = false;
     private static boolean loadedReady = false;
@@ -60,6 +61,7 @@ public class SunAnimatedBg {
 
                 BufferedImage master = null;
                 Graphics2D masterG = null;
+                int rawW = 0, rawH = 0;
 
                 for (int i = 0; i < numFrames; i++) {
                     BufferedImage rawFrame = reader.read(i);
@@ -85,36 +87,32 @@ public class SunAnimatedBg {
                     }
 
                     if (master == null) {
-                        gifWidth = rawFrame.getWidth();
-                        gifHeight = rawFrame.getHeight();
-                        master = new BufferedImage(gifWidth, gifHeight, BufferedImage.TYPE_INT_ARGB);
+                        rawW = rawFrame.getWidth();
+                        rawH = rawFrame.getHeight();
+                        master = new BufferedImage(rawW, rawH, BufferedImage.TYPE_INT_ARGB);
                         masterG = master.createGraphics();
+                        outWidth = rawW * 2;
+                        outHeight = rawH * 2;
                     }
 
                     masterG.drawImage(rawFrame, fx, fy, null);
 
-                    NativeImage ni = new NativeImage(NativeImage.Format.RGBA, gifWidth, gifHeight, false);
-                    for (int y = 0; y < gifHeight; y++) {
-                        for (int x = 0; x < gifWidth; x++) {
-                            int c = master.getRGB(x, y);
-                            if (x > 0 && x < gifWidth - 1 && y > 0 && y < gifHeight - 1) {
-                                int cL = master.getRGB(x - 1, y);
-                                int cR = master.getRGB(x + 1, y);
-                                int cU = master.getRGB(x, y - 1);
-                                int cD = master.getRGB(x, y + 1);
-                                int r = (((c >> 16) & 0xFF) * 4 + ((cL >> 16) & 0xFF) + ((cR >> 16) & 0xFF) + ((cU >> 16) & 0xFF) + ((cD >> 16) & 0xFF)) >> 3;
-                                int g = (((c >> 8) & 0xFF) * 4 + ((cL >> 8) & 0xFF) + ((cR >> 8) & 0xFF) + ((cU >> 8) & 0xFF) + ((cD >> 8) & 0xFF)) >> 3;
-                                int b = ((c & 0xFF) * 4 + (cL & 0xFF) + (cR & 0xFF) + (cU & 0xFF) + (cD & 0xFF)) >> 3;
-                                c = (0xFF << 24) | (r << 16) | (g << 8) | b;
-                            }
-                            ni.setColorArgb(x, y, c);
+                    BufferedImage smooth = new BufferedImage(outWidth, outHeight, BufferedImage.TYPE_INT_ARGB);
+                    Graphics2D sg = smooth.createGraphics();
+                    sg.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                    sg.drawImage(master, 0, 0, outWidth, outHeight, null);
+                    sg.dispose();
+
+                    NativeImage ni = new NativeImage(NativeImage.Format.RGBA, outWidth, outHeight, false);
+                    for (int y = 0; y < outHeight; y++) {
+                        for (int x = 0; x < outWidth; x++) {
+                            ni.setColorArgb(x, y, smooth.getRGB(x, y));
                         }
                     }
 
                     Identifier frameTexId = Identifier.of("sunvisuals", "gif_bg_frame_" + i);
                     final int frameIdx = i;
-                    NativeImageBackedTexture dynTex = new NativeImageBackedTexture(() -> "gif_bg_" + frameIdx, ni);
-                    client.getTextureManager().registerTexture(frameTexId, dynTex);
+                    client.getTextureManager().registerTexture(frameTexId, new NativeImageBackedTexture(() -> "gif_bg_" + frameIdx, ni));
 
                     FRAME_IDS.add(frameTexId);
                     FRAME_DELAYS_MS.add(delayMs);
@@ -157,6 +155,7 @@ public class SunAnimatedBg {
 
         Identifier tex = FRAME_IDS.get(chosen);
         int tint = (a << 24) | 0x00FFFFFF;
-        ctx.drawTexture(RenderPipelines.GUI_TEXTURED, tex, 0, 0, 0.0f, 0.0f, screenW, screenH, gifWidth, gifHeight, gifWidth, gifHeight, tint);
+        ctx.drawTexture(RenderPipelines.GUI_TEXTURED, tex, 0, 0, 0.0f, 0.0f, screenW, screenH, outWidth, outHeight, outWidth, outHeight, tint);
+        ctx.fill(0, 0, screenW, screenH, (Math.min(a, 55) << 24) | 0x05070C);
     }
 }
