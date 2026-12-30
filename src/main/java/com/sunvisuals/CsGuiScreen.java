@@ -223,7 +223,6 @@ public class CsGuiScreen extends Screen {
         drawModuleCard(ctx, contentX + 4, y, contentW - 8, 52, "PvP Индикаторы (Крит / Таймеры / Броня)",
                 cfg.critCrosshairEnabled || cfg.potionTimersHudEnabled || cfg.armorDurabilityHudEnabled, cfg.accentColor);
         int thirdW = (contentW - 36) / 3;
-Используйте код с осторожностью.
 drawPillButton(ctx, mx, my, contentX + 14, y + 27, thirdW, 18, "Крит: " + (cfg.critCrosshairEnabled ? "ВКЛ" : "ВЫКЛ"),
 cfg.critCrosshairEnabled ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
 drawPillButton(ctx, mx, my, contentX + 18 + thirdW, y + 27, thirdW, 18, "Зелья: " + (cfg.potionTimersHudEnabled ? "ВКЛ" : "ВЫКЛ"),
