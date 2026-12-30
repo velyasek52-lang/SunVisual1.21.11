@@ -4,143 +4,160 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import net.fabricmc.loader.api.FabricLoader;
 
-import java.io.Reader;
-import java.io.Writer;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Stream;
 
 public class VisualConfig {
+
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final Path CONFIG_DIR = FabricLoader.getInstance().getConfigDir().resolve("sunvisuals");
+    private static final Path CONFIG_DIR = FabricLoader.getInstance().getConfigDir().resolve("sunvisuals_configs");
+    private static final Path LEGACY_CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("sunvisuals.json");
 
-    public static VisualConfig INSTANCE = new VisualConfig();
     public static String activeConfigName = "default";
+    public static VisualConfig INSTANCE = new VisualConfig();
 
-    // === COMBAT ===
-    public boolean targetEspEnabled = true;
-    public int targetEspMode = 1; // 1..8 (1=Shackles)
-    public int targetFilter = 0;  // 0=Все, 1=Игроки, 2=Мобы
-    public boolean targetEspShaderGlow = true;
-    public int targetEspColor = 0xFFFF5722;
+    // Общие настройки UI и PS5-меню
+    public boolean ps5MenusEnabled = true;
+    public String customAccountName = "";
+    public int accentColor = 0xFF00E5FF;
+    public boolean guiSnowEnabled = true;
 
-    public boolean hitColorEnabled = true;
-    public int customHitColor = 0xFFFF5722;
-    public boolean hitParticlesEnabled = true;
-    public boolean damagePopupsEnabled = true;
-
-    public boolean killPhrasesEnabled = true;
-    public boolean killPhrasesMobs = true;
-    public boolean killPhrasesSendToChat = false;
-    public int selectedPhraseIndex = 0;
-    public String customKillPhrase = "С Новым Годом, {name}! Короля не убить.";
-
-    // === RENDER ===
+    // Punchy! 3D-Руки + Инерция камеры + ViewModel X/Y/Z
     public boolean punchyHandsEnabled = true;
-    public boolean punchyHideSleeve = true;
-    public float handOffsetX = 0.05f;
-    public float handOffsetY = -0.04f;
-    public float handOffsetZ = -0.07f;
-    public float handScale = 1.0f;
-    public float punchySpringStiffness = 1.0f;
     public int swingAnimationMode = 1;
+    public float punchySpringStiffness = 1.0f;
+    public boolean punchyHideSleeve = true;
+    public boolean handCameraSway = true;
+    public float viewModelOffsetX = 0.0f;
+    public float viewModelOffsetY = 0.0f;
+    public float viewModelOffsetZ = 0.0f;
 
+    // Легитные PvP-индикаторы
+    public boolean critCrosshairEnabled = true;
+    public boolean potionTimersHudEnabled = true;
+    public boolean armorDurabilityHudEnabled = true;
+
+    // Реалистичный поблочный снег + Метель + Позёмка + Морозное дыхание
     public boolean whiteSnowEnabled = true;
+    public int snowRadius = 128;
+    public float snowBrightness = 0.98f;
     public boolean blizzardEnabled = true;
-    public boolean frostBreathEnabled = true;
     public boolean snowDriftEnabled = true;
-    public int snowRadius = 256;
-    public float snowBrightness = 1.0f;
+    public boolean frostBreathEnabled = true;
 
+    // Небо, Солнце и Шейдеры
     public boolean customSkyEnabled = true;
-    public int skyPreset = 4;
+    public int skyPreset = 1;
     public boolean customSunEnabled = true;
     public boolean fullbrightEnabled = false;
+    public boolean shaderBloomGlow = true;
 
+    // Косметика
+    public int selectedWings = 0;
+    public int selectedHalo = 0;
+    public int selectedHat = 0;
+    public int selectedPet = 2; // Claude по умолчанию
+    public int selectedCape = 0;
+    public boolean chinaHatEnabled = false;
+    public boolean autoFitHelmet = true;
+
+    // 22 Кастомных Меча и 5 Булав
+    public int customSwordStyle = 0;
+    public int customMaceStyle = 0;
+
+    // TargetESP + Hit Visuals + Атмосфера
+    public boolean targetEspEnabled = true;
+    public int targetEspMode = 1;
+    public int targetFilter = 0;
+    public int targetEspColor = 0xFF00E5FF;
+    public boolean targetEspShaderGlow = true;
+    public boolean hitColorEnabled = true;
+    public boolean hitParticlesEnabled = true;
+    public boolean damagePopupsEnabled = true;
     public boolean jumpWavesEnabled = true;
     public boolean trailsEnabled = true;
     public boolean playerAuraEnabled = true;
-    public boolean shaderBloomGlow = true;
 
-    // === MISC ===
+    // Kill Effects (22 шт.) и Kill Phrases
+    public boolean killEffectsEnabled = true;
+    public int killEffectId = 16;
+    public boolean killPhrasesEnabled = false;
+    public boolean killPhrasesMobs = false;
+    public boolean killPhrasesSendToChat = false;
+    public int selectedPhraseIndex = 0;
+    public String customKillPhrase = "GG, {target}!";
+
+    // HUD и Dynamic Island + 3D World Lyrics
     public boolean dynamicIslandEnabled = true;
     public boolean holidayGarlandEnabled = true;
-    public int dynamicIslandX = -1, dynamicIslandY = 8;
-
-    public boolean targetHudEnabled = true;
-    public int targetHudX = -1, targetHudY = -1;
-
     public boolean worldLyricsEnabled = true;
+    public boolean targetHudEnabled = true;
     public boolean armorTotemHudEnabled = true;
-    public int armorHudX = -1, armorHudY = -1;
 
-    public int cornerPetX = -1, cornerPetY = -1;
+    // Позиции перетаскиваемых HUD
+    public int dynamicIslandX = -1;
+    public int dynamicIslandY = 8;
+    public int targetHudX = -1;
+    public int targetHudY = -1;
+    public int armorHudX = -1;
+    public int armorHudY = -1;
+    public int cornerPetX = -1;
+    public int cornerPetY = -1;
 
-    // === COSMETICS ===
-    public int selectedWings = 1;
-    public int selectedHalo = 1;
-    public int selectedHat = 0;
-    public boolean chinaHatEnabled = false;
-    public int selectedCape = 0;
-    public int selectedPet = 2;       // 0=выкл, 1=ChatGPT, 2=Claude, 3=DeepSeek, 4=Gemini
-    public int customSwordStyle = 21; // 1..22
-    public int customMaceStyle = 1;   // 1..5
-    public boolean killEffectsEnabled = true;
-    public int killEffectId = 17;     // 1..22
-    public boolean killEffectShaderGlow = true;
-    public float killEffectScale = 1.0f;
-    public boolean autoFitHelmet = true;
-
-    // === HIDDEN DEFAULTS ===
-    public boolean customSplashEnabled = true;
-    public boolean clockScreenEnabled = true;
-    public boolean customMainMenuEnabled = true;
-    public boolean ps5MenusEnabled = true;
-    public boolean smoothWorldLoadingEnabled = true;
-    public boolean guiSnowEnabled = true;
-    public String customAccountName = "";
-    public int accentColor = 0xFF00E5FF;
+    private static Path resolveConfigPath(String name) {
+        String safe = (name == null || name.isBlank()) ? "default" : name.replaceAll("[^a-zA-Z0-9_\\-а-яА-Я]", "_");
+        return CONFIG_DIR.resolve(safe + ".sunvis");
+    }
 
     public static void load() {
-        loadNamed(activeConfigName);
+        try {
+            Files.createDirectories(CONFIG_DIR);
+            Path target = resolveConfigPath(activeConfigName);
+            if (!Files.exists(target) && Files.exists(LEGACY_CONFIG_PATH)) {
+                Files.copy(LEGACY_CONFIG_PATH, target);
+            }
+            if (Files.exists(target)) {
+                String json = Files.readString(target);
+                VisualConfig loaded = GSON.fromJson(json, VisualConfig.class);
+                if (loaded != null) {
+                    INSTANCE = loaded;
+                    return;
+                }
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        save();
     }
 
     public static void save() {
         saveNamed(activeConfigName);
     }
 
-    public static void saveNamed(String rawName) {
-        String clean = sanitizeName(rawName);
-        activeConfigName = clean;
+    public static void saveNamed(String name) {
         try {
             Files.createDirectories(CONFIG_DIR);
-            Path target = CONFIG_DIR.resolve(clean + ".sunvis");
-            try (Writer writer = Files.newBufferedWriter(target)) {
-                GSON.toJson(INSTANCE, writer);
-            }
-        } catch (Exception e) {
+            String clean = (name == null || name.isBlank()) ? "default" : name.trim();
+            activeConfigName = clean;
+            Files.writeString(resolveConfigPath(clean), GSON.toJson(INSTANCE));
+        } catch (IOException e) {
             e.printStackTrace();
         }
     }
 
-    public static boolean loadNamed(String rawName) {
-        String clean = sanitizeName(rawName);
+    public static boolean loadNamed(String name) {
         try {
-            Files.createDirectories(CONFIG_DIR);
-            Path target = CONFIG_DIR.resolve(clean + ".sunvis");
-            if (Files.exists(target)) {
-                try (Reader reader = Files.newBufferedReader(target)) {
-                    VisualConfig loaded = GSON.fromJson(reader, VisualConfig.class);
-                    if (loaded != null) {
-                        INSTANCE = loaded;
-                        activeConfigName = clean;
-                        return true;
-                    }
-                }
-            } else if ("default".equals(clean)) {
-                saveNamed("default");
+            Path p = resolveConfigPath(name);
+            if (!Files.exists(p)) return false;
+            VisualConfig loaded = GSON.fromJson(Files.readString(p), VisualConfig.class);
+            if (loaded != null) {
+                INSTANCE = loaded;
+                activeConfigName = name;
                 return true;
             }
         } catch (Exception e) {
@@ -149,46 +166,39 @@ public class VisualConfig {
         return false;
     }
 
-    public static void deleteNamed(String rawName) {
-        String clean = sanitizeName(rawName);
-        if ("default".equals(clean)) return;
+    public static boolean deleteNamed(String name) {
+        if ("default".equalsIgnoreCase(name)) return false;
         try {
-            Files.deleteIfExists(CONFIG_DIR.resolve(clean + ".sunvis"));
-            if (clean.equals(activeConfigName)) {
-                loadNamed("default");
+            boolean deleted = Files.deleteIfExists(resolveConfigPath(name));
+            if (deleted && name.equalsIgnoreCase(activeConfigName)) {
+                activeConfigName = "default";
+                load();
             }
-        } catch (Exception ignored) {
+            return deleted;
+        } catch (IOException e) {
+            return false;
         }
     }
 
-    public static List<String> listConfigs() {
-        List<String> list = new ArrayList<>();
+    public static List listConfigs() {
+        List result = new ArrayList();
         try {
             Files.createDirectories(CONFIG_DIR);
-            try (Stream<Path> stream = Files.list(CONFIG_DIR)) {
-                stream.filter(p -> p.toString().endsWith(".sunvis"))
-                        .forEach(p -> {
-                            String fn = p.getFileName().toString();
-                            list.add(fn.substring(0, fn.length() - 7));
-                        });
+            try (Stream stream = Files.list(CONFIG_DIR)) {
+                stream.forEach(obj -> {
+                    Path p = (Path) obj;
+                    String fn = p.getFileName().toString();
+                    if (fn.endsWith(".sunvis")) {
+                        result.add(fn.substring(0, fn.length() - 7));
+                    }
+                });
             }
-        } catch (Exception ignored) {
+        } catch (IOException ignored) {
         }
-        if (list.isEmpty()) {
-            saveNamed("default");
-            list.add("default");
+        if (!result.contains("default")) {
+            result.add(0, "default");
         }
-        return list;
-    }
-
-    private static String sanitizeName(String name) {
-        if (name == null) return "default";
-        String s = name.trim().replaceAll("[^a-zA-Z0-9а-яА-ЯёЁ_-]", "");
-        return s.isEmpty() ? "default" : s;
-    }
-
-    public static void resetDefaults() {
-        INSTANCE = new VisualConfig();
-        saveNamed(activeConfigName);
+        Collections.sort(result);
+        return result;
     }
 }
