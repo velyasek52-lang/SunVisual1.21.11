@@ -367,7 +367,7 @@ SunFont.drawScaledText(ctx, client, "Сохранить .sunvis", saveBtnX + 60,
 List configs = VisualConfig.listConfigs();
 int listTop = y + 76;
 for (int i = 0; i < Math.min(configs.size(), 6); i++) {
-String name = configs.get(i);
+            String name = String.valueOf(configs.get(i));
 int rowY = listTop + i * 32;
 boolean isCur = name.equals(VisualConfig.activeConfigName);
 SunRender2D.drawRoundedRect(ctx, x, rowY, w, 26, 7, isCur ? 0xFF192030 : 0xFF12151F);
@@ -604,7 +604,7 @@ return true;
 List configs = VisualConfig.listConfigs();
 int listTop = top + 76;
 for (int i = 0; i < Math.min(configs.size(), 6); i++) {
-String name = configs.get(i);
+            String name = String.valueOf(configs.get(i));
 int rowY = listTop + i * 32;
 int loadX = bodyX + bodyW - 134;
 if (isHov(mx, my, loadX, rowY + 4, 62, 18)) {
