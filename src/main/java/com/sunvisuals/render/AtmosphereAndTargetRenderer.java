@@ -103,7 +103,6 @@ public class AtmosphereAndTargetRenderer {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client == null) return;
 
-        // Генерируем плавную, не-майнкрафтовскую текстуру пушистого снега с нежным инеем и искринками
         int size = 64;
         NativeImage img = new NativeImage(NativeImage.Format.RGBA, size, size, false);
         Random r = new Random(20273012L);
@@ -146,29 +145,7 @@ public class AtmosphereAndTargetRenderer {
                 ));
             }
             if (cfg.hitParticlesEnabled) {
-                for (int i = 0; i < 16; i++) {
-                    Vec3d vel = new Vec3d(
-                            (RNG.nextDouble() - 0.5) * 0.19,
-                            0.05 + RNG.nextDouble() * 0.15,
-                            (RNG.nextDouble() - 0.5) * 0.19
-                    );
-                    HIT_SPARKS.add(new HitSpark(hitPos, vel, System.currentTimeMillis(), (i % 2 == 0) ? col : 0xFFFFEA00));
-                }
-            }
-        }
-    }
-
-    public static boolean wasAttackedByMe(int entityId, long withinMs) {
-        return lastAttackedTarget != null
-                && lastAttackedTarget.getId() == entityId
-                && (System.currentTimeMillis() - lastAttackTimeMs <= withinMs);
-    }
-
-    public static LivingEntity getCurrentTarget() {
-        if (lastAttackedTarget == null || !lastAttackedTarget.isAlive() || lastAttackedTarget.isRemoved()) {
-            return null;
-        }
-        if (System.currentTimeMillis() - lastAttackTimeMs > 5000L) {
+                for (int i = 0; i  5000L) {
             return null;
         }
         return lastAttackedTarget;
@@ -199,7 +176,6 @@ public class AtmosphereAndTargetRenderer {
             TRAIL_NODES.clear();
         }
 
-        // Зимняя плюшка: Снежное дыхание (облачко морозного пара изо рта каждые 2.6 сек)
         if (cfg.frostBreathEnabled && cfg.whiteSnowEnabled && now - lastBreathTimeMs > 2600L) {
             lastBreathTimeMs = now;
             Vec3d look = client.player.getRotationVector();
@@ -211,28 +187,31 @@ public class AtmosphereAndTargetRenderer {
         }
         BREATH_PUFFS.removeIf(b -> now - b.startMs > 1100L);
     }
-public static void renderAll(MatrixStack matrices, VertexConsumerProvider consumers, Vec3d cameraPos, float tickDelta) {
-MinecraftClient client = MinecraftClient.getInstance();
-if (client == null || client.world == null || client.player == null) return;
-VisualConfig cfg = VisualConfig.INSTANCE;
-// 1. Сначала небо (с выключенной записью в Z-буфер -> через небо идеально видно игроков и их неймтеги!)
-if (cfg.customSkyEnabled) {
-renderTexturedSkyWithTop(matrices, consumers, client, cfg.skyPreset);
-}
-// 2. Аккуратное реалистичное солнце (не огромный шар!)
-if (cfg.customSunEnabled) {
-renderNeatGlowingSun(matrices, consumers);
-}
-// 3. Поблочный рельефный снег с гладкой не-майнкрафтовской текстурой инея + позёмка + густая метель
-if (cfg.whiteSnowEnabled) {
-renderRealBlockByBlockSnow(matrices, consumers, client.world, cameraPos, cfg.snowRadius, cfg.snowBrightness);
-if (cfg.snowDriftEnabled) {
-renderGroundSnowDrift(matrices, consumers, cameraPos);
-}
-if (cfg.blizzardEnabled) {
-renderDenseBlizzard(matrices, consumers);
-}
-}
+
+    public static void renderAll(MatrixStack matrices, VertexConsumerProvider consumers, Vec3d cameraPos, float tickDelta) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.world == null || client.player == null) return;
+
+        VisualConfig cfg = VisualConfig.INSTANCE;
+
+        if (cfg.customSkyEnabled) {
+            renderTexturedSkyWithTop(matrices, consumers, client, cfg.skyPreset);
+        }
+
+        if (cfg.customSunEnabled) {
+            renderNeatGlowingSun(matrices, consumers);
+        }
+
+        if (cfg.whiteSnowEnabled) {
+            renderRealBlockByBlockSnow(matrices, consumers, client.world, cameraPos, cfg.snowRadius, cfg.snowBrightness);
+            if (cfg.snowDriftEnabled) {
+                renderGroundSnowDrift(matrices, consumers, cameraPos);
+            }
+            if (cfg.blizzardEnabled) {
+                renderDenseBlizzard(matrices, consumers);
+            }
+        }
+
 if (cfg.frostBreathEnabled && !BREATH_PUFFS.isEmpty() && !client.options.getPerspective().isFirstPerson()) {
 renderFrostBreath(matrices, consumers, cameraPos);
 }
@@ -255,9 +234,6 @@ renderTargetEsp(matrices, consumers, target, cameraPos, tickDelta, cfg);
 }
 }
 }
-// =========================================================================
-// 1. НАСТОЯЩИЙ ПОБЛОЧНЫЙ СНЕГ (БЕЗ ПАРЯЩИХ ПОЛОС НА ГОРАХ!) + ГЛАДКАЯ ТЕКСТУРА ИНЕЯ
-// =========================================================================
 private static void renderRealBlockByBlockSnow(MatrixStack matrices, VertexConsumerProvider consumers, World world, Vec3d cameraPos, int configuredRadius, float brightness) {
 ensureRealSnowTexture();
 int maxR = MathHelper.clamp(configuredRadius, 64, 160);
@@ -284,9 +260,7 @@ float u0 = (tile.wx & 7) / 8.0f;
 float v0 = (tile.wz & 7) / 8.0f;
 float u1 = u0 + 0.125f;
 float v1 = v0 + 0.125f;
-// Верхняя гладкая снежная шапка блока
 putSnowQuad(vc, mat, x0, y0, z0, x0, y0, z0 + 1.0f, x0 + 1.0f, y0, z0 + 1.0f, x0 + 1.0f, y0, z0, u0, v0, u1, v1, bVal, bVal, 255, 245, 0, 1, 0);
-// Боковые снежные бортики на ступеньках холмов и гор (никаких дырок или парящих полос!)
 float skirt = 0.085f;
 if (tile.dropNorth) {
 putSnowQuad(vc, mat, x0, y0, z0, x0 + 1.0f, y0, z0, x0 + 1.0f, y0 - skirt, z0, x0, y0 - skirt, z0, u0, v0, u1, v1, bVal - 12, bVal - 8, 248, 240, 0, 0, -1);
@@ -328,33 +302,34 @@ CACHED_SNOW_TILES.add(new SnowTile(wx, topY + 1.0f + yOff, wz, yN < topY, yS < t
 }
 }
 }
-// Густая многослойная метель (420 снежинок и диагональных снежных шлейфов с разной глубиной)
+// Густая метель на все 360° (850 снежинок и диагональных снежных шлейфов без пустых зон!)
 private static void renderDenseBlizzard(MatrixStack matrices, VertexConsumerProvider consumers) {
 float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
 VertexConsumer vc = consumers.getBuffer(RenderLayers.lightning());
 Matrix4f mat = matrices.peek().getPositionMatrix();
+float span = 38.0f;
+float half = span * 0.5f;
 Random rng = new Random(991122L);
-for (int i = 0; i < 420; i++) {
-float rx = (rng.nextFloat() - 0.5f) * 38.0f;
-float rz = (rng.nextFloat() - 0.5f) * 38.0f;
+for (int i = 0; i < 850; i++) {
+float rx = (rng.nextFloat() - 0.5f) * span;
+float rz = (rng.nextFloat() - 0.5f) * span;
 float baseH = rng.nextFloat() * 20.0f;
-float speed = 4.2f + rng.nextFloat() * 4.5f;
+float speed = 4.6f + rng.nextFloat() * 5.2f;
 float fall = (time * speed + baseH) % 20.0f;
 float y = 14.0f - fall;
-float gust = MathHelper.sin(time * 1.4f + i * 0.08f) * 2.2f;
-float x = rx + gust + fall * 0.48f;
-float z = rz + MathHelper.cos(time * 1.1f + i * 0.06f) * 1.3f + fall * 0.28f;
-boolean isStreak = (i % 4 != 0);
-float streakLen = isStreak ? (0.45f + (i % 3) * 0.14f) : 0.09f;
-float w = isStreak ? 0.016f : 0.045f;
-int col = isStreak ? 0x99E3F2FD : 0xDDFFFFFF;
+float gust = MathHelper.sin(time * 1.6f + i * 0.08f) * 2.4f;
+float x = (((rx + gust + time * 3.8f) % span + span) % span) - half;
+float z = (((rz + MathHelper.cos(time * 1.2f + i * 0.06f) * 1.4f + time * 2.2f) % span + span) % span) - half;
+boolean isStreak = (i % 3 != 0);
+float streakLen = isStreak ? (0.55f + (i % 3) * 0.16f) : 0.11f;
+float w = isStreak ? 0.020f : 0.055f;
+int col = isStreak ? 0xBBE3F2FD : 0xEEFFFFFF;
 putV(vc, mat, x - w, y, z, col);
 putV(vc, mat, x + w, y, z, col);
-putV(vc, mat, x + w - 0.18f, y + streakLen, z - 0.10f, 0x11FFFFFF);
-putV(vc, mat, x - w - 0.18f, y + streakLen, z - 0.10f, 0x11FFFFFF);
+putV(vc, mat, x + w - 0.22f, y + streakLen, z - 0.12f, 0x18FFFFFF);
+putV(vc, mat, x - w - 0.22f, y + streakLen, z - 0.12f, 0x18FFFFFF);
 }
 }
-// Стелющаяся позёмка над землёй (Зимняя плюшка)
 private static void renderGroundSnowDrift(MatrixStack matrices, VertexConsumerProvider consumers, Vec3d cameraPos) {
 float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
 VertexConsumer vc = consumers.getBuffer(RenderLayers.lightning());
@@ -372,7 +347,6 @@ putV(vc, mat, x + 0.9f, y, z + 0.15f, 0x00FFFFFF);
 putV(vc, mat, x, y + 0.04f, z, 0x44E1F5FE);
 }
 }
-// Снежное дыхание изо рта игрока (Зимняя плюшка)
 private static void renderFrostBreath(MatrixStack matrices, VertexConsumerProvider consumers, Vec3d cameraPos) {
 long now = System.currentTimeMillis();
 VertexConsumer vc = consumers.getBuffer(RenderLayers.lightning());
@@ -399,9 +373,6 @@ return b == Blocks.GRASS_BLOCK || b == Blocks.DIRT || b == Blocks.COARSE_DIRT
 || b == Blocks.GRANITE || b == Blocks.SNOW_BLOCK || b == Blocks.MUD
 || state.isIn(BlockTags.DIRT) || state.isIn(BlockTags.SAND);
 }
-// =========================================================================
-// 2. АККУРАТНОЕ СИЯЮЩЕЕ СОЛНЦЕ (НЕ ОГРОМНЫЙ ШАР!)
-// =========================================================================
 private static void renderNeatGlowingSun(MatrixStack matrices, VertexConsumerProvider consumers) {
 float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
 matrices.push();
@@ -427,9 +398,6 @@ putV(vc, mat, MathHelper.cos(a2) * r, y, MathHelper.sin(a2) * r, edgeCol);
 putV(vc, mat, 0.0f, y, 0.0f, centerCol);
 }
 }
-// =========================================================================
-// 3. НЕБО С ВЕРХНЕЙ ТЕКСТУРОЙ (sky_top / sky) + СЕВЕРНОЕ СИЯНИЕ 2.0 + ВИДИМОСТЬ ТЕГОВ ИГРОКОВ
-// =========================================================================
 private static void renderTexturedSkyWithTop(MatrixStack matrices, VertexConsumerProvider consumers, MinecraftClient client, int preset) {
 int p = MathHelper.clamp(preset, 1, 5);
 Identifier sideTex = Identifier.of("sunvisuals", "textures/sky/sky" + p + ".png");
@@ -439,7 +407,6 @@ boolean hasTop = client.getResourceManager() != null && client.getResourceManage
 matrices.push();
 float r = 195.0f;
 if (hasSide) {
-// Боковые стены неба (полупрозрачный слой без перекрытия тегов игроков)
 VertexConsumer sideVc = consumers.getBuffer(RenderLayers.entityTranslucent(sideTex));
 Matrix4f mat = matrices.peek().getPositionMatrix();
 int slices = 32;
@@ -453,7 +420,6 @@ sideVc.vertex(mat, MathHelper.cos(t1) * r, 155.0f, MathHelper.sin(t1) * r).color
 sideVc.vertex(mat, MathHelper.cos(t2) * r, 155.0f, MathHelper.sin(t2) * r).color(255, 255, 255, 235).texture(u2, 0.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0, 1, 0);
 sideVc.vertex(mat, MathHelper.cos(t2) * r, -90.0f, MathHelper.sin(t2) * r).color(255, 255, 255, 235).texture(u2, 1.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0, 1, 0);
 }
-// Верхняя кастомная текстура неба (sky_topX.png или skyX.png если sky_topX отсутствует)
 Identifier actualTop = hasTop ? topTex : sideTex;
 VertexConsumer topVc = consumers.getBuffer(RenderLayers.entityTranslucent(actualTop));
 topVc.vertex(mat, -r, 155.0f, -r).color(255, 255, 255, 235).texture(0.0f, 0.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0, -1, 0);
@@ -461,7 +427,6 @@ topVc.vertex(mat, -r, 155.0f, r).color(255, 255, 255, 235).texture(0.0f, 1.0f).o
 topVc.vertex(mat, r, 155.0f, r).color(255, 255, 255, 235).texture(1.0f, 1.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0, -1, 0);
 topVc.vertex(mat, r, 155.0f, -r).color(255, 255, 255, 235).texture(1.0f, 0.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0, -1, 0);
 } else {
-// Градиентный звёздный купол + Северное Сияние 2.0 (через lightning-буфер без перекрытия неймтегов!)
 int topCol, midCol, botCol;
 switch (p) {
 case 2 -> { topCol = 0xCC050714; midCol = 0xBB131B3A; botCol = 0xAA28183B; }
@@ -489,7 +454,6 @@ putV(vc, mat, MathHelper.cos(t2) * rad2, y2, MathHelper.sin(t2) * rad2, c2);
 putV(vc, mat, MathHelper.cos(t2) * rad1, y1, MathHelper.sin(t2) * rad1, c1);
 }
 }
-// Северное Сияние 2.0 (переливающиеся ленты на небе при пресете 4)
 if (p == 4) {
 float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
 for (int ribbon = 0; ribbon < 3; ribbon++) {
@@ -510,9 +474,6 @@ putV(vc, mat, x2, 95.0f, z2, lowCol);
 }
 matrices.pop();
 }
-// =========================================================================
-// 4. TARGET ESP + JUMP WAVES + TRAILS + HUD
-// =========================================================================
 private static void renderTargetEsp(MatrixStack matrices, VertexConsumerProvider consumers, LivingEntity target, Vec3d cameraPos, float tickDelta, VisualConfig cfg) {
 double tx = MathHelper.lerp(tickDelta, target.lastRenderX, target.getX()) - cameraPos.x;
 double ty = MathHelper.lerp(tickDelta, target.lastRenderY, target.getY()) - cameraPos.y;
@@ -624,7 +585,7 @@ long now = System.currentTimeMillis();
 VertexConsumer vc = consumers.getBuffer(RenderLayers.lightning());
 Iterator it = JUMP_WAVES.iterator();
 while (it.hasNext()) {
-JumpWave w = (JumpWave) it.next();
+JumpWave w = it.next();
 long age = now - w.startMs;
 if (age >= 1150L) {
 it.remove();
@@ -670,7 +631,7 @@ VertexConsumer vc = consumers.getBuffer(RenderLayers.lightning());
 Matrix4f mat = matrices.peek().getPositionMatrix();
 Iterator sIt = HIT_SPARKS.iterator();
 while (sIt.hasNext()) {
-HitSpark s = (HitSpark) sIt.next();
+HitSpark s = sIt.next();
 long age = now - s.startMs;
 if (age >= 650L) {
 sIt.remove();
@@ -684,7 +645,7 @@ drawCube(vc, mat, (float) sx, (float) sy, (float) sz, 0.048f * (1.0f - p * 0.5f)
 }
 Iterator dIt = DAMAGE_POPUPS.iterator();
 while (dIt.hasNext()) {
-DamagePopup d = (DamagePopup) dIt.next();
+DamagePopup d = dIt.next();
 long age = now - d.startMs;
 if (age >= 950L) {
 dIt.remove();
@@ -711,7 +672,6 @@ if (client == null || client.player == null) return;
 VisualConfig cfg = VisualConfig.INSTANCE;
 int sw = ctx.getScaledWindowWidth();
 int sh = ctx.getScaledWindowHeight();
-// TargetHUD (гладкое стекло без обводок, перетаскивается при открытом чате!)
 if (cfg.targetHudEnabled) {
 LivingEntity target = getCurrentTarget();
 boolean editingChat = (client.currentScreen instanceof net.minecraft.client.gui.screen.ChatScreen);
@@ -733,7 +693,6 @@ SunRender2D.drawRoundedRect(ctx, x + 10, y + 23, fillW, 8, 4, cfg.accentColor);
 }
 }
 }
-// Armor & Totem HUD
 if (cfg.armorTotemHudEnabled) {
 int totems = 0;
 for (int i = 0; i < client.player.getInventory().size(); i++) {
