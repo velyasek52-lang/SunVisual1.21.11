@@ -607,7 +607,7 @@ long now = System.currentTimeMillis();
 VertexConsumer vc = consumers.getBuffer(RenderLayers.lightning());
 Iterator it = JUMP_WAVES.iterator();
 while (it.hasNext()) {
-JumpWave w = it.next();
+            JumpWave w = (JumpWave) it.next();
 long age = now - w.startMs;
 if (age >= 1150L) {
 it.remove();
