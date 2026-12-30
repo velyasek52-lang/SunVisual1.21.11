@@ -20,11 +20,14 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Install JetBrains Mono Font
+      - name: Install Bold UI Font
         run: |
-          sudo apt-get update && sudo apt-get install -y fonts-jetbrains-mono
+          sudo apt-get update && sudo apt-get install -y fonts-roboto fonts-liberation
           mkdir -p src/main/resources/assets/sunvisuals/font
-          cp /usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-SemiBold.ttf src/main/resources/assets/sunvisuals/font/custom.ttf
+          FONT_PATH=$(find /usr/share/fonts -iname "*Roboto*Bold*.ttf" -o -iname "*LiberationSans*Bold*.ttf" | head -n 1)
+          echo "Using font: $FONT_PATH"
+          cp "$FONT_PATH" src/main/resources/assets/sunvisuals/font/custom.ttf
+          ls -lh src/main/resources/assets/sunvisuals/font/custom.ttf
 
       - name: Build with Gradle
         run: chmod +x gradlew && ./gradlew build --no-daemon
