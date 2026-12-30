@@ -39,6 +39,10 @@ public class SunMediaTracker {
     private static volatile long trackStartEstimateMs = System.currentTimeMillis();
     private static boolean trackerStarted = false;
 
+    private static int pinnedLyricIndex = -1;
+    private static String pinnedTrackKey = "";
+    private static Vec3d pinnedAnchorPos = null;
+
     private record LyricLine(long timeMs, String text) {}
 
     public static void init() {
@@ -102,7 +106,7 @@ public class SunMediaTracker {
                         String artist = parts[3].trim();
 
                         currentTitle = title;
-                        currentArtist = artist.isEmpty() ? "Music" : artist;
+                        currentArtist = artist.isEmpty() ? "" : artist;
                         if (posMs > 0) {
                             trackStartEstimateMs = System.currentTimeMillis() - posMs;
                         }
@@ -110,7 +114,12 @@ public class SunMediaTracker {
                         String trackKey = currentArtist + " - " + currentTitle;
                         if (!trackKey.equals(lastFetchedTrackKey)) {
                             lastFetchedTrackKey = trackKey;
+                            pinnedLyricIndex = -1;
+                            pinnedAnchorPos = null;
                             trackStartEstimateMs = System.currentTimeMillis() - posMs;
+                            synchronized (CURRENT_LYRICS) {
+                                CURRENT_LYRICS.clear();
+                            }
                             fetchRealLyricsAsync(currentArtist, currentTitle);
                         }
                         process.waitFor(1200, TimeUnit.MILLISECONDS);
@@ -129,11 +138,10 @@ public class SunMediaTracker {
             String cleanTitle = title.replaceAll("\\(.*?\\)|\\[.*?\\]", "").trim();
             String cleanArtist = artist.split(",|feat\\.|ft\\.")[0].trim();
 
-            // 1. Поиск на lrclib.net
             try {
-                String q = URLEncoder.encode(cleanArtist + " " + cleanTitle, StandardCharsets.UTF_8);
-                URI uri = URI.create("https://lrclib.net" + q);
-                HttpURLConnection conn = (HttpURLConnection) uri.toURL().openConnection();
+                String q = URLEncoder.encode((cleanArtist + " " + cleanTitle).trim(), StandardCharsets.UTF_8);
+                String urlStr = "https://" + "lrclib.net" + "/api/search?q=" + q;
+                HttpURLConnection conn = (HttpURLConnection) URI.create(urlStr).toURL().openConnection();
                 conn.setRequestProperty("User-Agent", "SunVisuals-Mod/1.21.11");
                 conn.setConnectTimeout(4500);
                 conn.setReadTimeout(4500);
@@ -168,27 +176,27 @@ public class SunMediaTracker {
             } catch (Throwable ignored) {
             }
 
-            // 2. Резервный поиск на lyrics.ovh
-            try {
-                String aEnc = URLEncoder.encode(cleanArtist, StandardCharsets.UTF_8).replace("+", "%20");
-                String tEnc = URLEncoder.encode(cleanTitle, StandardCharsets.UTF_8).replace("+", "%20");
-                URI uri = URI.create("https://lyrics.ovh" + aEnc + "/" + tEnc);
-                HttpURLConnection conn = (HttpURLConnection) uri.toURL().openConnection();
-                conn.setConnectTimeout(4000);
-                conn.setReadTimeout(4000);
+            if (!cleanArtist.isEmpty()) {
+                try {
+                    String aEnc = URLEncoder.encode(cleanArtist, StandardCharsets.UTF_8).replace("+", "%20");
+                    String tEnc = URLEncoder.encode(cleanTitle, StandardCharsets.UTF_8).replace("+", "%20");
+                    String urlStr = "https://" + "api.lyrics.ovh" + "/v1/" + aEnc + "/" + tEnc;
+                    HttpURLConnection conn = (HttpURLConnection) URI.create(urlStr).toURL().openConnection();
+                    conn.setConnectTimeout(4000);
+                    conn.setReadTimeout(4000);
 
-                if (conn.getResponseCode() == 200) {
-                    try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-                        StringBuilder sb = new StringBuilder();
-                        String l;
-                        while ((l = br.readLine()) != null) sb.append(l);
-                        JsonObject obj = JsonParser.parseString(sb.toString()).getAsJsonObject();
-                        if (obj.has("lyrics") && !obj.get("lyrics").isJsonNull()) {
-                            List<LyricLine> parsed = new ArrayList<>();
-                            splitPlainLyrics(obj.get("lyrics").getAsString(), parsed);
-                            if (!parsed.isEmpty()) {
-                                synchronized (CURRENT_LYRICS) {
-                                    CURRENT_LYRICS.clear();
+                    if (conn.getResponseCode() == 200) {
+                        try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                            StringBuilder sb = new StringBuilder();
+                            String l;
+                            while ((l = br.readLine()) != null) sb.append(l);
+                            JsonObject obj = JsonParser.parseString(sb.toString()).getAsJsonObject();
+if (obj.has("lyrics") && !obj.get("lyrics").isJsonNull()) {
+List parsed = new ArrayList<>();
+splitPlainLyrics(obj.get("lyrics").getAsString(), parsed);
+if (!parsed.isEmpty()) {
+synchronized (CURRENT_LYRICS) {
+CURRENT_LYRICS.clear();
 CURRENT_LYRICS.addAll(parsed);
 }
 return;
@@ -198,9 +206,6 @@ return;
 }
 } catch (Throwable ignored) {
 }
-synchronized (CURRENT_LYRICS) {
-CURRENT_LYRICS.clear();
-CURRENT_LYRICS.add(new LyricLine(0L, artist + " — " + title));
 }
 }, "SunVisuals-Lyrics").start();
 }
@@ -210,7 +215,7 @@ long t = 0L;
 for (String s : lines) {
 if (!s.trim().isEmpty()) {
 out.add(new LyricLine(t, s.trim()));
-t += 3200L;
+t += 3000L;
 }
 }
 }
@@ -233,18 +238,17 @@ out.add(new LyricLine(min * 60_000L + (long) (sec * 1000.0), text));
 }
 }
 }
-/**
-* Единый Dynamic Island: объединяет Watermark (SUNVISUALS • Ник) и статистику.
-* Когда играет музыка — скрывает MS • FPS • BPS и показывает Артист — Название (без символа ♪)!
-*/
 public static void renderDynamicIsland(DrawContext ctx, MinecraftClient client) {
 if (!VisualConfig.INSTANCE.dynamicIslandEnabled || client == null || client.textRenderer == null) return;
 String nick = SunMenus.getDisplayNickname(client);
-String prefix = "SUNVISUALS  •  " + nick;
+String prefix = "SUNVISUALS • " + nick;
 String rightPart;
 int rightColor;
 if (isPlaying && !currentTitle.isEmpty()) {
-rightPart = currentArtist + " — " + currentTitle;
+String shortTitle = currentTitle.replaceAll("\(.?\)|\[.?\]", "").trim();
+if (shortTitle.isEmpty()) shortTitle = currentTitle;
+if (shortTitle.length() > 28) shortTitle = shortTitle.substring(0, 26) + "..";
+rightPart = shortTitle;
 rightColor = 0xFFFFD54F;
 } else {
 String timeStr = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
@@ -260,49 +264,45 @@ PlayerListEntry entry = client.getNetworkHandler().getPlayerListEntry(client.pla
 if (entry != null) ping = entry.getLatency();
 }
 }
-rightPart = String.format("%s  •  %d MS  •  %d FPS  •  %.1f BPS", timeStr, ping, fps, bps);
+rightPart = String.format("%s • %d MS • %d FPS • %.1f BPS", timeStr, ping, fps, bps);
 rightColor = 0xFFE6ECF5;
 }
-String fullLine = prefix + "   |   " + rightPart;
-int width = SunFont.getWidth(client, fullLine) + 26;
-int height = 20;
+float scale = 0.82f;
+int width = (int) (SunFont.getWidth(client, prefix + " | " + rightPart) * scale) + 22;
+int height = 19;
 int screenW = ctx.getScaledWindowWidth();
 int x = (VisualConfig.INSTANCE.dynamicIslandX >= 0) ? VisualConfig.INSTANCE.dynamicIslandX : ((screenW - width) / 2);
 int y = (VisualConfig.INSTANCE.dynamicIslandY >= 0) ? VisualConfig.INSTANCE.dynamicIslandY : 8;
-SunRender2D.drawGlassPanel(ctx, x, y, width, height, 10, 0xE60B0D14);
-// Новогодняя гирлянда сверху на Dynamic Island
+SunRender2D.drawGlassPanel(ctx, x, y, width, height, 9, 0xE60B0D14);
 if (VisualConfig.INSTANCE.holidayGarlandEnabled) {
 int[] bulbCols = {0xFFFF1744, 0xFFFFEA00, 0xFF00E5FF, 0xFF00E676, 0xFFD500F9};
 long step = System.currentTimeMillis() / 380L;
-int count = Math.max(4, (width - 20) / 18);
+int count = Math.max(4, (width - 18) / 16);
 for (int i = 0; i < count; i++) {
-int bx = x + 12 + i * 18;
+int bx = x + 10 + i * 16;
 int by = y + height - 2;
 int c = bulbCols[(int) ((i + step) % bulbCols.length)];
 ctx.fill(bx, by, bx + 3, by + 2, c);
 }
 }
-int curX = x + 13;
-SunFont.drawScaledText(ctx, client, prefix, curX, y + 6, 0.84f, VisualConfig.INSTANCE.accentColor, false);
-curX += (int) (SunFont.getWidth(client, prefix) * 0.84f);
-SunFont.drawScaledText(ctx, client, "   |   ", curX, y + 6, 0.84f, 0xFF6E778A, false);
-curX += (int) (SunFont.getWidth(client, "   |   ") * 0.84f);
-SunFont.drawScaledText(ctx, client, rightPart, curX, y + 6, 0.84f, rightColor, false);
+int curX = x + 11;
+SunFont.drawScaledText(ctx, client, prefix, curX, y + 6, scale, VisualConfig.INSTANCE.accentColor, false);
+curX += (int) (SunFont.getWidth(client, prefix) * scale);
+SunFont.drawScaledText(ctx, client, " | ", curX, y + 6, scale, 0xFF6E778A, false);
+curX += (int) (SunFont.getWidth(client, " | ") * scale);
+SunFont.drawScaledText(ctx, client, rightPart, curX, y + 6, scale, rightColor, false);
 }
-/**
-* Настоящий 3D World Lyrics по куплетам впереди взгляда игрока с плавным появлением и затуханием!
-*/
 public static void renderWorldLyricsInFrontOfPlayer(MatrixStack matrices, VertexConsumerProvider consumers, Vec3d cameraPos, float tickDelta) {
 if (!VisualConfig.INSTANCE.worldLyricsEnabled || !isPlaying || currentTitle.isEmpty()) return;
 MinecraftClient client = MinecraftClient.getInstance();
 if (client == null || client.player == null) return;
+int activeIdx = 0;
 String activeLine;
 String nextLine = "";
-float lineProgress = 0.5f;
+float lineProgress;
 synchronized (CURRENT_LYRICS) {
 if (CURRENT_LYRICS.isEmpty()) return;
 long elapsed = System.currentTimeMillis() - trackStartEstimateMs;
-int activeIdx = 0;
 for (int i = 0; i < CURRENT_LYRICS.size(); i++) {
 if (elapsed >= CURRENT_LYRICS.get(i).timeMs) {
 activeIdx = i;
@@ -315,38 +315,42 @@ activeLine = cur.text;
 long lineAge = Math.max(0L, elapsed - cur.timeMs);
 long lineDur = (activeIdx + 1 < CURRENT_LYRICS.size())
 ? Math.max(800L, CURRENT_LYRICS.get(activeIdx + 1).timeMs - cur.timeMs)
-: 3200L;
+: 3000L;
 lineProgress = MathHelper.clamp(lineAge / (float) lineDur, 0.0f, 1.0f);
 if (activeIdx + 1 < CURRENT_LYRICS.size()) {
 nextLine = CURRENT_LYRICS.get(activeIdx + 1).text;
 }
 }
-// Плавное проявление (fade-in) и плавное растворение (fade-out) строки куплета
+if (pinnedAnchorPos == null || activeIdx != pinnedLyricIndex || !lastFetchedTrackKey.equals(pinnedTrackKey) || pinnedAnchorPos.squaredDistanceTo(cameraPos) > 100.0) {
+pinnedLyricIndex = activeIdx;
+pinnedTrackKey = lastFetchedTrackKey;
+Vec3d look = client.player.getRotationVec(tickDelta).normalize();
+pinnedAnchorPos = cameraPos.add(look.multiply(3.0)).add(0.0, 0.25, 0.0);
+}
 float alphaF;
-if (lineProgress < 0.16f) alphaF = lineProgress / 0.16f;
-else if (lineProgress > 0.82f) alphaF = (1.0f - lineProgress) / 0.18f;
-else alphaF = 1.0f;
-int alpha = MathHelper.clamp((int) (alphaF * 255.0f), 8, 255);
-if (alpha <= 10) return;
-// Позиция в 3D-мире строго впереди игрока (на 3.6 блока вперёд по направлению взгляда)
-Vec3d look = client.player.getRotationVec(tickDelta);
-Vec3d horizLook = new Vec3d(look.x, 0.0, look.z);
-if (horizLook.lengthSquared() < 0.001) horizLook = new Vec3d(0.0, 0.0, 1.0);
-else horizLook = horizLook.normalize();
-float riseY = (lineProgress - 0.5f) * 0.28f;
-Vec3d worldPos = client.player.getEyePos()
-.add(horizLook.multiply(3.6))
-.add(0.0, 0.35 + riseY, 0.0);
+if (lineProgress < 0.20f) {
+float t = lineProgress / 0.20f;
+alphaF = t * t * (3.0f - 2.0f * t);
+} else if (lineProgress > 0.78f) {
+float t = (1.0f - lineProgress) / 0.22f;
+alphaF = t * t * (3.0f - 2.0f * t);
+} else {
+alphaF = 1.0f;
+}
+int alpha = MathHelper.clamp((int) (alphaF * 255.0f), 10, 255);
+if (alpha <= 12) return;
+float riseY = lineProgress * 0.42f;
+Vec3d worldPos = pinnedAnchorPos.add(0.0, riseY, 0.0);
 matrices.push();
 matrices.translate(worldPos.x - cameraPos.x, worldPos.y - cameraPos.y, worldPos.z - cameraPos.z);
 matrices.multiply(client.gameRenderer.getCamera().getRotation());
-matrices.scale(0.026f, -0.026f, 0.026f);
+matrices.scale(0.024f, -0.024f, 0.024f);
 Text mainTxt = SunFont.styled(activeLine);
 float tw = client.textRenderer.getWidth(mainTxt) * 0.5f;
 int col = (alpha << 24) | 0x00FFF59D;
 client.textRenderer.draw(mainTxt, -tw, 0.0f, col, true, matrices.peek().getPositionMatrix(), consumers, TextRenderer.TextLayerType.SEE_THROUGH, 0, 0xF000F0);
 if (!nextLine.isEmpty()) {
-int subA = MathHelper.clamp((int) (alphaF * 135.0f), 8, 135);
+int subA = MathHelper.clamp((int) (alphaF * 145.0f), 10, 145);
 Text subTxt = SunFont.styled(nextLine);
 float sw2 = client.textRenderer.getWidth(subTxt) * 0.5f;
 client.textRenderer.draw(subTxt, -sw2, 13.0f, (subA << 24) | 0x00B0B8C8, true, matrices.peek().getPositionMatrix(), consumers, TextRenderer.TextLayerType.SEE_THROUGH, 0, 0xF000F0);
