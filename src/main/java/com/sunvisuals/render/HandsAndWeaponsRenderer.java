@@ -105,8 +105,118 @@ public class HandsAndWeaponsRenderer {
 
         boolean isSword = item.isIn(ItemTags.SWORDS);
         boolean isMace = item.isOf(Items.MACE);
-        boolean customWeapon = (isSword && cfg.customSwordStyle >= 1 && cfg.customSwordStyle <= 22)
-                || (isMace && cfg.customMaceStyle >= 1 && cfg.customMaceStyle  {
+        boolean customWeapon = (isSword && cfg.customSwordStyle != 0) || (isMace && cfg.customMaceStyle != 0);
+
+        if (!customWeapon && !cfg.punchyHandsEnabled) {
+            return false;
+        }
+
+        matrices.push();
+
+        matrices.translate(
+                side * (0.56f + cfg.viewModelOffsetX),
+                -0.52f + equipProgress * -0.45f + cfg.viewModelOffsetY,
+                -0.72f + cfg.viewModelOffsetZ
+        );
+
+        if (cfg.handCameraSway) {
+            float velY = MathHelper.clamp((float) player.getVelocity().y * 0.08f, -0.06f, 0.06f);
+            matrices.translate(swayYaw * 0.004f, swayPitch * 0.004f - velY, 0.0f);
+            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(swayYaw * 0.9f));
+            matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(swayPitch * 0.8f));
+        }
+
+        if (cfg.punchyHandsEnabled) {
+            applyPunchySwingTransform(matrices, swingProgress, side, cfg);
+        } else {
+            float f = MathHelper.sin(swingProgress * swingProgress * MathHelper.PI);
+            float g = MathHelper.sin(MathHelper.sqrt(swingProgress) * MathHelper.PI);
+            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * (45.0f - f * 20.0f)));
+            matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(side * g * -20.0f));
+            matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(g * -80.0f));
+            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * -45.0f));
+        }
+
+        if (customWeapon) {
+            matrices.translate(0.0f, 0.14f, 0.0f);
+            matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-12.0f));
+            matrices.scale(0.85f, 0.85f, 0.85f);
+
+            if (isSword) {
+                render3DSwordModel(matrices, vertexConsumers, cfg.customSwordStyle);
+            } else {
+                render3DMaceModel(matrices, vertexConsumers, cfg.customMaceStyle);
+            }
+        } else {
+            renderer.renderItem(
+                    player,
+                    item,
+                    isMainHand ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND : ItemDisplayContext.FIRST_PERSON_LEFT_HAND,
+                    matrices,
+                    vertexConsumers,
+                    light
+            );
+        }
+
+        matrices.pop();
+        return true;
+    }
+
+    private static void renderPunchy3DArm(
+            AbstractClientPlayerEntity player,
+            float swingProgress,
+            float equipProgress,
+            Arm arm,
+            MatrixStack matrices,
+            VertexConsumerProvider consumers,
+            int light,
+            VisualConfig cfg
+    ) {
+        int side = (arm == Arm.RIGHT) ? 1 : -1;
+        matrices.push();
+
+        matrices.translate(
+                side * (0.60f + cfg.viewModelOffsetX),
+                -0.58f + equipProgress * -0.45f + cfg.viewModelOffsetY,
+                -0.76f + cfg.viewModelOffsetZ
+        );
+
+        if (cfg.handCameraSway) {
+            float velY = MathHelper.clamp((float) player.getVelocity().y * 0.08f, -0.06f, 0.06f);
+            matrices.translate(swayYaw * 0.0045f, swayPitch * 0.0045f - velY, 0.0f);
+            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(swayYaw));
+            matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(swayPitch));
+        }
+
+        applyPunchySwingTransform(matrices, swingProgress, side, cfg);
+
+        matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-62.0f));
+        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * 16.0f));
+
+        Identifier skinTex = player.getSkin().body().texturePath();
+        VertexConsumer skinVc = consumers.getBuffer(RenderLayers.entityTranslucent(skinTex));
+        Matrix4f mat = matrices.peek().getPositionMatrix();
+
+        float w = 0.115f;
+        float len = 0.62f;
+
+        drawSkinBox(skinVc, mat, -w, 0.0f, -w, w, len, w, 0.6875f, 0.3125f, 0.75f, 0.50f, light);
+
+        if (!cfg.punchyHideSleeve) {
+            float sw = w + 0.014f;
+            drawSkinBox(skinVc, mat, -sw, 0.0f, -sw, sw, len * 0.62f, sw, 0.6875f, 0.5625f, 0.75f, 0.75f, light);
+        }
+
+        matrices.pop();
+    }
+
+    private static void applyPunchySwingTransform(MatrixStack matrices, float swing, int side, VisualConfig cfg) {
+        float stiff = cfg.punchySpringStiffness;
+        float impact = MathHelper.sin(MathHelper.sqrt(swing) * MathHelper.PI);
+        float recoil = MathHelper.sin(swing * MathHelper.TAU) * 0.18f * stiff;
+
+        switch (cfg.swingAnimationMode) {
+            case 2 -> {
                 matrices.translate(-side * impact * 0.28f, -impact * 0.14f, -impact * 0.24f);
                 matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * (42.0f + impact * 35.0f)));
                 matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(side * (-28.0f - impact * 42.0f)));
@@ -115,7 +225,7 @@ public class HandsAndWeaponsRenderer {
             case 3 -> {
                 float spin = swing * 360.0f;
                 matrices.translate(0.0f, impact * 0.08f, -impact * 0.32f);
-matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * 38.0f));
+                matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * 38.0f));
 matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-65.0f - spin));
 }
 case 4 -> {
