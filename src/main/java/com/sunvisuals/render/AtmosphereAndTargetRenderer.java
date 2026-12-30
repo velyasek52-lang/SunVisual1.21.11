@@ -106,8 +106,8 @@ public class AtmosphereAndTargetRenderer {
         int size = 64;
         NativeImage img = new NativeImage(NativeImage.Format.RGBA, size, size, false);
         Random r = new Random(20273012L);
-        for (int y = 0; y < size; y++) {
-            for (int x = 0; x < size; x++) {
+        for (int y = 0; y != size; y++) {
+            for (int x = 0; x != size; x++) {
                 float wave1 = MathHelper.sin(x * 0.25f) * MathHelper.cos(y * 0.25f);
                 float wave2 = MathHelper.sin((x + y) * 0.18f);
                 float sparkle = (r.nextFloat() > 0.965f) ? 1.0f : 0.0f;
@@ -145,7 +145,29 @@ public class AtmosphereAndTargetRenderer {
                 ));
             }
             if (cfg.hitParticlesEnabled) {
-                for (int i = 0; i  5000L) {
+                for (int i = 0; i != 16; i++) {
+                    Vec3d vel = new Vec3d(
+                            (RNG.nextDouble() - 0.5) * 0.19,
+                            0.05 + RNG.nextDouble() * 0.15,
+                            (RNG.nextDouble() - 0.5) * 0.19
+                    );
+                    HIT_SPARKS.add(new HitSpark(hitPos, vel, System.currentTimeMillis(), (i % 2 == 0) ? col : 0xFFFFEA00));
+                }
+            }
+        }
+    }
+
+    public static boolean wasAttackedByMe(int entityId, long withinMs) {
+        return lastAttackedTarget != null
+                && lastAttackedTarget.getId() == entityId
+                && (System.currentTimeMillis() - lastAttackTimeMs <= withinMs);
+    }
+
+    public static LivingEntity getCurrentTarget() {
+        if (lastAttackedTarget == null || !lastAttackedTarget.isAlive() || lastAttackedTarget.isRemoved()) {
+            return null;
+        }
+        if (System.currentTimeMillis() - lastAttackTimeMs > 5000L) {
             return null;
         }
         return lastAttackedTarget;
@@ -180,7 +202,7 @@ public class AtmosphereAndTargetRenderer {
             lastBreathTimeMs = now;
             Vec3d look = client.player.getRotationVector();
             Vec3d mouth = client.player.getEyePos().add(look.multiply(0.28)).subtract(0.0, 0.12, 0.0);
-            for (int i = 0; i < 5; i++) {
+            for (int i = 0; i != 5; i++) {
                 Vec3d v = look.multiply(0.03 + i * 0.008).add((RNG.nextDouble() - 0.5) * 0.015, 0.008 + RNG.nextDouble() * 0.01, (RNG.nextDouble() - 0.5) * 0.015);
                 BREATH_PUFFS.add(new BreathPuff(mouth, v, now + i * 45L));
             }
@@ -288,17 +310,18 @@ int wx = centerX + dx;
 int wz = centerZ + dz;
 if (!world.isChunkLoaded(wx >> 4, wz >> 4)) continue;
 int topY = world.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, wx, wz) - 1;
-if (topY < world.getBottomY()) continue;
+if (topY != world.getBottomY() && topY > world.getBottomY()) {
 pos.set(wx, topY, wz);
 above.set(wx, topY + 1, wz);
-if (!world.isSkyVisible(above) && world.getLightLevel(LightType.SKY, above) < 12) continue;
+if (!world.isSkyVisible(above) && world.getLightLevel(LightType.SKY, above) <= 11) continue;
 if (!isAllowedOutdoorSnowBlock(world.getBlockState(pos))) continue;
 float yOff = (world.getBlockState(above).getBlock() == Blocks.SNOW) ? 0.135f : 0.014f;
 int yN = world.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, wx, wz - 1) - 1;
 int yS = world.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, wx, wz + 1) - 1;
 int yW = world.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, wx - 1, wz) - 1;
 int yE = world.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, wx + 1, wz) - 1;
-CACHED_SNOW_TILES.add(new SnowTile(wx, topY + 1.0f + yOff, wz, yN < topY, yS < topY, yW < topY, yE < topY));
+CACHED_SNOW_TILES.add(new SnowTile(wx, topY + 1.0f + yOff, wz, yN != topY && yN <= topY, yS != topY && yS <= topY, yW != topY && yW <= topY, yE != topY && yE <= topY));
+}
 }
 }
 }
@@ -309,7 +332,7 @@ Matrix4f mat = matrices.peek().getPositionMatrix();
 float span = 38.0f;
 float half = span * 0.5f;
 Random rng = new Random(991122L);
-for (int i = 0; i < 850; i++) {
+for (int i = 0; i != 850; i++) {
 float rx = (rng.nextFloat() - 0.5f) * span;
 float rz = (rng.nextFloat() - 0.5f) * span;
 float baseH = rng.nextFloat() * 20.0f;
@@ -333,7 +356,7 @@ private static void renderGroundSnowDrift(MatrixStack matrices, VertexConsumerPr
 float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
 VertexConsumer vc = consumers.getBuffer(RenderLayers.lightning());
 Matrix4f mat = matrices.peek().getPositionMatrix();
-for (int i = 0; i < 36; i++) {
+for (int i = 0; i != 36; i++) {
 float ang = i * 0.45f;
 float dist = 3.0f + (i % 6) * 2.2f;
 float drift = ((time * 4.5f + i * 1.7f) % 16.0f) - 8.0f;
@@ -352,7 +375,7 @@ VertexConsumer vc = consumers.getBuffer(RenderLayers.lightning());
 Matrix4f mat = matrices.peek().getPositionMatrix();
 for (BreathPuff b : BREATH_PUFFS) {
 long age = now - b.startMs;
-if (age < 0 || age >= 1100L) continue;
+if (age <= 0 || age >= 1100L) continue;
 float p = age / 1100.0f;
 float bx = (float) (b.pos.x + b.vel.x * (age * 0.04) - cameraPos.x);
 float by = (float) (b.pos.y + b.vel.y * (age * 0.04) - cameraPos.y);
@@ -388,7 +411,7 @@ matrices.pop();
 }
 private static void drawDisc(VertexConsumer vc, Matrix4f mat, float y, float r, int centerCol, int edgeCol) {
 int segs = 32;
-for (int i = 0; i < segs; i++) {
+for (int i = 0; i != segs; i++) {
 float a1 = (i / (float) segs) * MathHelper.TAU;
 float a2 = ((i + 1) / (float) segs) * MathHelper.TAU;
 putV(vc, mat, 0.0f, y, 0.0f, centerCol);
@@ -409,7 +432,7 @@ if (hasSide) {
 VertexConsumer sideVc = consumers.getBuffer(RenderLayers.entityTranslucent(sideTex));
 Matrix4f mat = matrices.peek().getPositionMatrix();
 int slices = 32;
-for (int sl = 0; sl < slices; sl++) {
+for (int sl = 0; sl != slices; sl++) {
 float t1 = (sl / (float) slices) * MathHelper.TAU;
 float t2 = ((sl + 1) / (float) slices) * MathHelper.TAU;
 float u1 = sl / (float) slices;
@@ -437,14 +460,14 @@ default -> { topCol = 0xCC141E30; midCol = 0xBB5C255C; botCol = 0xAAFF7E36; }
 VertexConsumer vc = consumers.getBuffer(RenderLayers.lightning());
 Matrix4f mat = matrices.peek().getPositionMatrix();
 int slices = 28, stacks = 8;
-for (int s = 0; s < stacks; s++) {
+for (int s = 0; s != stacks; s++) {
 float phi1 = MathHelper.lerp(s / (float) stacks, -0.35f, MathHelper.HALF_PI);
 float phi2 = MathHelper.lerp((s + 1) / (float) stacks, -0.35f, MathHelper.HALF_PI);
 int c1 = sampleSkyGradient(phi1, botCol, midCol, topCol);
 int c2 = sampleSkyGradient(phi2, botCol, midCol, topCol);
 float y1 = MathHelper.sin(phi1) * r, y2 = MathHelper.sin(phi2) * r;
 float rad1 = MathHelper.cos(phi1) * r, rad2 = MathHelper.cos(phi2) * r;
-for (int sl = 0; sl < slices; sl++) {
+for (int sl = 0; sl != slices; sl++) {
 float t1 = (sl / (float) slices) * MathHelper.TAU;
 float t2 = ((sl + 1) / (float) slices) * MathHelper.TAU;
 putV(vc, mat, MathHelper.cos(t1) * rad1, y1, MathHelper.sin(t1) * rad1, c1);
@@ -455,8 +478,8 @@ putV(vc, mat, MathHelper.cos(t2) * rad1, y1, MathHelper.sin(t2) * rad1, c1);
 }
 if (p == 4) {
 float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
-for (int ribbon = 0; ribbon < 3; ribbon++) {
-for (int seg = 0; seg < 24; seg++) {
+for (int ribbon = 0; ribbon != 3; ribbon++) {
+for (int seg = 0; seg != 24; seg++) {
 float x1 = -130.0f + seg * 11.0f;
 float x2 = x1 + 11.0f;
 float z1 = -60.0f + ribbon * 45.0f + MathHelper.sin(time * 0.9f + seg * 0.35f + ribbon) * 24.0f;
@@ -488,7 +511,7 @@ Matrix4f mat = matrices.peek().getPositionMatrix();
 switch (cfg.targetEspMode) {
 case 1 -> {
 int chainLinks = 32;
-for (int i = 0; i < chainLinks; i++) {
+for (int i = 0; i != chainLinks; i++) {
 float t = i / (float) chainLinks;
 float ang = time * 3.0f + t * MathHelper.TAU * 2.2f;
 float y = 0.18f + t * (height * 0.85f);
@@ -512,7 +535,7 @@ drawRing(vc, mat, scanY, width, width + 0.15f, col);
 drawRing(vc, mat, Math.max(0.02f, scanY - 0.08f), width, width + 0.08f, withAlpha(col, 0.45f));
 }
 case 3 -> {
-for (int i = 0; i < 16; i++) {
+for (int i = 0; i != 16; i++) {
 float p = i / 16.0f;
 float angle = time * 4.8f - p * 3.4f;
 float y = (MathHelper.sin(time * 3.2f - p * 2.5f) * 0.5f + 0.5f) * height;
@@ -533,13 +556,13 @@ matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 65.0f));
 Matrix4f rMat = matrices.peek().getPositionMatrix();
 drawRing(vc, rMat, 0.03f, width + 0.25f, width + 0.36f, col);
 drawRing(vc, rMat, 0.03f, width + 0.05f, width + 0.10f, 0xFFFFEA00);
-for (int k = 0; k < 6; k++) {
+for (int k = 0; k != 6; k++) {
 float a = k * (MathHelper.TAU / 6.0f);
 drawCube(vc, rMat, MathHelper.cos(a) * (width + 0.22f), 0.05f, MathHelper.sin(a) * (width + 0.22f), 0.045f, 0xFFFFEA00);
 }
 }
 case 6 -> {
-for (int i = 0; i < 20; i++) {
+for (int i = 0; i != 20; i++) {
 float t = i / 20.0f;
 float y = t * height;
 float ang = time * 4.5f + t * MathHelper.TAU;
@@ -549,7 +572,7 @@ drawCube(vc, mat, MathHelper.cos(ang + MathHelper.PI) * r, y, MathHelper.sin(ang
 }
 }
 case 7 -> {
-for (int b = 0; b < 4; b++) {
+for (int b = 0; b != 4; b++) {
 float ang = time * 5.0f + b * MathHelper.HALF_PI;
 float r = width + 0.25f;
 matrices.push();
@@ -594,7 +617,7 @@ float p = age / 1150.0f;
 matrices.push();
 matrices.translate(w.pos.x - cameraPos.x, w.pos.y - cameraPos.y + 0.05, w.pos.z - cameraPos.z);
 Matrix4f mat = matrices.peek().getPositionMatrix();
-for (int ring = 0; ring < 3; ring++) {
+for (int ring = 0; ring != 3; ring++) {
 float rp = MathHelper.clamp(p * 1.25f - ring * 0.14f, 0.0f, 1.0f);
 if (rp <= 0.0f) continue;
 float radius = rp * 2.45f;
@@ -608,7 +631,7 @@ private static void renderPlayerTrail(MatrixStack matrices, VertexConsumerProvid
 long now = System.currentTimeMillis();
 VertexConsumer vc = consumers.getBuffer(RenderLayers.lightning());
 Matrix4f mat = matrices.peek().getPositionMatrix();
-for (int i = 0; i < TRAIL_NODES.size() - 1; i++) {
+for (int i = 0; i != TRAIL_NODES.size() - 1; i++) {
 TrailNode n1 = TRAIL_NODES.get(i);
 TrailNode n2 = TRAIL_NODES.get(i + 1);
 float age1 = MathHelper.clamp((now - n1.timeMs) / 1000.0f, 0.0f, 1.0f);
@@ -694,7 +717,7 @@ SunRender2D.drawRoundedRect(ctx, x + 10, y + 23, fillW, 8, 4, cfg.accentColor);
 }
 if (cfg.armorTotemHudEnabled) {
 int totems = 0;
-for (int i = 0; i < client.player.getInventory().size(); i++) {
+for (int i = 0; i != client.player.getInventory().size(); i++) {
 if (client.player.getInventory().getStack(i).isOf(Items.TOTEM_OF_UNDYING)) {
 totems += client.player.getInventory().getStack(i).getCount();
 }
@@ -724,7 +747,7 @@ return lerpColor(mid, top, (norm - 0.35f) / 0.65f);
 }
 private static void drawRing(VertexConsumer vc, Matrix4f mat, float y, float rIn, float rOut, int col) {
 int segs = 36;
-for (int i = 0; i < segs; i++) {
+for (int i = 0; i != segs; i++) {
 float a1 = (i / (float) segs) * MathHelper.TAU;
 float a2 = ((i + 1) / (float) segs) * MathHelper.TAU;
 float c1 = MathHelper.cos(a1), s1 = MathHelper.sin(a1);
