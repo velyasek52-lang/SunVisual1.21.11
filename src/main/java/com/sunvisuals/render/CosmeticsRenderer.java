@@ -123,8 +123,6 @@ public class CosmeticsRenderer {
     ) {
         float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
         float bodyHeightOffset = sneaking ? -0.24f : 0.0f;
-        // При нажатии Shift тело наклоняется вперёд (+28°), поэтому поворачиваем точку спины на +28° и сдвигаем назад (-0.18f),
-        // чтобы плащ и крылья НИКОГДА не вылезали вперёд из груди!
         float bodyLeanPitch = sneaking ? 28.0f : 0.0f;
         float backZ = sneaking ? -0.18f : -0.145f;
 
@@ -166,25 +164,22 @@ public class CosmeticsRenderer {
         }
     }
 
-    /**
-     * Живой маскот ИИ (Claude, ChatGPT, DeepSeek, Gemini) в ПРАВОМ НИЖНЕМ УГЛУ экрана (HUD) — всегда чётко виден поверх плашки!
-     */
     public static void renderCornerAiPetHud(DrawContext ctx, MinecraftClient client) {
         int petId = VisualConfig.INSTANCE.selectedPet;
         if (petId < 1 || petId > 4 || client == null) return;
 
         int sw = ctx.getScaledWindowWidth();
         int sh = ctx.getScaledWindowHeight();
-        int boxW = 54;
-        int boxH = 54;
+        int boxW = 72;
+        int boxH = 72;
 
-        int boxX = (VisualConfig.INSTANCE.cornerPetX >= 0) ? VisualConfig.INSTANCE.cornerPetX : (sw - boxW - 12);
-        int boxY = (VisualConfig.INSTANCE.cornerPetY >= 0) ? VisualConfig.INSTANCE.cornerPetY : (sh - boxH - 12);
+        int boxX = (VisualConfig.INSTANCE.cornerPetX >= 0) ? VisualConfig.INSTANCE.cornerPetX : (sw - boxW - 14);
+        int boxY = (VisualConfig.INSTANCE.cornerPetY >= 0) ? VisualConfig.INSTANCE.cornerPetY : (sh - boxH - 14);
 
-        SunRender2D.drawGlassPanel(ctx, boxX, boxY, boxW, boxH, 12, 0xD80B0D14);
+        SunRender2D.drawGlassPanel(ctx, boxX, boxY, boxW, boxH, 14, 0xD80B0D14);
 
         float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
-        SunAiMascots.drawMascot(ctx, petId, boxX + boxW / 2.0f, boxY + 21.0f, 24.0f, time);
+        SunAiMascots.drawMascot(ctx, petId, boxX + boxW / 2.0f, boxY + 28.0f, 38.0f, time);
 
         String shortName = switch (petId) {
             case 1 -> "ChatGPT";
@@ -192,7 +187,7 @@ public class CosmeticsRenderer {
             case 3 -> "DeepSeek";
             default -> "Gemini";
         };
-        SunFont.drawScaledText(ctx, client, shortName, boxX + boxW / 2, boxY + boxH - 11, 0.68f, 0xFFFFD54F, true);
+        SunFont.drawScaledText(ctx, client, shortName, boxX + boxW / 2, boxY + boxH - 13, 0.78f, 0xFFFFD54F, true);
     }
 
     public static void renderCardPreview(MatrixStack matrices, VertexConsumerProvider consumers, int subTab, int styleIndex) {
@@ -205,16 +200,17 @@ public class CosmeticsRenderer {
             return;
         }
 
-float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
-matrices.push();
-matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 45.0f));
-switch (subTab) {
-case 0 -> {
-matrices.scale(0.85f, 0.85f, 0.85f);
-renderWingsModel(matrices, consumers, styleIndex, time, false, 0.0f);
-}
-case 1 -> {
-matrices.translate(0.0f, -0.55f, 0.0f);
+        float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
+        matrices.push();
+        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 45.0f));
+
+        switch (subTab) {
+            case 0 -> {
+                matrices.scale(0.85f, 0.85f, 0.85f);
+                renderWingsModel(matrices, consumers, styleIndex, time, false, 0.0f);
+            }
+            case 1 -> {
+                matrices.translate(0.0f, -0.55f, 0.0f);
 matrices.scale(1.5f, 1.5f, 1.5f);
 renderHaloModel(matrices, consumers, styleIndex, time);
 }
@@ -388,7 +384,6 @@ int segments = 8;
 Vector3f[] nodes = new Vector3f[segments + 1];
 float segLen = 0.135f;
 float baseAngle = flying ? 1.15f : (sneaking ? 0.28f : MathHelper.clamp(0.14f + speed * 1.6f, 0.14f, 0.85f));
-// Начинаем плащ строго сзади плеч (z = -0.02f), чтобы при Shift он не вылезал вперёд
 nodes[0] = new Vector3f(0.0f, 0.03f, -0.02f);
 for (int i = 1; i <= segments; i++) {
 float factor = i / (float) segments;
