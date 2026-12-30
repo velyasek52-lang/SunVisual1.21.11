@@ -4,6 +4,7 @@ import com.sunvisuals.SunMediaTracker;
 import com.sunvisuals.SunRender2D;
 import com.sunvisuals.render.AtmosphereAndTargetRenderer;
 import com.sunvisuals.render.CosmeticsRenderer;
+import com.sunvisuals.render.PvpHelpersRenderer;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.hud.InGameHud;
@@ -20,6 +21,7 @@ public class InGameHudMixin {
         MinecraftClient client = MinecraftClient.getInstance();
         SunMediaTracker.renderDynamicIsland(ctx, client);
         AtmosphereAndTargetRenderer.renderHuds(ctx, client);
+        PvpHelpersRenderer.renderAll(ctx, client);
         CosmeticsRenderer.renderCornerAiPetHud(ctx, client);
         SunRender2D.renderGuiShatter(ctx, 0.016f);
     }
