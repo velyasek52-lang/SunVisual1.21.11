@@ -8,14 +8,12 @@ import com.sunvisuals.render.KillEffectsRenderer;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.MathHelper;
-import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.lwjgl.glfw.GLFW;
 
@@ -139,7 +137,6 @@ public class CsGuiScreen extends Screen {
         VisualConfig cfg = VisualConfig.INSTANCE;
         SunRender2D.drawGlassPanel(ctx, winX, winY, winW, winH, 16, 0xEC0A0C12);
 
-        // Пушистый снежок (сугроб с сосульками) сверху на корпусе ClickGUI
         if (cfg.guiSnowEnabled) {
             SunRender2D.drawRoundedRect(ctx, winX + 6, winY - 4, winW - 12, 7, 4, 0xF2F4F9FF);
             SunRender2D.drawRoundedRect(ctx, winX + 18, winY - 6, winW - 36, 5, 3, 0xFFFFFFFF);
@@ -154,7 +151,6 @@ public class CsGuiScreen extends Screen {
             }
         }
 
-        // Падающие снежинки внутри ClickGUI
         if (cfg.guiSnowEnabled) {
             float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
             for (int i = 0; i != 38; i++) {
@@ -224,10 +220,10 @@ public class CsGuiScreen extends Screen {
                 "Шейдер-свечение: " + (cfg.targetEspShaderGlow ? "ВКЛ" : "ВЫКЛ"), cfg.targetEspShaderGlow ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
         y += 80;
 
-// Легитные PvP-индикаторы (Кольцо крита, Таймеры зелий, Прочность брони)
-drawModuleCard(ctx, contentX + 4, y, contentW - 8, 52, "PvP Индикаторы (Крит / Таймеры / Броня)",
-cfg.critCrosshairEnabled || cfg.potionTimersHudEnabled || cfg.armorDurabilityHudEnabled, cfg.accentColor);
-int thirdW = (contentW - 36) / 3;
+        drawModuleCard(ctx, contentX + 4, y, contentW - 8, 52, "PvP Индикаторы (Крит / Таймеры / Броня)",
+                cfg.critCrosshairEnabled || cfg.potionTimersHudEnabled || cfg.armorDurabilityHudEnabled, cfg.accentColor);
+        int thirdW = (contentW - 36) / 3;
+Используйте код с осторожностью.
 drawPillButton(ctx, mx, my, contentX + 14, y + 27, thirdW, 18, "Крит: " + (cfg.critCrosshairEnabled ? "ВКЛ" : "ВЫКЛ"),
 cfg.critCrosshairEnabled ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
 drawPillButton(ctx, mx, my, contentX + 18 + thirdW, y + 27, thirdW, 18, "Зелья: " + (cfg.potionTimersHudEnabled ? "ВКЛ" : "ВЫКЛ"),
@@ -446,7 +442,6 @@ int halfW = (contentW - 34) / 2;
 if (isHov(mx, my, contentX + 14, y + 48, halfW, 17)) { cfg.targetFilter = (cfg.targetFilter + 1) % 3; VisualConfig.save(); return true; }
 if (isHov(mx, my, contentX + 18 + halfW, y + 48, halfW, 17)) { cfg.targetEspShaderGlow = !cfg.targetEspShaderGlow; VisualConfig.save(); return true; }
 y += 80;
-// PvP Индикаторы
 int thirdW = (contentW - 36) / 3;
 if (isHov(mx, my, contentX + contentW - 44, y + 6, 30, 14)) {
 boolean next = !(cfg.critCrosshairEnabled || cfg.potionTimersHudEnabled || cfg.armorDurabilityHudEnabled);
@@ -730,5 +725,4 @@ int g = Math.min(255, ((argb >>> 8) & 0xFF) + add);
 int b = Math.min(255, (argb & 0xFF) + add);
 return (a << 24) | (r << 16) | (g << 8) | b;
 }
-@Override
 }
