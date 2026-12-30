@@ -302,7 +302,6 @@ CACHED_SNOW_TILES.add(new SnowTile(wx, topY + 1.0f + yOff, wz, yN < topY, yS < t
 }
 }
 }
-// Густая метель на все 360° (850 снежинок и диагональных снежных шлейфов без пустых зон!)
 private static void renderDenseBlizzard(MatrixStack matrices, VertexConsumerProvider consumers) {
 float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
 VertexConsumer vc = consumers.getBuffer(RenderLayers.lightning());
