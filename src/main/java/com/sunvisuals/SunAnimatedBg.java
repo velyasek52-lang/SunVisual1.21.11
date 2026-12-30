@@ -114,7 +114,6 @@ public class SunAnimatedBg {
                     Identifier frameTexId = Identifier.of("sunvisuals", "gif_bg_frame_" + i);
                     final int frameIdx = i;
                     NativeImageBackedTexture dynTex = new NativeImageBackedTexture(() -> "gif_bg_" + frameIdx, ni);
-                                       dynTex.setFilter(true, false);
                     client.getTextureManager().registerTexture(frameTexId, dynTex);
 
                     FRAME_IDS.add(frameTexId);
