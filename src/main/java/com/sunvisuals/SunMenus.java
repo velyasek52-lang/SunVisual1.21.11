@@ -146,7 +146,7 @@ public class SunMenus {
     public static class SunMainMenuScreen extends Screen {
         private long openTimeMs = System.currentTimeMillis();
 
-        private static final String MAIN_BUTTONS = {
+                private static final String[] MAIN_BUTTONS = {
                 "Одиночная игра",
                 "Сетевая игра",
                 "Визуалы"
