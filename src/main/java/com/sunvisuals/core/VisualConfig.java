@@ -23,6 +23,9 @@ public class VisualConfig {
 
     // Общие настройки UI и PS5-меню
     public boolean ps5MenusEnabled = true;
+        public boolean customMainMenuEnabled = true;
+    public boolean clockScreenEnabled = true;
+    public boolean smoothWorldLoadingEnabled = true;
     public String customAccountName = "";
     public int accentColor = 0xFF00E5FF;
     public boolean guiSnowEnabled = true;
