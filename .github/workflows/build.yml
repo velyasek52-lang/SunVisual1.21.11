@@ -20,6 +20,11 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Download JetBrains Mono Font
+        run: |
+          mkdir -p src/main/resources/assets/sunvisuals/font
+          curl -fL "https://githubusercontent.com" -o src/main/resources/assets/sunvisuals/font/custom.ttf
+
       - name: Build with Gradle
         run: chmod +x gradlew && ./gradlew build --no-daemon
 
