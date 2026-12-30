@@ -1,7 +1,6 @@
 package com.sunvisuals.mixin;
 
 import com.sunvisuals.SunMediaTracker;
-import com.sunvisuals.SunRender2D;
 import com.sunvisuals.render.AtmosphereAndTargetRenderer;
 import com.sunvisuals.render.CosmeticsRenderer;
 import com.sunvisuals.render.PvpHelpersRenderer;
@@ -23,6 +22,5 @@ public class InGameHudMixin {
         AtmosphereAndTargetRenderer.renderHuds(ctx, client);
         PvpHelpersRenderer.renderAll(ctx, client);
         CosmeticsRenderer.renderCornerAiPetHud(ctx, client);
-        SunRender2D.renderGuiShatter(ctx, 0.016f);
     }
 }
