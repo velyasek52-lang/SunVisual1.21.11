@@ -96,14 +96,26 @@ public class SunAnimatedBg {
                     NativeImage ni = new NativeImage(NativeImage.Format.RGBA, gifWidth, gifHeight, false);
                     for (int y = 0; y < gifHeight; y++) {
                         for (int x = 0; x < gifWidth; x++) {
-                            int argb = master.getRGB(x, y);
-                            ni.setColorArgb(x, y, argb);
+                            int c = master.getRGB(x, y);
+                            if (x > 0 && x < gifWidth - 1 && y > 0 && y < gifHeight - 1) {
+                                int cL = master.getRGB(x - 1, y);
+                                int cR = master.getRGB(x + 1, y);
+                                int cU = master.getRGB(x, y - 1);
+                                int cD = master.getRGB(x, y + 1);
+                                int r = (((c >> 16) & 0xFF) * 4 + ((cL >> 16) & 0xFF) + ((cR >> 16) & 0xFF) + ((cU >> 16) & 0xFF) + ((cD >> 16) & 0xFF)) >> 3;
+                                int g = (((c >> 8) & 0xFF) * 4 + ((cL >> 8) & 0xFF) + ((cR >> 8) & 0xFF) + ((cU >> 8) & 0xFF) + ((cD >> 8) & 0xFF)) >> 3;
+                                int b = ((c & 0xFF) * 4 + (cL & 0xFF) + (cR & 0xFF) + (cU & 0xFF) + (cD & 0xFF)) >> 3;
+                                c = (0xFF << 24) | (r << 16) | (g << 8) | b;
+                            }
+                            ni.setColorArgb(x, y, c);
                         }
                     }
 
                     Identifier frameTexId = Identifier.of("sunvisuals", "gif_bg_frame_" + i);
                     final int frameIdx = i;
-                    client.getTextureManager().registerTexture(frameTexId, new NativeImageBackedTexture(() -> "gif_bg_" + frameIdx, ni));
+                    NativeImageBackedTexture dynTex = new NativeImageBackedTexture(() -> "gif_bg_" + frameIdx, ni);
+                    dynTex.setFilter(true, false);
+                    client.getTextureManager().registerTexture(frameTexId, dynTex);
 
                     FRAME_IDS.add(frameTexId);
                     FRAME_DELAYS_MS.add(delayMs);
@@ -123,21 +135,12 @@ public class SunAnimatedBg {
         }
     }
 
-    public static boolean isAvailable() {
-        ensureLoaded();
-        return loadedReady;
-    }
-
-    /**
-     * Рисует текущий кадр анимированного GIF на весь экран (с сохранением пропорций / cover).
-     */
     public static void render(DrawContext ctx, int screenW, int screenH, int alpha) {
         ensureLoaded();
         int a = MathHelper.clamp(alpha, 0, 255);
         if (a <= 2) return;
 
         if (!loadedReady) {
-            // Запасной глубокий тёмный фон с мягким свечением, если GIF ещё не загружен
             ctx.fillGradient(0, 0, screenW, screenH, (a << 24) | 0x090B10, (a << 24) | 0x131622);
             return;
         }
@@ -155,6 +158,6 @@ public class SunAnimatedBg {
 
         Identifier tex = FRAME_IDS.get(chosen);
         int tint = (a << 24) | 0x00FFFFFF;
-        ctx.drawTexture(RenderPipelines.GUI_TEXTURED, tex, 0, 0, 0.0f, 0.0f, screenW, screenH, screenW, screenH, tint);
+        ctx.drawTexture(RenderPipelines.GUI_TEXTURED, tex, 0, 0, 0.0f, 0.0f, screenW, screenH, gifWidth, gifHeight, gifWidth, gifHeight, tint);
     }
 }
