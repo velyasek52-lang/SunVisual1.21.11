@@ -245,7 +245,7 @@ String prefix = "SUNVISUALS • " + nick;
 String rightPart;
 int rightColor;
 if (isPlaying && !currentTitle.isEmpty()) {
-String shortTitle = currentTitle.replaceAll("\(.?\)|\[.?\]", "").trim();
+            String shortTitle = currentTitle.replaceAll("\\(.*?\\)|\\[.*?\\]", "").trim();
 if (shortTitle.isEmpty()) shortTitle = currentTitle;
 if (shortTitle.length() > 28) shortTitle = shortTitle.substring(0, 26) + "..";
 rightPart = shortTitle;
