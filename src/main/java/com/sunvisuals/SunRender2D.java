@@ -56,7 +56,7 @@ public class SunRender2D {
                 float angle = RNG.nextFloat() * 360.0f;
                 float spin = (RNG.nextFloat() - 0.5f) * 540.0f;
 
-                boolean accent = (RNG.nextFloat() < 0.22f);
+                boolean accent = (RNG.nextFloat() < 0.25f);
                 int col = accent ? ((0xE8 << 24) | (accentColor & 0x00FFFFFF)) : 0xE80F121A;
                 ACTIVE_SHARDS.add(new GuiShard(sx, sy, vx, vy, w, h, angle, spin, col));
             }
@@ -100,17 +100,10 @@ public class SunRender2D {
         }
     }
 
-    /**
-     * Гладкий стеклянный скруглённый прямоугольник с мягкой глубиной (без грубой обводки).
-     */
     public static void drawGlassPanel(DrawContext ctx, int x, int y, int w, int h, int radius, int bgColor) {
-        drawRoundedRect(ctx, x - 2, y - 2, w + 4, h + 4, radius + 2, 0x28000000);
         drawRoundedRect(ctx, x, y, w, h, radius, bgColor);
     }
 
-    /**
-     * Скруглённый iOS / Evolution-тумблер (как на 2-м фото).
-     */
     public static void drawSwitchToggle(DrawContext ctx, int x, int y, boolean enabled, int accentColor) {
         int w = 26;
         int h = 14;
