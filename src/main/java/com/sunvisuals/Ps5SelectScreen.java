@@ -111,7 +111,7 @@ public class Ps5SelectScreen extends Screen {
         String key = "srv_" + srv.address + "_" + idx;
         if (iconCache.containsKey(key)) return;
 
-        byte iconBytes = srv.getFavicon();
+                byte[] iconBytes = srv.getFavicon();
         if (iconBytes == null || iconBytes.length == 0) return;
 
         try (ByteArrayInputStream bais = new ByteArrayInputStream(iconBytes)) {
