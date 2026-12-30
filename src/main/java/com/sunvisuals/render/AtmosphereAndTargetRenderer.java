@@ -122,7 +122,6 @@ public class AtmosphereAndTargetRenderer {
             }
         }
         NativeImageBackedTexture tex = new NativeImageBackedTexture(() -> "real_snow_tex", img);
-                tex.setFilter(true, false);
         client.getTextureManager().registerTexture(REAL_SNOW_TEX, tex);
     }
 
