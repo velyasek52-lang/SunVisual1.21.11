@@ -653,7 +653,7 @@ VertexConsumer vc = consumers.getBuffer(RenderLayers.lightning());
 Matrix4f mat = matrices.peek().getPositionMatrix();
 Iterator sIt = HIT_SPARKS.iterator();
 while (sIt.hasNext()) {
-HitSpark s = sIt.next();
+            HitSpark s = (HitSpark) sIt.next();
 long age = now - s.startMs;
 if (age >= 650L) {
 sIt.remove();
@@ -667,7 +667,7 @@ drawCube(vc, mat, (float) sx, (float) sy, (float) sz, 0.048f * (1.0f - p * 0.5f)
 }
 Iterator dIt = DAMAGE_POPUPS.iterator();
 while (dIt.hasNext()) {
-DamagePopup d = dIt.next();
+            DamagePopup d = (DamagePopup) dIt.next();
 long age = now - d.startMs;
 if (age >= 950L) {
 dIt.remove();
