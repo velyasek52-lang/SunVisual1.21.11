@@ -649,7 +649,6 @@ return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
 @Override
 public boolean keyPressed(KeyInput input) {
 if (input.key() == GLFW.GLFW_KEY_RIGHT_SHIFT || input.key() == GLFW.GLFW_KEY_ESCAPE) {
-SunRender2D.triggerGuiShatter(winX, winY, winW, winH, VisualConfig.INSTANCE.accentColor);
 this.close();
 return true;
 }
@@ -732,5 +731,4 @@ int b = Math.min(255, (argb & 0xFF) + add);
 return (a << 24) | (r << 16) | (g << 8) | b;
 }
 @Override
-protected void appendNarrations(NarrationMessageBuilder builder) {}
 }
