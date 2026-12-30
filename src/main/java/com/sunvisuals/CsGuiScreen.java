@@ -29,8 +29,8 @@ public class CsGuiScreen extends Screen {
             "Configs"
     };
 
-    private static final String[] CAT_ICONS = {
-            "⚔", "◈", "☰", "✦", "◐", "❖"
+       private static final String[] CAT_ICONS = {
+            "×", "◈", "≡", "★", "●", "■"
     };
 
     private static final String[] COSMETIC_SUBTABS = {
