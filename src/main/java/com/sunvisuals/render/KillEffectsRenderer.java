@@ -1,10 +1,7 @@
 package com.sunvisuals.render;
 
-import com.sunvisuals.SunFont;
-import com.sunvisuals.SunRender2D;
 import com.sunvisuals.core.VisualConfig;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.render.RenderLayers;
@@ -44,17 +41,23 @@ public class KillEffectsRenderer {
             "13. Взрыв Кристаллов",
             "14. Звуковой Импульс",
             "15. Шахед",
-            "16. Захват Вардена"
+            "16. Захват Вардена",
+            "17. Новогодний Салют",
+            "18. Ледяной Склеп",
+            "19. Упряжка Санты",
+            "20. Взрыв Подарков",
+            "21. Снежный Буран",
+            "22. Ледяной Метеорит"
     };
 
     public static final String[] DEFAULT_PHRASES = {
+            "С Новым Годом, {name}! Короля не убить.",
             "Свет придаёт мне силу!",
-            "Короля не убить.",
-            "Солнце всегда сжигает тени.",
-            "Твой путь окончен под этим солнцем.",
+            "Замёрз насмерть от SunVisuals!",
+            "Мороз не щадит никого.",
             "Никаких шансов против SunVisuals.",
-            "Слишком медленно.",
-            "Возвращайся, когда станешь сильнее."
+            "Слишком медленно, {name}.",
+            "Возвращайся в следующем году!"
     };
 
     private static final Identifier WARDEN_TEX = Identifier.of("minecraft", "textures/entity/warden/warden.png");
@@ -69,10 +72,7 @@ public class KillEffectsRenderer {
 
     private static final List<ActiveKillEffect> ACTIVE_EFFECTS = new ArrayList<>();
     private static final Random RANDOM = new Random();
-
     private static int phraseCursor = 0;
-    private static String activeBannerPhrase = "";
-    private static long bannerExpireMs = 0L;
 
     public enum VictimModelType {
         PLAYER, ZOMBIE, SKELETON, CREEPER
@@ -90,9 +90,9 @@ public class KillEffectsRenderer {
 
         public ActiveKillEffect(Vec3d pos, int effectId, float yaw, Identifier entityTexture, VictimModelType modelType) {
             this.pos = pos;
-            this.effectId = MathHelper.clamp(effectId, 1, 16);
+            this.effectId = MathHelper.clamp(effectId, 1, 22);
             this.startTimeMs = System.currentTimeMillis();
-            this.durationMs = (this.effectId == 11 || this.effectId == 15 || this.effectId == 16) ? 3400L : 2300L;
+            this.durationMs = (this.effectId == 11 || this.effectId == 15 || this.effectId == 16 || this.effectId == 17) ? 3500L : 2500L;
             this.yaw = yaw;
             this.entityTexture = entityTexture;
             this.modelType = modelType;
@@ -150,13 +150,12 @@ public class KillEffectsRenderer {
             ACTIVE_EFFECTS.add(new ActiveKillEffect(pos, VisualConfig.INSTANCE.killEffectId, yaw, tex, type));
         }
 
-        // Фикс Kill Phrases: срабатывает по игрокам И по мобам (если включено в настройках)
-        if (VisualConfig.INSTANCE.killPhrasesEnabled && (isPlayer || VisualConfig.INSTANCE.killPhrasesMobs)) {
-            triggerPhrase(victim.getName().getString());
+        if (VisualConfig.INSTANCE.killPhrasesEnabled && VisualConfig.INSTANCE.killPhrasesSendToChat && (isPlayer || VisualConfig.INSTANCE.killPhrasesMobs)) {
+            triggerPhraseToChat(victim.getName().getString());
         }
     }
 
-    public static void triggerPhrase(String victimName) {
+    public static void triggerPhraseToChat(String victimName) {
         VisualConfig cfg = VisualConfig.INSTANCE;
         String phrase;
         if (cfg.selectedPhraseIndex == -1 && cfg.customKillPhrase != null && !cfg.customKillPhrase.isBlank()) {
@@ -169,33 +168,10 @@ public class KillEffectsRenderer {
         }
 
         phrase = phrase.replace("{name}", victimName);
-        activeBannerPhrase = phrase;
-        bannerExpireMs = System.currentTimeMillis() + 3600L;
-
         MinecraftClient client = MinecraftClient.getInstance();
-        if (cfg.killPhrasesSendToChat && client != null && client.getNetworkHandler() != null) {
+        if (client != null && client.getNetworkHandler() != null) {
             client.getNetworkHandler().sendChatMessage(phrase);
         }
-    }
-
-    public static void renderPhraseHud(DrawContext ctx, MinecraftClient client) {
-        if (!VisualConfig.INSTANCE.killPhrasesEnabled || System.currentTimeMillis() > bannerExpireMs || activeBannerPhrase.isEmpty()) {
-            return;
-        }
-        float left = (bannerExpireMs - System.currentTimeMillis()) / 3600.0f;
-        float alpha = left < 0.2f ? (left / 0.2f) : (left > 0.9f ? (1.0f - left) / 0.1f : 1.0f);
-        int a = MathHelper.clamp((int) (alpha * 255.0f), 0, 255);
-        if (a <= 4) return;
-
-        int sw = ctx.getScaledWindowWidth();
-        int sh = ctx.getScaledWindowHeight();
-        int tw = SunFont.getWidth(client, activeBannerPhrase);
-        int boxW = tw + 28;
-        int x = (sw - boxW) / 2;
-        int y = sh / 2 + 36;
-
-        SunRender2D.drawGlassPanel(ctx, x, y, boxW, 20, 7, (Math.min(a, 200) << 24) | 0x0B0E17);
-        SunFont.drawText(ctx, client, activeBannerPhrase, x + 14, y + 6, (a << 24) | 0xFFFFE082);
     }
 
     public static void renderWorld(MatrixStack matrices, VertexConsumerProvider consumers, Vec3d cameraPos) {
@@ -225,116 +201,361 @@ public class KillEffectsRenderer {
         Identifier skin = (client != null && client.player != null)
                 ? client.player.getSkin().body().texturePath()
                 : DefaultSkinHelper.getSteve().body().texturePath();
-renderSingleEffect(matrices, consumers, MathHelper.clamp(effectId, 1, 16), cycleProgress, 0.0f, skin, VictimModelType.PLAYER, true, null);
-}
-private static VertexConsumer getGlowBuffer(VertexConsumerProvider consumers) {
-return VisualConfig.INSTANCE.killEffectShaderGlow
-? consumers.getBuffer(RenderLayers.lightning())
-: consumers.getBuffer(RenderLayers.debugQuads());
-}
-public static void renderSingleEffect(MatrixStack matrices, VertexConsumerProvider consumers, int id, float progress, float yaw, Identifier tex, VictimModelType modelType, boolean isGuiPreview, ActiveKillEffect worldEffect) {
-float scale = VisualConfig.INSTANCE.killEffectScale;
-matrices.push();
-matrices.scale(scale, scale, scale);
-switch (id) {
-case 1 -> { // 1. Удар Молнии
-renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, 0.0f, false, progress < 0.75f ? 1.0f : (1.0f - (progress - 0.75f) / 0.25f));
-renderLightning(matrices, consumers, progress, 0xFFFFD600);
-}
-case 2 -> { // 2. Вознесение Души
-renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, progress * 1.9f, 0.0f, false, 1.0f - progress);
+        renderSingleEffect(matrices, consumers, MathHelper.clamp(effectId, 1, 22), cycleProgress, 0.0f, skin, VictimModelType.PLAYER, true, null);
+    }
+
+    private static VertexConsumer getGlowBuffer(VertexConsumerProvider consumers) {
+        return VisualConfig.INSTANCE.killEffectShaderGlow
+                ? consumers.getBuffer(RenderLayers.lightning())
+                : consumers.getBuffer(RenderLayers.debugQuads());
+    }
+
+    public static void renderSingleEffect(MatrixStack matrices, VertexConsumerProvider consumers, int id, float progress, float yaw, Identifier tex, VictimModelType modelType, boolean isGuiPreview, ActiveKillEffect worldEffect) {
+        float scale = VisualConfig.INSTANCE.killEffectScale;
+
+        matrices.push();
+        matrices.scale(scale, scale, scale);
+
+        switch (id) {
+            case 1 -> {
+                renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, 0.0f, false, false, 0.0f, progress < 0.75f ? 1.0f : (1.0f - (progress - 0.75f) / 0.25f));
+                renderLightning(matrices, consumers, progress, 0xFFFFD600);
+            }
+            case 2 -> {
+renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, progress * 1.9f, 0.0f, false, false, 0.0f, 1.0f - progress);
 renderSoulAscension(matrices, consumers, progress, 0xFF00E676);
 }
-case 3 -> { // 3. Чёрная Дыра
-renderRealEntityDummy(matrices, consumers, tex, modelType, yaw + progress * 360.0f, progress * 0.6f, 0.0f, false, 1.0f - progress);
+case 3 -> {
+renderRealEntityDummy(matrices, consumers, tex, modelType, yaw + progress * 360.0f, progress * 0.6f, 0.0f, false, false, 0.0f, 1.0f - progress);
 renderBlackHole(matrices, consumers, progress);
 }
-case 4 -> { // 4. Смерч Вихря
-renderRealEntityDummy(matrices, consumers, tex, modelType, yaw + progress * 540.0f, progress * 1.5f, 0.0f, false, 1.0f - progress);
+case 4 -> {
+renderRealEntityDummy(matrices, consumers, tex, modelType, yaw + progress * 540.0f, progress * 1.5f, 0.0f, false, false, 0.0f, 1.0f - progress);
 renderTornado(matrices, consumers, progress, 0xFFB0BEC5);
 }
-case 5 -> { // 5. Орбитальный Лазер
-renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, 0.0f, false, 1.0f - progress);
+case 5 -> {
+renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, 0.0f, false, false, 0.0f, 1.0f - progress);
 renderOrbitalLaser(matrices, consumers, progress, 0xFFFF1744);
 }
-case 6 -> { // 6. Взрыв Крови (НАСТОЯЩАЯ КРОВЬ: ЛУЖА + 45 БРЫЗГ + ВСПЫШКА!)
-renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, 0.0f, false, Math.max(0.0f, 1.0f - progress * 2.2f));
-renderRealBloodExplosion(matrices, consumers, progress);
+case 6 -> {
+renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, 0.0f, false, false, 0.0f, Math.max(0.0f, 1.0f - progress * 2.6f));
+renderDetailedBloodExplosion(matrices, consumers, progress);
 }
-case 7 -> { // 7. Ледяная Тюрьма
-renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, 0.0f, false, 1.0f - progress * 0.4f);
+case 7 -> {
+renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, 0.0f, false, false, 0.0f, 1.0f - progress * 0.4f);
 renderPrismPillar(matrices, consumers, progress, 0xFF40C4FF, 1.2f, 2.2f);
 }
-case 8 -> { // 8. Огненный Столб
-renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, 0.0f, false, 1.0f - progress);
+case 8 -> {
+renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, 0.0f, false, false, 0.0f, 1.0f - progress);
 renderFirePillar(matrices, consumers, progress);
 }
-case 9 -> { // 9. Разлом Энда
-renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, 0.0f, false, 1.0f - progress);
+case 9 -> {
+renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, 0.0f, false, false, 0.0f, 1.0f - progress);
 renderEnderRift(matrices, consumers, progress);
 }
-case 10 -> { // 10. Призрачный Дух
-renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, progress * 1.2f, 0.0f, false, 1.0f - progress);
+case 10 -> {
+renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, progress * 1.2f, 0.0f, false, false, 0.0f, 1.0f - progress);
 renderPhantomWraith(matrices, consumers, progress);
 }
-case 11 -> { // 11. Цепи Тьмы (ШЕЙДЕРНЫЕ ЦЕПИ УТЯГИВАЮТ МЁРТВОГО ПОД ПОЛ!)
-renderChainsPullUnderFloor(matrices, consumers, tex, modelType, progress, yaw);
-}
-case 12 -> { // 12. Цветение Сакуры
-renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, 0.0f, false, 1.0f - progress);
+case 11 -> renderChainsPullUnderFloor(matrices, consumers, tex, modelType, progress, yaw);
+case 12 -> {
+renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, 0.0f, false, false, 0.0f, 1.0f - progress);
 renderRealSakuraTreeAndPetals(matrices, consumers, progress);
 }
-case 13 -> { // 13. Взрыв Кристаллов
-renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, 0.0f, false, Math.max(0.0f, 1.0f - progress * 1.8f));
+case 13 -> {
+renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, 0.0f, false, false, 0.0f, Math.max(0.0f, 1.0f - progress * 1.8f));
 renderBurstSpheres(matrices, consumers, progress, 0xFFE040FB, 28);
 }
-case 14 -> { // 14. Звуковой Импульс
-renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, 0.0f, false, 1.0f - progress);
+case 14 -> {
+renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, 0.0f, false, false, 0.0f, 1.0f - progress);
 renderSonicPulse(matrices, consumers, progress);
 }
-case 15 -> renderShahedStrike(matrices, consumers, tex, modelType, progress, yaw, isGuiPreview, worldEffect);
-case 16 -> renderWardenAbduction(matrices, consumers, tex, modelType, progress, yaw, isGuiPreview, worldEffect);
+case 15 -> renderShahedStrikeWithRagdoll(matrices, consumers, tex, modelType, progress, yaw, isGuiPreview, worldEffect);
+case 16 -> renderProperWardenAbduction(matrices, consumers, tex, modelType, progress, yaw, isGuiPreview, worldEffect);
+case 17 -> renderNewYearFirework(matrices, consumers, tex, modelType, progress, yaw);
+case 18 -> renderIceCryptFreeze(matrices, consumers, tex, modelType, progress, yaw);
+case 19 -> renderSantaSleighFlyby(matrices, consumers, tex, modelType, progress, yaw);
+case 20 -> renderGiftBoxesExplosion(matrices, consumers, tex, modelType, progress, yaw);
+case 21 -> renderBlizzardVortex(matrices, consumers, tex, modelType, progress, yaw);
+case 22 -> renderIceMeteorStrike(matrices, consumers, tex, modelType, progress, yaw);
 }
 matrices.pop();
 }
 // =========================================================================
-// 6. НАСТОЯЩИЙ ВЗРЫВ КРОВИ (РАСТЕКАЮЩАЯСЯ ЛУЖА + 45 БРЫЗГ + АЛОЕ ОБЛАКО)
+// 15. ШАХЕД КАК НА ГИФКЕ: ИГРОК УБЕГАЕТ -> ВЗРЫВ В СПИНУ -> РЭГДОЛЛ ПОДЛЕТАЕТ И КУВЫРКАЕТСЯ В ВОЗДУХЕ!
 // =========================================================================
-private static void renderRealBloodExplosion(MatrixStack matrices, VertexConsumerProvider consumers, float p) {
-float fade = p > 0.72f ? (1.0f - (p - 0.72f) / 0.28f) : 1.0f;
-int darkBlood = withAlpha(0xFF6B0000, fade * 0.92f);
-int brightBlood = withAlpha(0xFFD50000, fade);
-int crimsonGlow = withAlpha(0xFFFF1744, (1.0f - p) * 0.85f);
-// 1. Растекающаяся лужа крови на полу
-float puddleR = MathHelper.clamp(p * 2.8f, 0.0f, 1.55f);
-drawGlowingRing(matrices, consumers, 0.012f, puddleR, puddleR, darkBlood, brightBlood);
-// 2. Вспышка алого облака в момент разрыва
-if (p < 0.35f) {
-float flashP = p / 0.35f;
-float r = MathHelper.sin(flashP * MathHelper.PI) * 1.15f;
-drawShaderBox(matrices, getGlowBuffer(consumers), 0.0f, 0.95f, 0.0f, r, r, r, crimsonGlow);
+private static void renderShahedStrikeWithRagdoll(MatrixStack matrices, VertexConsumerProvider consumers, Identifier tex, VictimModelType modelType, float progress, float yaw, boolean isGuiPreview, ActiveKillEffect worldEffect) {
+MinecraftClient client = MinecraftClient.getInstance();
+float impactPoint = 0.56f;
+float walkProgress = Math.min(progress, impactPoint) / impactPoint;
+float walkDist = walkProgress * 2.1f;
+if (progress < impactPoint) {
+renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, walkDist, true, false, 0.0f, 1.0f);
+float droneDistBack = MathHelper.lerp(walkProgress, 8.5f, 0.0f);
+float droneHeight = MathHelper.lerp(walkProgress, 9.2f, 1.05f);
+matrices.push();
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-yaw));
+matrices.translate(0.0f, droneHeight, walkDist - droneDistBack);
+matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(46.0f));
+drawDetailedShahedModel(matrices, consumers, progress);
+matrices.pop();
+if (!isGuiPreview && worldEffect != null && client != null && client.world != null) {
+int tick = (int) (progress * 60);
+if (tick != worldEffect.lastParticleTick) {
+worldEffect.lastParticleTick = tick;
+float rad = (float) Math.toRadians(yaw);
+double sin = -Math.sin(rad), cos = Math.cos(rad);
+client.world.addParticleClient(ParticleTypes.CAMPFIRE_COSY_SMOKE, worldEffect.pos.x + sin * (walkDist - droneDistBack), worldEffect.pos.y + droneHeight, worldEffect.pos.z + cos * (walkDist - droneDistBack), 0.0, 0.02, 0.0);
 }
-// 3. 45 физических капель и сгустков крови с разной траекторией и гравитацией
+}
+} else {
+float boom = (progress - impactPoint) / (1.0f - impactPoint);
+float ragdollFlyY = MathHelper.sin(Math.min(1.0f, boom * 1.15f) * MathHelper.PI * 0.72f) * 3.8f;
+float ragdollForwardZ = walkDist + boom * 2.8f;
+float ragdollTumblePitch = boom * 520.0f;
+float ragdollAlpha = boom > 0.75f ? (1.0f - (boom - 0.75f) / 0.25f) : 1.0f;
+renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, ragdollFlyY, ragdollForwardZ, false, true, ragdollTumblePitch, ragdollAlpha);
+matrices.push();
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-yaw));
+matrices.translate(0.0f, 0.0f, walkDist);
+float fireScale = MathHelper.sin(Math.min(1.0f, boom * 1.45f) * MathHelper.PI) * 2.1f;
+VertexConsumer glowVc = getGlowBuffer(consumers);
+drawShaderBox(matrices, glowVc, 0.0f, 1.0f, 0.0f, fireScale, fireScale, fireScale, withAlpha(0xFFFF5500, 1.0f - boom));
+drawShaderBox(matrices, glowVc, 0.0f, 1.0f, 0.0f, fireScale * 0.58f, fireScale * 0.58f, fireScale * 0.58f, withAlpha(0xFFFFEA00, 1.0f - boom));
+renderBurstSpheres(matrices, consumers, boom, 0xFFFF6D00, 28);
+drawGlowingRing(matrices, consumers, 0.06f, boom * 4.5f, 0.32f, withAlpha(0xFFFF3D00, 1.0f - boom), 0x00000000);
+matrices.pop();
+}
+}
+// =========================================================================
+// 16. НОРМАЛЬНЫЙ ПРОПОРЦИОНАЛЬНЫЙ ВАРДЕН УТЯГИВАЕТ ЖЕРТВУ ПОД ПОЛ
+// =========================================================================
+private static void renderProperWardenAbduction(MatrixStack matrices, VertexConsumerProvider consumers, Identifier tex, VictimModelType modelType, float progress, float yaw, boolean isGuiPreview, ActiveKillEffect worldEffect) {
+MinecraftClient client = MinecraftClient.getInstance();
+float emergeY;
+float bodyPitch = 0.0f;
+float victimOffsetY = 0.0f;
+if (progress < 0.32f) {
+float t = smoothstep(progress / 0.32f);
+emergeY = MathHelper.lerp(t, -3.1f, 0.0f);
+bodyPitch = MathHelper.lerp(t, 18.0f, 0.0f);
+} else if (progress < 0.50f) {
+float t = (progress - 0.32f) / 0.18f;
+emergeY = 0.0f;
+bodyPitch = MathHelper.sin(t * MathHelper.PI) * 12.0f;
+} else {
+float t = smoothstep((progress - 0.50f) / 0.50f);
+emergeY = MathHelper.lerp(t, 0.0f, -3.2f);
+victimOffsetY = MathHelper.lerp(t, 0.0f, -2.5f);
+bodyPitch = MathHelper.lerp(t, 0.0f, -14.0f);
+}
+if (!isGuiPreview && worldEffect != null && client != null && client.world != null) {
+int currentTick = (int) (progress * 64);
+if (currentTick != worldEffect.lastParticleTick) {
+worldEffect.lastParticleTick = currentTick;
+for (int i = 0; i < 4; i++) {
+double ox = (RANDOM.nextDouble() - 0.5) * 1.6;
+double oz = (RANDOM.nextDouble() - 0.5) * 1.6;
+client.world.addParticleClient(ParticleTypes.SCULK_SOUL, worldEffect.pos.x + ox, worldEffect.pos.y + 0.15, worldEffect.pos.z + oz, 0.0, 0.06, 0.0);
+}
+}
+}
+float victimAlpha = (victimOffsetY < -1.4f) ? MathHelper.clamp(1.0f - (-victimOffsetY - 1.4f) / 1.1f, 0.0f, 1.0f) : 1.0f;
+renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, victimOffsetY, 0.0f, false, false, 0.0f, victimAlpha);
+float riftRadius = (progress < 0.18f) ? smoothstep(progress / 0.18f) * 1.75f : (progress > 0.85f ? smoothstep((1.0f - progress) / 0.15f) * 1.75f : 1.75f);
+drawGlowingRing(matrices, consumers, 0.015f, riftRadius, riftRadius, 0xEE030E14, 0xFF00E5FF);
+drawGlowingRing(matrices, consumers, 0.025f, riftRadius * 0.72f, 0.14f, 0xFF00B8D4, 0xFF84FFFF);
+matrices.push();
+matrices.translate(0.0f, emergeY, 0.0f);
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-yaw));
+matrices.translate(0.0f, 0.0f, -0.58f);
+matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(bodyPitch));
+VertexConsumer wVc = consumers.getBuffer(RenderLayers.entityCutoutNoCull(WARDEN_TEX));
+VertexConsumer glowVc = getGlowBuffer(consumers);
+// Ноги Вардена
+drawTexturedBox(matrices, wVc, -0.26f, 0.406f, 0.0f, 0.187f, 0.406f, 0.187f, 128, 128, 76, 48, 6, 13, 6, 0xFFFFFFFF);
+drawTexturedBox(matrices, wVc, 0.26f, 0.406f, 0.0f, 0.187f, 0.406f, 0.187f, 128, 128, 76, 48, 6, 13, 6, 0xFFFFFFFF);
+// Широкий торс + светящееся скалк-сердце
+drawTexturedBox(matrices, wVc, 0.0f, 1.468f, 0.0f, 0.562f, 0.656f, 0.343f, 128, 128, 0, 0, 18, 21, 11, 0xFFFFFFFF);
+drawShaderBox(matrices, glowVc, 0.0f, 1.50f, 0.348f, 0.24f, 0.24f, 0.015f, 0xFF00E5FF);
+// Голова и большие уши-сенсоры по бокам
+drawTexturedBox(matrices, wVc, 0.0f, 2.625f, 0.0f, 0.50f, 0.50f, 0.312f, 128, 128, 0, 32, 16, 16, 10, 0xFFFFFFFF);
+drawTexturedBox(matrices, wVc, -0.812f, 2.75f, 0.0f, 0.312f, 0.312f, 0.031f, 128, 128, 58, 0, 10, 10, 1, 0xFFFFFFFF);
+drawTexturedBox(matrices, wVc, 0.812f, 2.75f, 0.0f, 0.312f, 0.312f, 0.031f, 128, 128, 58, 0, 10, 10, 1, 0xFFFFFFFF);
+// Мощные руки, обхватывающие цель
+for (int side = -1; side <= 1; side += 2) {
+matrices.push();
+matrices.translate(side * 0.812f, 1.95f, 0.0f);
+matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-62.0f));
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * -14.0f));
+drawTexturedBox(matrices, wVc, 0.0f, -0.75f, 0.0f, 0.25f, 0.875f, 0.25f, 128, 128, 44, 50, 8, 28, 8, 0xFFFFFFFF);
+matrices.pop();
+}
+matrices.pop();
+}
+// =========================================================================
+// 6. ДЕТАЛИЗИРОВАННЫЙ ВЗРЫВ КРОВИ (3-СЛОЙНАЯ ЛУЖА + 90 КАПЕЛЬ + ОБЛАКО)
+// =========================================================================
+private static void renderDetailedBloodExplosion(MatrixStack matrices, VertexConsumerProvider consumers, float p) {
+float fade = p > 0.78f ? (1.0f - (p - 0.78f) / 0.22f) : 1.0f;
+int deepCrimson = withAlpha(0xFF4A0000, fade * 0.96f);
+int richBlood = withAlpha(0xFFB71C1C, fade * 0.94f);
+int freshScarlet = withAlpha(0xFFE53935, fade * 0.90f);
+int shaderMist = withAlpha(0xFFFF1744, (1.0f - p) * 0.75f);
+float puddleR = MathHelper.clamp(p * 3.1f, 0.0f, 1.75f);
+drawGlowingRing(matrices, consumers, 0.010f, puddleR, puddleR, richBlood, freshScarlet);
+drawGlowingRing(matrices, consumers, 0.013f, puddleR * 0.68f, puddleR * 0.68f, deepCrimson, richBlood);
+for (int lobe = 0; lobe < 7; lobe++) {
+float la = lobe * 0.897f;
+float dist = puddleR * 0.72f;
+matrices.push();
+matrices.translate(MathHelper.cos(la) * dist, 0.0f, MathHelper.sin(la) * dist);
+drawGlowingRing(matrices, consumers, 0.011f, puddleR * 0.34f, puddleR * 0.34f, deepCrimson, richBlood);
+matrices.pop();
+}
+if (p < 0.42f) {
+float fp = p / 0.42f;
+float mistR = MathHelper.sin(fp * MathHelper.PI) * 1.35f;
+drawShaderBox(matrices, getGlowBuffer(consumers), 0.0f, 0.95f, 0.0f, mistR, mistR * 0.85f, mistR, shaderMist);
+}
 VertexConsumer solidVc = consumers.getBuffer(RenderLayers.debugQuads());
 VertexConsumer glowVc = getGlowBuffer(consumers);
-for (int i = 0; i < 45; i++) {
+for (int i = 0; i < 90; i++) {
 float theta = i * 2.39996f;
-float speedHoriz = 0.8f + (i % 7) * 0.32f;
-float speedVert = 1.4f + (i % 5) * 0.45f;
-float t = Math.min(1.0f, p * 1.35f);
+float speedHoriz = 0.45f + (i % 9) * 0.28f;
+float speedVert = 1.1f + (i % 7) * 0.42f;
+float t = Math.min(1.0f, p * 1.45f);
 float x = MathHelper.cos(theta) * speedHoriz * t;
 float z = MathHelper.sin(theta) * speedHoriz * t;
-float y = Math.max(0.02f, 0.95f + speedVert * t - (2.45f * t * t));
-float dropSize = (y <= 0.03f) ? 0.11f : (0.075f * (1.0f - p * 0.3f));
-float dropH = (y <= 0.03f) ? 0.015f : dropSize;
-drawPrismBoxTo(matrices, solidVc, x, y, z, dropSize, dropH, dropSize, (i % 3 == 0) ? darkBlood : brightBlood);
-if (y > 0.05f && i % 2 == 0) {
-drawShaderBox(matrices, glowVc, x, y, z, dropSize * 0.7f, dropH * 0.7f, dropSize * 0.7f, crimsonGlow);
+float rawY = 0.92f + speedVert * t - (2.65f * t * t);
+boolean landed = rawY <= 0.02f;
+float y = Math.max(0.016f, rawY);
+float baseSize = 0.035f + (i % 4) * 0.018f;
+float dropW = landed ? (baseSize * 1.85f) : baseSize;
+float dropH = landed ? 0.012f : (baseSize * 1.35f);
+int dropCol = (i % 3 == 0) ? deepCrimson : ((i % 3 == 1) ? richBlood : freshScarlet);
+drawPrismBoxTo(matrices, solidVc, x, y, z, dropW, dropH, dropW, dropCol);
+if (!landed && i % 3 == 0) {
+drawShaderBox(matrices, glowVc, x, y, z, dropW * 0.65f, dropH * 0.65f, dropW * 0.65f, shaderMist);
 }
 }
 }
 // =========================================================================
-// 11. ЦЕПИ ТЬМЫ (ШЕЙДЕРНЫЕ ЦЕПИ УТЯГИВАЮТ МЁРТВОГО ПОД ПОЛ!)
+// 6 НОВЫХ ШЕЙДЕРНЫХ ЗИМНИХ КИЛЛ-ЭФФЕКТОВ (17..22)
+// =========================================================================
+private static void renderNewYearFirework(MatrixStack matrices, VertexConsumerProvider consumers, Identifier tex, VictimModelType modelType, float p, float yaw) {
+renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, 0.0f, false, false, 0.0f, Math.max(0.0f, 1.0f - p * 1.6f));
+VertexConsumer glowVc = getGlowBuffer(consumers);
+float launchPhase = 0.34f;
+if (p < launchPhase) {
+float t = p / launchPhase;
+float ry = t * 4.4f;
+drawShaderBox(matrices, glowVc, 0.0f, ry, 0.0f, 0.08f, 0.22f, 0.08f, 0xFFFF1744);
+for (int i = 0; i < 10; i++) {
+float ty = Math.max(0.0f, ry - i * 0.25f);
+drawShaderBox(matrices, glowVc, MathHelper.sin(i + p * 30.0f) * 0.06f, ty, MathHelper.cos(i + p * 30.0f) * 0.06f, 0.05f, 0.05f, 0.05f, 0xFFFFD54F);
+}
+} else {
+float bp = (p - launchPhase) / (1.0f - launchPhase);
+float alpha = 1.0f - bp;
+int[] colors = {0xFFFF1744, 0xFFFFEA00, 0xFF00E5FF, 0xFF00E676, 0xFFD500F9};
+for (int i = 0; i < 42; i++) {
+float theta = i * 2.39996f;
+float yDir = 1.0f - (i / 41.0f) * 2.0f;
+float radAtY = MathHelper.sqrt(Math.max(0.0f, 1.0f - yDir * yDir));
+float dist = smoothstep(Math.min(1.0f, bp * 1.4f)) * 2.6f;
+float x = MathHelper.cos(theta) * radAtY * dist;
+float y = 4.4f + yDir * dist - (bp * bp * 1.4f);
+float z = MathHelper.sin(theta) * radAtY * dist;
+int col = withAlpha(colors[i % colors.length], alpha);
+drawShaderBox(matrices, glowVc, x, y, z, 0.11f * (1.0f - bp * 0.4f), 0.11f * (1.0f - bp * 0.4f), 0.11f * (1.0f - bp * 0.4f), col);
+}
+}
+}
+private static void renderIceCryptFreeze(MatrixStack matrices, VertexConsumerProvider consumers, Identifier tex, VictimModelType modelType, float p, float yaw) {
+VertexConsumer glowVc = getGlowBuffer(consumers);
+if (p < 0.72f) {
+renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, 0.0f, false, false, 0.0f, 1.0f);
+float grow = smoothstep(Math.min(1.0f, p / 0.22f));
+drawShaderBox(matrices, glowVc, 0.0f, 1.05f * grow, 0.0f, 0.56f * grow, 1.08f * grow, 0.56f * grow, 0x8840C4FF);
+drawShaderBox(matrices, glowVc, 0.0f, 1.05f * grow, 0.0f, 0.46f * grow, 0.98f * grow, 0.46f * grow, 0xAAE1F5FE);
+drawGlowingRing(matrices, consumers, 0.04f, grow * 2.2f, 0.16f, 0xFF00E5FF, 0xFFFFFFFF);
+} else {
+float shatter = (p - 0.72f) / 0.28f;
+renderBurstSpheres(matrices, consumers, shatter, 0xFF80D8FF, 32);
+}
+}
+private static void renderSantaSleighFlyby(MatrixStack matrices, VertexConsumerProvider consumers, Identifier tex, VictimModelType modelType, float p, float yaw) {
+renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, 0.0f, false, false, 0.0f, 1.0f - p);
+VertexConsumer glowVc = getGlowBuffer(consumers);
+float zPos = MathHelper.lerp(p, -5.5f, 5.5f);
+float yPos = 2.6f + MathHelper.sin(p * MathHelper.PI * 2.0f) * 0.35f;
+matrices.push();
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-yaw));
+matrices.translate(0.0f, yPos, zPos);
+drawShaderBox(matrices, glowVc, 0.0f, 0.0f, 0.0f, 0.42f, 0.24f, 0.65f, 0xFFFF1744);
+drawShaderBox(matrices, glowVc, -0.38f, -0.26f, 0.0f, 0.05f, 0.05f, 0.85f, 0xFFFFD54F);
+drawShaderBox(matrices, glowVc, 0.38f, -0.26f, 0.0f, 0.05f, 0.05f, 0.85f, 0xFFFFD54F);
+drawShaderBox(matrices, glowVc, -0.24f, 0.08f, 1.25f, 0.12f, 0.18f, 0.28f, 0xFFFFB300);
+drawShaderBox(matrices, glowVc, 0.24f, 0.08f, 1.25f, 0.12f, 0.18f, 0.28f, 0xFFFFB300);
+matrices.pop();
+for (int i = 0; i < 18; i++) {
+float sp = (p * 1.4f + i * 0.05f) % 1.0f;
+float sx = MathHelper.sin(i * 1.9f) * 0.7f;
+float sz = MathHelper.lerp(p, -5.0f, 5.0f) - i * 0.22f;
+float sy = yPos * (1.0f - sp * 0.75f);
+drawShaderBox(matrices, glowVc, sx, sy, sz, 0.06f, 0.06f, 0.06f, withAlpha(0xFFFFEA00, 1.0f - sp));
+}
+}
+private static void renderGiftBoxesExplosion(MatrixStack matrices, VertexConsumerProvider consumers, Identifier tex, VictimModelType modelType, float p, float yaw) {
+renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, 0.0f, false, false, 0.0f, Math.max(0.0f, 1.0f - p * 1.8f));
+VertexConsumer glowVc = getGlowBuffer(consumers);
+int[] boxColors = {0xFFFF1744, 0xFF00E676, 0xFF2979FF, 0xFFD500F9};
+for (int i = 0; i < 14; i++) {
+float ang = i * (MathHelper.TAU / 14.0f);
+float t = Math.min(1.0f, p * 1.3f);
+float r = (0.7f + (i % 3) * 0.45f) * t;
+float y = Math.max(0.14f, 0.9f + (1.4f + (i % 4) * 0.3f) * t - 2.3f * t * t);
+float x = MathHelper.cos(ang) * r;
+float z = MathHelper.sin(ang) * r;
+matrices.push();
+matrices.translate(x, y, z);
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(p * 320.0f + i * 40.0f));
+drawShaderBox(matrices, glowVc, 0.0f, 0.0f, 0.0f, 0.14f, 0.14f, 0.14f, boxColors[i % boxColors.length]);
+drawShaderBox(matrices, glowVc, 0.0f, 0.0f, 0.0f, 0.15f, 0.03f, 0.15f, 0xFFFFEA00);
+matrices.pop();
+}
+}
+private static void renderBlizzardVortex(MatrixStack matrices, VertexConsumerProvider consumers, Identifier tex, VictimModelType modelType, float p, float yaw) {
+renderRealEntityDummy(matrices, consumers, tex, modelType, yaw + p * 720.0f, p * 2.4f, 0.0f, false, false, 0.0f, 1.0f - p);
+VertexConsumer glowVc = getGlowBuffer(consumers);
+float alpha = 1.0f - p;
+for (int i = 0; i < 24; i++) {
+float h = (i / 24.0f) * 3.4f;
+float r = 0.3f + (i / 24.0f) * 1.15f;
+float ang = p * 20.0f + i * 0.75f;
+int col = (i % 2 == 0) ? 0xFFFFFFFF : 0xFF80D8FF;
+drawShaderBox(matrices, glowVc, MathHelper.cos(ang) * r, h, MathHelper.sin(ang) * r, 0.12f, 0.12f, 0.12f, withAlpha(col, alpha));
+}
+}
+private static void renderIceMeteorStrike(MatrixStack matrices, VertexConsumerProvider consumers, Identifier tex, VictimModelType modelType, float p, float yaw) {
+float impact = 0.42f;
+VertexConsumer glowVc = getGlowBuffer(consumers);
+if (p < impact) {
+renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, 0.0f, false, false, 0.0f, 1.0f);
+float t = p / impact;
+float my = MathHelper.lerp(t, 9.5f, 0.6f);
+float mx = MathHelper.lerp(t, -4.5f, 0.0f);
+drawShaderBox(matrices, glowVc, mx, my, 0.0f, 0.55f, 0.55f, 0.55f, 0xFF00E5FF);
+drawShaderBox(matrices, glowVc, mx, my, 0.0f, 0.35f, 0.35f, 0.35f, 0xFFFFFFFF);
+} else {
+float bp = (p - impact) / (1.0f - impact);
+drawGlowingRing(matrices, consumers, 0.05f, bp * 4.2f, 0.28f, withAlpha(0xFF00E5FF, 1.0f - bp), withAlpha(0xFFFFFFFF, 1.0f - bp));
+renderBurstSpheres(matrices, consumers, bp, 0xFF40C4FF, 30);
+}
+}
+// =========================================================================
+// 11. ЦЕПИ ТЬМЫ + 12. САКУРА
 // =========================================================================
 private static void renderChainsPullUnderFloor(MatrixStack matrices, VertexConsumerProvider consumers, Identifier tex, VictimModelType modelType, float p, float yaw) {
 float grabPhase = 0.32f;
@@ -345,9 +566,7 @@ float pullT = smoothstep((p - grabPhase) / (1.0f - grabPhase));
 victimSinkY = -2.35f * pullT;
 victimAlpha = MathHelper.clamp(1.0f - Math.max(0.0f, (pullT - 0.55f) / 0.45f), 0.0f, 1.0f);
 }
-// Жертва стоит и с 0.32 прогресса утягивается цепями прямо под пол!
-renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, victimSinkY, 0.0f, false, victimAlpha);
-// Шейдерный портал-разлом в полу
+renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, victimSinkY, 0.0f, false, false, 0.0f, victimAlpha);
 float portalR = (p < 0.18f) ? smoothstep(p / 0.18f) * 1.45f : (p > 0.85f ? smoothstep((1.0f - p) / 0.15f) * 1.45f : 1.45f);
 drawGlowingRing(matrices, consumers, 0.015f, portalR, portalR, 0xEE0B0510, 0xFFFF5722);
 drawGlowingRing(matrices, consumers, 0.025f, portalR * 0.65f, 0.10f, 0xFFFF1744, 0xFFFFD54F);
@@ -356,7 +575,6 @@ int metalLight = 0xFF90A4AE;
 int shaderGlow = 0xFFFF5722;
 VertexConsumer solidVc = consumers.getBuffer(RenderLayers.debugQuads());
 VertexConsumer glowVc = getGlowBuffer(consumers);
-// 4 настоящие 3D-цепи из звеньев вылетают из портала, обхватывают цель и уходят вместе с ней под пол
 for (int c = 0; c < 4; c++) {
 float baseAng = c * MathHelper.HALF_PI + 0.78f;
 float targetY = Math.max(-1.8f, (0.75f + (c % 2) * 0.45f) + victimSinkY);
@@ -367,7 +585,7 @@ for (int l = 0; l < visibleLinks; l++) {
 float t = l / (float) (links - 1);
 float r = MathHelper.lerp(t, 1.25f, 0.26f);
 float y = MathHelper.lerp(t, -0.15f, targetY);
-if (y < -0.25f) continue; // Скрываем звенья, уже ушедшие под пол
+if (y < -0.25f) continue;
 float x = MathHelper.cos(baseAng) * r;
 float z = MathHelper.sin(baseAng) * r;
 matrices.push();
@@ -379,95 +597,14 @@ drawPrismBoxTo(matrices, solidVc, 0.0f, 0.045f, 0.0f, 0.075f, 0.018f, 0.018f, me
 drawPrismBoxTo(matrices, solidVc, 0.0f, -0.045f, 0.0f, 0.075f, 0.018f, 0.018f, metalDark);
 drawPrismBoxTo(matrices, solidVc, -0.065f, 0.0f, 0.0f, 0.018f, 0.045f, 0.018f, metalLight);
 drawPrismBoxTo(matrices, solidVc, 0.065f, 0.0f, 0.0f, 0.018f, 0.045f, 0.018f, metalDark);
-// Шейдерная подсветка звеньев цепи
 drawShaderBox(matrices, glowVc, 0.0f, 0.0f, 0.0f, 0.055f, 0.032f, 0.010f, shaderGlow);
 matrices.pop();
 }
 }
-// Светящийся ошейник/кольцо цепей на торсе, которое утягивает жертву вниз
 if (0.95f + victimSinkY > -0.25f) {
 drawGlowingRing(matrices, consumers, 0.95f + victimSinkY, 0.34f, 0.06f, shaderGlow, 0xFFFFEA00);
 }
 }
-// =========================================================================
-// 16. ЗАХВАТ ВАРДЕНА (ВАРДЕН С НОГАМИ И ШЕЙДЕРОМ УТАСКИВАЕТ ЖЕРТВУ ПОД ПОЛ!)
-// =========================================================================
-private static void renderWardenAbduction(MatrixStack matrices, VertexConsumerProvider consumers, Identifier tex, VictimModelType modelType, float progress, float yaw, boolean isGuiPreview, ActiveKillEffect worldEffect) {
-MinecraftClient client = MinecraftClient.getInstance();
-float emergeY;
-float bodyPitch = 0.0f;
-float victimOffsetY = 0.0f;
-if (progress < 0.32f) {
-// Фаза 1: Варден вылезает из скалк-портала
-float t = smoothstep(progress / 0.32f);
-emergeY = MathHelper.lerp(t, -3.2f, 0.0f);
-bodyPitch = MathHelper.lerp(t, 22.0f, 0.0f);
-} else if (progress < 0.50f) {
-// Фаза 2: Варден обхватывает жертву
-float t = (progress - 0.32f) / 0.18f;
-emergeY = 0.0f;
-bodyPitch = MathHelper.sin(t * MathHelper.PI) * 14.0f;
-} else {
-// Фаза 3: Варден уходит под пол И РЕАЛЬНО УТАСКИВАЕТ ЖЕРТВУ С СОБОЙ!
-float t = smoothstep((progress - 0.50f) / 0.50f);
-emergeY = MathHelper.lerp(t, 0.0f, -3.3f);
-victimOffsetY = MathHelper.lerp(t, 0.0f, -2.55f);
-bodyPitch = MathHelper.lerp(t, 0.0f, -16.0f);
-}
-if (!isGuiPreview && worldEffect != null && client != null && client.world != null) {
-int currentTick = (int) (progress * 64);
-if (currentTick != worldEffect.lastParticleTick) {
-worldEffect.lastParticleTick = currentTick;
-for (int i = 0; i < 4; i++) {
-double ox = (RANDOM.nextDouble() - 0.5) * 1.6;
-double oz = (RANDOM.nextDouble() - 0.5) * 1.6;
-client.world.addParticleClient(
-ParticleTypes.SCULK_SOUL,
-worldEffect.pos.x + ox,
-worldEffect.pos.y + 0.15,
-worldEffect.pos.z + oz,
-0.0, 0.06, 0.0
-);
-}
-}
-}
-// Жертва опускается под пол синхронно с руками Вардена
-float victimAlpha = (victimOffsetY < -1.4f) ? MathHelper.clamp(1.0f - (-victimOffsetY - 1.4f) / 1.1f, 0.0f, 1.0f) : 1.0f;
-renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, victimOffsetY, 0.0f, false, victimAlpha);
-// Красивый шейдерный скалк-портал на полу
-float riftRadius = (progress < 0.18f)
-? smoothstep(progress / 0.18f) * 1.75f
-: (progress > 0.85f ? smoothstep((1.0f - progress) / 0.15f) * 1.75f : 1.75f);
-drawGlowingRing(matrices, consumers, 0.015f, riftRadius, riftRadius, 0xEE030E14, 0xFF00E5FF);
-drawGlowingRing(matrices, consumers, 0.025f, riftRadius * 0.72f, 0.14f, 0xFF00B8D4, 0xFF84FFFF);
-// Полноценный 3D-Варден с ногами и шейдерными скалк-вставками
-matrices.push();
-matrices.translate(0.0f, emergeY, 0.0f);
-matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-yaw));
-matrices.translate(0.0f, 0.0f, -0.62f);
-matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(bodyPitch));
-VertexConsumer wVc = consumers.getBuffer(RenderLayers.entityTranslucent(WARDEN_TEX));
-VertexConsumer glowVc = getGlowBuffer(consumers);
-// Ноги Вардена
-drawTexturedBox(matrices, wVc, -0.28f, 0.41f, 0.0f, 0.19f, 0.41f, 0.20f, 128, 128, 76, 48, 6, 13, 6, 0xFFFFFFFF);
-drawTexturedBox(matrices, wVc, 0.28f, 0.41f, 0.0f, 0.19f, 0.41f, 0.20f, 128, 128, 76, 48, 6, 13, 6, 0xFFFFFFFF);
-// Торс Вардена + светящееся скалк-сердце в груди
-drawTexturedBox(matrices, wVc, 0.0f, 1.52f, 0.0f, 0.56f, 0.70f, 0.34f, 128, 128, 0, 0, 18, 21, 11, 0xFFFFFFFF);
-drawShaderBox(matrices, glowVc, 0.0f, 1.55f, 0.35f, 0.26f, 0.26f, 0.02f, 0xFF00E5FF);
-// Голова и рога
-drawTexturedBox(matrices, wVc, 0.0f, 2.57f, 0.0f, 0.44f, 0.35f, 0.34f, 128, 128, 0, 32, 16, 16, 10, 0xFFFFFFFF);
-drawTexturedBox(matrices, wVc, -0.58f, 2.78f, 0.0f, 0.17f, 0.32f, 0.04f, 128, 128, 58, 0, 10, 10, 1, 0xFFFFFFFF);
-drawTexturedBox(matrices, wVc, 0.58f, 2.78f, 0.0f, 0.17f, 0.32f, 0.04f, 128, 128, 58, 0, 10, 10, 1, 0xFFFFFFFF);
-drawShaderBox(matrices, glowVc, -0.58f, 2.78f, 0.0f, 0.19f, 0.34f, 0.02f, 0xFF00E5FF);
-drawShaderBox(matrices, glowVc, 0.58f, 2.78f, 0.0f, 0.19f, 0.34f, 0.02f, 0xFF00E5FF);
-// Длинные руки Вардена, сжимающие цель
-drawTexturedBox(matrices, wVc, -0.64f, 1.42f, 0.45f, 0.16f, 0.76f, 0.22f, 128, 128, 44, 50, 8, 28, 8, 0xFFFFFFFF);
-drawTexturedBox(matrices, wVc, 0.64f, 1.42f, 0.45f, 0.16f, 0.76f, 0.22f, 128, 128, 44, 50, 8, 28, 8, 0xFFFFFFFF);
-matrices.pop();
-}
-// =========================================================================
-// 12. ЦВЕТЕНИЕ САКУРЫ + 15. ШАХЕД + ОСТАЛЬНЫЕ ЭФФЕКТЫ С ШЕЙДЕРНЫМ СВЕЧЕНИЕМ
-// =========================================================================
 private static void renderRealSakuraTreeAndPetals(MatrixStack matrices, VertexConsumerProvider consumers, float p) {
 float grow = MathHelper.clamp(p * 2.5f, 0.0f, 1.0f);
 float fade = p > 0.78f ? (1.0f - (p - 0.78f) / 0.22f) : 1.0f;
@@ -502,53 +639,6 @@ drawShaderBox(matrices, glowVc, 0.0f, 0.0f, 0.0f, 0.065f, 0.012f, 0.045f, petalC
 matrices.pop();
 }
 }
-private static void renderShahedStrike(MatrixStack matrices, VertexConsumerProvider consumers, Identifier tex, VictimModelType modelType, float progress, float yaw, boolean isGuiPreview, ActiveKillEffect worldEffect) {
-MinecraftClient client = MinecraftClient.getInstance();
-float impactPoint = 0.68f;
-float walkProgress = Math.min(progress, impactPoint) / impactPoint;
-float walkDist = walkProgress * 1.75f;
-if (progress < impactPoint) {
-renderRealEntityDummy(matrices, consumers, tex, modelType, yaw, 0.0f, walkDist, true, 1.0f);
-float droneDistBack = MathHelper.lerp(walkProgress, 9.0f, 0.0f);
-float droneHeight = MathHelper.lerp(walkProgress, 10.0f, 1.05f);
-matrices.push();
-matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-yaw));
-matrices.translate(0.0f, droneHeight, walkDist - droneDistBack);
-matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(48.0f));
-drawDetailedShahedModel(matrices, consumers, progress);
-matrices.pop();
-if (!isGuiPreview && worldEffect != null && client != null && client.world != null) {
-int tick = (int) (progress * 60);
-if (tick != worldEffect.lastParticleTick) {
-worldEffect.lastParticleTick = tick;
-float rad = (float) Math.toRadians(yaw);
-double sin = -Math.sin(rad), cos = Math.cos(rad);
-client.world.addParticleClient(
-ParticleTypes.CAMPFIRE_COSY_SMOKE,
-worldEffect.pos.x + sin * (walkDist - droneDistBack),
-worldEffect.pos.y + droneHeight,
-worldEffect.pos.z + cos * (walkDist - droneDistBack),
-0.0, 0.02, 0.0
-);
-}
-}
-} else {
-float boom = (progress - impactPoint) / (1.0f - impactPoint);
-matrices.push();
-matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-yaw));
-matrices.translate(0.0f, 0.0f, walkDist);
-if (boom < 0.35f) {
-renderRealEntityDummy(matrices, consumers, tex, modelType, 0.0f, boom * 2.4f, 0.0f, false, 1.0f - boom / 0.35f);
-}
-float fireScale = MathHelper.sin(Math.min(1.0f, boom * 1.4f) * MathHelper.PI) * 1.9f;
-VertexConsumer glowVc = getGlowBuffer(consumers);
-drawShaderBox(matrices, glowVc, 0.0f, 1.0f, 0.0f, fireScale, fireScale, fireScale, withAlpha(0xFFFF5500, 1.0f - boom));
-drawShaderBox(matrices, glowVc, 0.0f, 1.0f, 0.0f, fireScale * 0.6f, fireScale * 0.6f, fireScale * 0.6f, withAlpha(0xFFFFEA00, 1.0f - boom));
-renderBurstSpheres(matrices, consumers, boom, 0xFFFF6D00, 26);
-drawGlowingRing(matrices, consumers, 0.06f, boom * 4.2f, 0.30f, withAlpha(0xFFFF3D00, 1.0f - boom), 0x00000000);
-matrices.pop();
-}
-}
 private static void drawDetailedShahedModel(MatrixStack matrices, VertexConsumerProvider consumers, float time) {
 Identifier hullTex = Identifier.of("minecraft", "textures/block/polished_andesite.png");
 VertexConsumer vc = consumers.getBuffer(RenderLayers.entityCutoutNoCull(hullTex));
@@ -571,13 +661,19 @@ matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(time * 3800.0f));
 drawShaderBox(matrices, getGlowBuffer(consumers), 0.0f, 0.0f, 0.0f, 0.34f, 0.035f, 0.015f, 0xFFECEFF1);
 matrices.pop();
 }
-private static void renderRealEntityDummy(MatrixStack matrices, VertexConsumerProvider consumers, Identifier tex, VictimModelType type, float yaw, float offsetY, float walkForwardZ, boolean walking, float alpha) {
+private static void renderRealEntityDummy(MatrixStack matrices, VertexConsumerProvider consumers, Identifier tex, VictimModelType type, float yaw, float offsetY, float walkForwardZ, boolean walking, boolean ragdollPose, float tumblePitch, float alpha) {
 if (alpha <= 0.02f) return;
 matrices.push();
 matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-yaw));
 matrices.translate(0.0f, offsetY, walkForwardZ);
+if (ragdollPose) {
+matrices.translate(0.0f, 0.95f, 0.0f);
+matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(tumblePitch));
+matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(tumblePitch * 0.35f));
+matrices.translate(0.0f, -0.95f, 0.0f);
+}
 float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
-float limbSwing = walking ? MathHelper.sin(time * 12.0f) * 38.0f : 0.0f;
+float limbSwing = walking ? MathHelper.sin(time * 14.0f) * 44.0f : 0.0f;
 int col = withAlpha(0xFFFFFFFF, alpha);
 VertexConsumer vc = consumers.getBuffer(RenderLayers.entityTranslucent(tex));
 if (type == VictimModelType.CREEPER) {
@@ -597,7 +693,10 @@ drawTexturedBox(matrices, vc, 0.0f, 1.00f, 0.0f, 0.25f, 0.375f, 0.125f, 64, texH
 for (int side = -1; side <= 1; side += 2) {
 matrices.push();
 matrices.translate(side * (0.25f + limbHalfThick), 1.35f, 0.0f);
-if (type == VictimModelType.ZOMBIE) {
+if (ragdollPose) {
+matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(side * 125.0f));
+matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(side * 25.0f));
+} else if (type == VictimModelType.ZOMBIE) {
 matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-85.0f + side * limbSwing * 0.25f));
 } else {
 matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(side * -limbSwing));
@@ -611,7 +710,12 @@ matrices.pop();
 for (int side = -1; side <= 1; side += 2) {
 matrices.push();
 matrices.translate(side * 0.125f, 0.625f, 0.0f);
+if (ragdollPose) {
+matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(side * 28.0f));
+matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(side * -35.0f));
+} else {
 matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(side * limbSwing));
+}
 int u = (type == VictimModelType.PLAYER && side == 1) ? 16 : 0;
 int v = (type == VictimModelType.PLAYER && side == 1) ? 48 : 16;
 int legW = (type == VictimModelType.SKELETON) ? 2 : 4;
