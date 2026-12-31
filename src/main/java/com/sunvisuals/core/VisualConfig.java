@@ -21,7 +21,6 @@ public class VisualConfig {
     public static String activeConfigName = "default";
     public static VisualConfig INSTANCE = new VisualConfig();
 
-    // Общие настройки UI и PS5-меню
     public boolean ps5MenusEnabled = true;
     public boolean customMainMenuEnabled = true;
     public boolean clockScreenEnabled = true;
@@ -30,12 +29,10 @@ public class VisualConfig {
     public int accentColor = 0xFF00E5FF;
     public boolean guiSnowEnabled = true;
 
-    // Smooth Camera (плавная камера как в CS2 / CS:GO)
     public boolean smoothCameraEnabled = true;
     public float smoothCameraSpeed = 0.25f;
     public float thirdPersonDistance = 4.2f;
 
-    // 3D Items & Hands (HMI) + Инерция камеры + ViewModel X/Y/Z
     public boolean punchyHandsEnabled = true;
     public boolean hmiHandWithItems = true;
     public int swingAnimationMode = 1;
@@ -46,12 +43,10 @@ public class VisualConfig {
     public float viewModelOffsetY = 0.0f;
     public float viewModelOffsetZ = 0.0f;
 
-    // Легитные PvP-индикаторы (без круга у прицела)
     public boolean critCrosshairEnabled = false;
     public boolean potionTimersHudEnabled = true;
     public boolean armorDurabilityHudEnabled = true;
 
-    // Реалистичный поблочный снег + Метель + Позёмка + Морозное дыхание
     public boolean whiteSnowEnabled = true;
     public int snowRadius = 128;
     public float snowBrightness = 0.98f;
@@ -59,14 +54,12 @@ public class VisualConfig {
     public boolean snowDriftEnabled = true;
     public boolean frostBreathEnabled = true;
 
-    // Небо, Солнце и Шейдеры
     public boolean customSkyEnabled = true;
     public int skyPreset = 1;
     public boolean customSunEnabled = true;
     public boolean fullbrightEnabled = false;
     public boolean shaderBloomGlow = true;
 
-    // Косметика
     public int selectedWings = 0;
     public int selectedHalo = 0;
     public int selectedHat = 0;
@@ -75,11 +68,9 @@ public class VisualConfig {
     public boolean chinaHatEnabled = false;
     public boolean autoFitHelmet = true;
 
-    // Pack Studio: Мечи и Булавы (.png)
     public int customSwordStyle = 0;
     public int customMaceStyle = 0;
 
-    // TargetESP + Hit Visuals + Атмосфера
     public boolean targetEspEnabled = true;
     public int targetEspMode = 1;
     public int targetFilter = 0;
@@ -92,7 +83,6 @@ public class VisualConfig {
     public boolean trailsEnabled = true;
     public boolean playerAuraEnabled = true;
 
-    // Kill Effects (22 шт.) и Kill Phrases
     public boolean killEffectsEnabled = true;
     public int killEffectId = 16;
     public boolean killPhrasesEnabled = false;
@@ -101,14 +91,12 @@ public class VisualConfig {
     public int selectedPhraseIndex = 0;
     public String customKillPhrase = "GG, {target}!";
 
-    // HUD и Dynamic Island + World Lyrics
     public boolean dynamicIslandEnabled = true;
     public boolean holidayGarlandEnabled = true;
     public boolean worldLyricsEnabled = true;
     public boolean targetHudEnabled = true;
     public boolean armorTotemHudEnabled = true;
 
-    // Позиции перетаскиваемых HUD
     public int dynamicIslandX = -1;
     public int dynamicIslandY = 8;
     public int targetHudX = -1;
