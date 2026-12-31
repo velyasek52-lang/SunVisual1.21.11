@@ -217,8 +217,8 @@ public class KillEffectsRenderer {
             float y = (p / 0.32f) * 3.5f;
             drawBillboard(matrices, orbVc, camRot, 0.0f, y, 0.0f, 0.34f, 0xFFFFEA00);
         } else {
-            float bp = (p - 0.32f) / 0.68f;
-            float alpha = 1.0f - bp;
+float bp = (p - 0.32f) / 0.68f;
+float alpha = 1.0f - bp;
 for (int i = 0; i != 36; i++) {
 float theta = i * 2.39996f;
 float yDir = 1.0f - (i / 18.0f);
