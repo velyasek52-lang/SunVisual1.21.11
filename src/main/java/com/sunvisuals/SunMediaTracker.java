@@ -192,8 +192,8 @@ public class SunMediaTracker {
             NativeImage ni = new NativeImage(NativeImage.Format.RGBA, sz, sz, false);
             for (int y = 0; y != sz; y++) {
                 for (int x = 0; x != sz; x++) {
-                    ni.setColorArgb(x, y, scaled.getRGB(x, y));
-                }
+ni.setColorArgb(x, y, scaled.getRGB(x, y));
+}
 }
 client.getTextureManager().registerTexture(COVER_TEX_ID, new NativeImageBackedTexture(() -> "island_cover", ni));
 hasCoverTexture = true;
@@ -213,7 +213,6 @@ private static void fetchRealLyricsAsync(String artist, String title) {
 new Thread(() -> {
 String cleanTitle = stripBrackets(title);
 String cleanArtist = artist.split(",")[0].trim();
-// 1. Точный запрос к LRCLIB
 if (!cleanArtist.isEmpty() && !cleanTitle.isEmpty()) {
 try {
 String aEnc = URLEncoder.encode(cleanArtist, StandardCharsets.UTF_8);
@@ -247,7 +246,6 @@ return;
 } catch (Throwable ignored) {
 }
 }
-// 2. Поиск по строке через LRCLIB Search
 try {
 String q = URLEncoder.encode((cleanArtist + " " + cleanTitle).trim(), StandardCharsets.UTF_8);
 String urlStr = "https://" + "lrclib.net" + "/api/search?q=" + q;
@@ -281,7 +279,6 @@ return;
 }
 } catch (Throwable ignored) {
 }
-// 3. Резервный поиск через Lyrics.ovh
 if (!cleanArtist.isEmpty()) {
 try {
 String aEnc = URLEncoder.encode(cleanArtist, StandardCharsets.UTF_8).replace("+", "%20");
