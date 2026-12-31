@@ -33,7 +33,7 @@ public class CsGuiScreen extends Screen {
     };
 
     private static final String[] COSMETIC_SUBTABS = {
-            "Крылья", "Нимбы", "Шапки", "AI-Питомцы", "Плащи", "Мечи (22)", "Булавы (5)"
+            "Крылья", "Нимбы", "Шапки", "Питомцы", "Плащи", "Мечи", "Булавы", "Kill FX"
     };
 
     private static final int[] ACCENT_PRESETS = {
@@ -67,8 +67,6 @@ public class CsGuiScreen extends Screen {
     private static boolean pendingPreviewRender = false;
     private static int previewSubTab = 0;
     private static int previewStyleIndex = 1;
-    private static int previewCenterX = 0;
-    private static int previewCenterY = 0;
 
     public CsGuiScreen() {
         super(Text.literal("SunVisuals CS GUI"));
@@ -111,10 +109,11 @@ public class CsGuiScreen extends Screen {
 
     private void updateWidgetsVisibility() {
         if (phraseInputField != null) {
-            boolean showPhrase = (activeCategory == 0 && scrollOffsets[0] > 75);
+            int fieldY = contentY + 270 - (int) scrollOffsets[0];
+            boolean showPhrase = (activeCategory == 0 && VisualConfig.INSTANCE.killPhrasesEnabled && fieldY >= contentY + 10 && fieldY <= contentY + contentH - 22);
             phraseInputField.visible = showPhrase;
             phraseInputField.setX(contentX + 12);
-            phraseInputField.setY(contentY + 236 - (int) scrollOffsets[0]);
+            phraseInputField.setY(fieldY);
             phraseInputField.setWidth(Math.max(80, contentW - 104));
         }
         if (configNameField != null) {
@@ -220,16 +219,15 @@ public class CsGuiScreen extends Screen {
                 "Шейдер-свечение: " + (cfg.targetEspShaderGlow ? "ВКЛ" : "ВЫКЛ"), cfg.targetEspShaderGlow ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
         y += 80;
 
-        drawModuleCard(ctx, contentX + 4, y, contentW - 8, 52, "PvP Индикаторы (Крит / Таймеры / Броня)",
-                cfg.critCrosshairEnabled || cfg.potionTimersHudEnabled || cfg.armorDurabilityHudEnabled, cfg.accentColor);
-        int thirdW = (contentW - 36) / 3;
-drawPillButton(ctx, mx, my, contentX + 14, y + 27, thirdW, 18, "Крит: " + (cfg.critCrosshairEnabled ? "ВКЛ" : "ВЫКЛ"),
-cfg.critCrosshairEnabled ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
-drawPillButton(ctx, mx, my, contentX + 18 + thirdW, y + 27, thirdW, 18, "Зелья: " + (cfg.potionTimersHudEnabled ? "ВКЛ" : "ВЫКЛ"),
+        int halfW = (contentW - 34) / 2;
+        drawModuleCard(ctx, contentX + 4, y, contentW - 8, 52, "PvP Индикаторы (Таймеры зелий и Броня)",
+cfg.potionTimersHudEnabled || cfg.armorDurabilityHudEnabled, cfg.accentColor);
+drawPillButton(ctx, mx, my, contentX + 14, y + 27, halfW, 18, "Таймеры зелий/пёрлов: " + (cfg.potionTimersHudEnabled ? "ВКЛ" : "ВЫКЛ"),
 cfg.potionTimersHudEnabled ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
-drawPillButton(ctx, mx, my, contentX + 22 + thirdW * 2, y + 27, thirdW, 18, "Броня: " + (cfg.armorDurabilityHudEnabled ? "ВКЛ" : "ВЫКЛ"),
+drawPillButton(ctx, mx, my, contentX + 18 + halfW, y + 27, halfW, 18, "Прочность брони: " + (cfg.armorDurabilityHudEnabled ? "ВКЛ" : "ВЫКЛ"),
 cfg.armorDurabilityHudEnabled ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
 y += 60;
+int thirdW = (contentW - 36) / 3;
 drawModuleCard(ctx, contentX + 4, y, contentW - 8, 52, "Hit Visuals (Партиклы, урон и волны)", cfg.hitParticlesEnabled, cfg.accentColor);
 drawPillButton(ctx, mx, my, contentX + 14, y + 27, thirdW, 18, "Вспышка: " + (cfg.hitColorEnabled ? "ВКЛ" : "ВЫКЛ"),
 cfg.hitColorEnabled ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
@@ -238,23 +236,22 @@ cfg.damagePopupsEnabled ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
 drawPillButton(ctx, mx, my, contentX + 22 + thirdW * 2, y + 27, thirdW, 18, "Волны: " + (cfg.jumpWavesEnabled ? "ВКЛ" : "ВЫКЛ"),
 cfg.jumpWavesEnabled ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
 y += 60;
-drawModuleCard(ctx, contentX + 4, y, contentW - 8, 52, "Kill Effects (22 эффекта + гладкий Шахед)", cfg.killEffectsEnabled, cfg.accentColor);
-String effName = KillEffectsRenderer.EFFECT_NAMES[MathHelper.clamp(cfg.killEffectId - 1, 0, KillEffectsRenderer.EFFECT_NAMES.length - 1)];
-drawPillButton(ctx, mx, my, contentX + 14, y + 27, contentW - 28, 18, "Эффект: " + effName, 0xFF1A202E);
-y += 60;
-drawModuleCard(ctx, contentX + 4, y, contentW - 8, 76, "Kill Phrases (Авто-фразы после победы)", cfg.killPhrasesEnabled, cfg.accentColor);
+int phraseCardH = cfg.killPhrasesEnabled ? 76 : 50;
+drawModuleCard(ctx, contentX + 4, y, contentW - 8, phraseCardH, "Kill Phrases (Авто-фразы после победы)", cfg.killPhrasesEnabled, cfg.accentColor);
 String pPreset = (cfg.selectedPhraseIndex == 0) ? "Случайная" : (cfg.selectedPhraseIndex == -1 ? "Своя фраза" : "Пресет #" + cfg.selectedPhraseIndex);
-drawPillButton(ctx, mx, my, contentX + 14, y + 26, (contentW - 34) / 2, 17, "Фраза: " + pPreset, 0xFF1A202E);
-drawPillButton(ctx, mx, my, contentX + 18 + (contentW - 34) / 2, y + 26, (contentW - 34) / 2, 17,
+drawPillButton(ctx, mx, my, contentX + 14, y + 26, halfW, 17, "Фраза: " + pPreset, 0xFF1A202E);
+drawPillButton(ctx, mx, my, contentX + 18 + halfW, y + 26, halfW, 17,
 "Общий чат: " + (cfg.killPhrasesSendToChat ? "ДА" : "ЛОКАЛЬНО"), cfg.killPhrasesSendToChat ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
+if (cfg.killPhrasesEnabled) {
 drawPillButton(ctx, mx, my, contentX + contentW - 88, y + 48, 74, 18, "Своя [OK]", withAlpha(cfg.accentColor, 0.30f));
+}
 }
 private void renderRenderTab(DrawContext ctx, int mx, int my, int scroll, VisualConfig cfg) {
 int y = contentY + 4 - scroll;
-drawSectionHeader(ctx, "Атмосфера, Снег и 3D-Руки", contentX + 4, y);
+drawSectionHeader(ctx, "Атмосфера, Снег, Камера и 3D Items", contentX + 4, y);
 y += 18;
-drawModuleCard(ctx, contentX + 4, y, contentW - 8, 74, "Зимняя атмосфера (Снег, Метель, Позёмка)", cfg.whiteSnowEnabled, cfg.accentColor);
 int halfW = (contentW - 34) / 2;
+drawModuleCard(ctx, contentX + 4, y, contentW - 8, 74, "Зимняя атмосфера (Снег, Метель, Позёмка)", cfg.whiteSnowEnabled, cfg.accentColor);
 drawPillButton(ctx, mx, my, contentX + 14, y + 27, halfW, 18, "Метель 360°: " + (cfg.blizzardEnabled ? "ВКЛ" : "ВЫКЛ"),
 cfg.blizzardEnabled ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
 drawPillButton(ctx, mx, my, contentX + 18 + halfW, y + 27, halfW, 18, "Позёмка: " + (cfg.snowDriftEnabled ? "ВКЛ" : "ВЫКЛ"),
@@ -263,24 +260,30 @@ drawPillButton(ctx, mx, my, contentX + 14, y + 49, halfW, 18, "Пар изо р�
 cfg.frostBreathEnabled ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
 drawPillButton(ctx, mx, my, contentX + 18 + halfW, y + 49, halfW, 18, "Радиус снега: " + cfg.snowRadius + " бл.", 0xFF1A202E);
 y += 82;
-drawModuleCard(ctx, contentX + 4, y, contentW - 8, 74, "Punchy! 3D-Руки + Инерция камеры", cfg.punchyHandsEnabled, cfg.accentColor);
+drawModuleCard(ctx, contentX + 4, y, contentW - 8, 74, "3D Items & Hands (HMI + Инерция камеры)", cfg.punchyHandsEnabled, cfg.accentColor);
 String[] swingNames = {"1. Punchy Spring", "2. 1.7 Block", "3. 360 Spin", "4. Smooth Stab"};
 String swLabel = swingNames[MathHelper.clamp(cfg.swingAnimationMode - 1, 0, 3)];
 drawPillButton(ctx, mx, my, contentX + 14, y + 27, halfW, 18, "Удар: " + swLabel, 0xFF1A202E);
 drawPillButton(ctx, mx, my, contentX + 18 + halfW, y + 27, halfW, 18,
-"Инерция камеры: " + (cfg.handCameraSway ? "ВКЛ" : "ВЫКЛ"), cfg.handCameraSway ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
+"3D Рука с предметом: " + (cfg.hmiHandWithItems ? "ВКЛ" : "ВЫКЛ"), cfg.hmiHandWithItems ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
 drawPillButton(ctx, mx, my, contentX + 14, y + 49, halfW, 18,
-"Без рукава: " + (cfg.punchyHideSleeve ? "ДА" : "НЕТ"), cfg.punchyHideSleeve ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
+"Инерция камеры: " + (cfg.handCameraSway ? "ВКЛ" : "ВЫКЛ"), cfg.handCameraSway ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
 String vmText = (cfg.viewModelOffsetZ < -0.05f) ? "Дальше" : (cfg.viewModelOffsetY < -0.05f ? "Ниже" : "Норма");
 drawPillButton(ctx, mx, my, contentX + 18 + halfW, y + 49, halfW, 18, "Позиция рук: " + vmText, 0xFF1A202E);
 y += 82;
+drawModuleCard(ctx, contentX + 4, y, contentW - 8, 52, "Smooth Camera (Плавная камера CS2 / CS:GO)", cfg.smoothCameraEnabled, cfg.accentColor);
+String camSpeedLabel = (cfg.smoothCameraSpeed <= 0.16f) ? "Кино (Мягкая)" : (cfg.smoothCameraSpeed <= 0.26f ? "Средняя" : "Быстрая");
+drawPillButton(ctx, mx, my, contentX + 14, y + 27, halfW, 18, "Плавность: " + camSpeedLabel, 0xFF1A202E);
+drawPillButton(ctx, mx, my, contentX + 18 + halfW, y + 27, halfW, 18,
+"Без рукава (3D): " + (cfg.punchyHideSleeve ? "ДА" : "НЕТ"), cfg.punchyHideSleeve ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
+y += 60;
 drawModuleCard(ctx, contentX + 4, y, contentW - 8, 52, "Шейдерное Небо и Свет", cfg.customSkyEnabled, cfg.accentColor);
 String skyName = AtmosphereAndTargetRenderer.SKY_PRESETS[MathHelper.clamp(cfg.skyPreset - 1, 0, 4)];
 drawPillButton(ctx, mx, my, contentX + 14, y + 27, halfW, 18, skyName, 0xFF1A202E);
 drawPillButton(ctx, mx, my, contentX + 18 + halfW, y + 27, halfW, 18,
 "Fullbright: " + (cfg.fullbrightEnabled ? "ВКЛ" : "ВЫКЛ"), cfg.fullbrightEnabled ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
 y += 60;
-drawModuleCard(ctx, contentX + 4, y, contentW - 8, 50, "Шлейф и Аура игрока", cfg.trailsEnabled, cfg.accentColor);
+drawModuleCard(ctx, contentX + 4, y, contentW - 8, 50, "Шлейф, Аура и Снег в GUI", cfg.trailsEnabled, cfg.accentColor);
 drawPillButton(ctx, mx, my, contentX + 14, y + 26, halfW, 18,
 "Аура под ногами: " + (cfg.playerAuraEnabled ? "ВКЛ" : "ВЫКЛ"), cfg.playerAuraEnabled ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
 drawPillButton(ctx, mx, my, contentX + 18 + halfW, y + 26, halfW, 18,
@@ -288,35 +291,28 @@ drawPillButton(ctx, mx, my, contentX + 18 + halfW, y + 26, halfW, 18,
 }
 private void renderMiscTab(DrawContext ctx, int mx, int my, int scroll, VisualConfig cfg) {
 int y = contentY + 4 - scroll;
-drawSectionHeader(ctx, "Dynamic Island, HUD и 3D Lyrics", contentX + 4, y);
+drawSectionHeader(ctx, "Dynamic Island, HUD и World Lyrics", contentX + 4, y);
 y += 18;
-drawModuleCard(ctx, contentX + 4, y, contentW - 8, 74, "Dynamic Island (Обложка трека + Статы)", cfg.dynamicIslandEnabled, cfg.accentColor);
 int halfW = (contentW - 34) / 2;
-drawPillButton(ctx, mx, my, contentX + 14, y + 27, halfW, 18,
-"Гирлянда: " + (cfg.holidayGarlandEnabled ? "ВКЛ" : "ВЫКЛ"), cfg.holidayGarlandEnabled ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
-drawPillButton(ctx, mx, my, contentX + 18 + halfW, y + 27, halfW, 18,
-"3D World Lyrics: " + (cfg.worldLyricsEnabled ? "ВКЛ" : "ВЫКЛ"), cfg.worldLyricsEnabled ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
-drawPillButton(ctx, mx, my, contentX + 14, y + 49, contentW - 28, 18, "Сбросить позиции HUD (перетаскивание в чате)", 0xFF1A202E);
-y += 82;
+drawModuleCard(ctx, contentX + 4, y, contentW - 8, 52, "Dynamic Island (Обложка трека + Статы)", cfg.dynamicIslandEnabled, cfg.accentColor);
+drawPillButton(ctx, mx, my, contentX + 14, y + 27, contentW - 28, 18,
+"World Lyrics: " + (cfg.worldLyricsEnabled ? "ВКЛ" : "ВЫКЛ"), cfg.worldLyricsEnabled ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
+y += 60;
 drawModuleCard(ctx, contentX + 4, y, contentW - 8, 52, "Боевые панели HUD", cfg.targetHudEnabled, cfg.accentColor);
 drawPillButton(ctx, mx, my, contentX + 14, y + 27, halfW, 18,
 "TargetHUD: " + (cfg.targetHudEnabled ? "ВКЛ" : "ВЫКЛ"), cfg.targetHudEnabled ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
 drawPillButton(ctx, mx, my, contentX + 18 + halfW, y + 27, halfW, 18,
 "Счётчик тотемов: " + (cfg.armorTotemHudEnabled ? "ВКЛ" : "ВЫКЛ"), cfg.armorTotemHudEnabled ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
-y += 60;
-drawModuleCard(ctx, contentX + 4, y, contentW - 8, 52, "Стилизованное PS5-Меню", cfg.ps5MenusEnabled, cfg.accentColor);
-drawPillButton(ctx, mx, my, contentX + 14, y + 27, contentW - 28, 18,
-"PS5-Меню при запуске: " + (cfg.ps5MenusEnabled ? "ВКЛ" : "ВЫКЛ"), cfg.ps5MenusEnabled ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
 }
 private void renderCosmeticsTab(DrawContext ctx, int mx, int my, int scroll, VisualConfig cfg) {
 int y = contentY + 4;
-int tabW = (contentW - 16) / COSMETIC_SUBTABS.length;
+int tabW = (contentW - 18) / COSMETIC_SUBTABS.length;
 for (int i = 0; i != COSMETIC_SUBTABS.length; i++) {
 int tx = contentX + 4 + i * (tabW + 2);
 boolean sel = (i == cosmeticSubTab);
 int bg = sel ? withAlpha(cfg.accentColor, 0.30f) : 0xFF141824;
 SunRender2D.drawRoundedRect(ctx, tx, y, tabW, 19, 6, bg);
-SunFont.drawScaledText(ctx, client, COSMETIC_SUBTABS[i], tx + tabW / 2, y + 6, 0.68f, sel ? 0xFFFFFFFF : 0xFF9AA5B8, true);
+SunFont.drawScaledText(ctx, client, COSMETIC_SUBTABS[i], tx + tabW / 2, y + 6, 0.65f, sel ? 0xFFFFFFFF : 0xFF9AA5B8, true);
 }
 int gridTop = contentY + 28;
 ctx.enableScissor(contentX, gridTop, contentX + contentW, contentY + contentH);
@@ -354,12 +350,10 @@ SunFont.drawScaledText(ctx, client, "#" + idx, cx + cardW / 2, cy + 17, 0.85f, i
 String label = items[idx - 1];
 if (label.length() > 17) label = label.substring(0, 15) + "..";
 SunFont.drawScaledText(ctx, client, label, cx + cardW / 2, cy + 46, 0.72f, isSelected ? 0xFFFFFFFF : 0xFFB8C2D4, true);
-if (hov) {
+if (hov && cosmeticSubTab != 7) {
 pendingPreviewRender = true;
 previewSubTab = cosmeticSubTab;
 previewStyleIndex = idx;
-previewCenterX = winX + winW + 46;
-previewCenterY = winY + winH / 2 + 24;
 }
 }
 }
@@ -435,32 +429,27 @@ VisualConfig cfg = VisualConfig.INSTANCE;
 int scroll = (int) scrollOffsets[activeCategory];
 if (activeCategory == 0) {
 int y = contentY + 22 - scroll;
+int halfW = (contentW - 34) / 2;
 if (isHov(mx, my, contentX + contentW - 44, y + 6, 30, 14)) { cfg.targetEspEnabled = !cfg.targetEspEnabled; VisualConfig.save(); return true; }
 if (isHov(mx, my, contentX + 14, y + 28, contentW - 28, 17)) { cfg.targetEspMode = (cfg.targetEspMode % 8) + 1; VisualConfig.save(); return true; }
-int halfW = (contentW - 34) / 2;
 if (isHov(mx, my, contentX + 14, y + 48, halfW, 17)) { cfg.targetFilter = (cfg.targetFilter + 1) % 3; VisualConfig.save(); return true; }
 if (isHov(mx, my, contentX + 18 + halfW, y + 48, halfW, 17)) { cfg.targetEspShaderGlow = !cfg.targetEspShaderGlow; VisualConfig.save(); return true; }
 y += 80;
-int thirdW = (contentW - 36) / 3;
 if (isHov(mx, my, contentX + contentW - 44, y + 6, 30, 14)) {
-boolean next = !(cfg.critCrosshairEnabled || cfg.potionTimersHudEnabled || cfg.armorDurabilityHudEnabled);
-cfg.critCrosshairEnabled = next;
+boolean next = !(cfg.potionTimersHudEnabled || cfg.armorDurabilityHudEnabled);
 cfg.potionTimersHudEnabled = next;
 cfg.armorDurabilityHudEnabled = next;
 VisualConfig.save();
 return true;
 }
-if (isHov(mx, my, contentX + 14, y + 27, thirdW, 18)) { cfg.critCrosshairEnabled = !cfg.critCrosshairEnabled; VisualConfig.save(); return true; }
-if (isHov(mx, my, contentX + 18 + thirdW, y + 27, thirdW, 18)) { cfg.potionTimersHudEnabled = !cfg.potionTimersHudEnabled; VisualConfig.save(); return true; }
-if (isHov(mx, my, contentX + 22 + thirdW * 2, y + 27, thirdW, 18)) { cfg.armorDurabilityHudEnabled = !cfg.armorDurabilityHudEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, contentX + 14, y + 27, halfW, 18)) { cfg.potionTimersHudEnabled = !cfg.potionTimersHudEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, contentX + 18 + halfW, y + 27, halfW, 18)) { cfg.armorDurabilityHudEnabled = !cfg.armorDurabilityHudEnabled; VisualConfig.save(); return true; }
 y += 60;
+int thirdW = (contentW - 36) / 3;
 if (isHov(mx, my, contentX + contentW - 44, y + 6, 30, 14)) { cfg.hitParticlesEnabled = !cfg.hitParticlesEnabled; VisualConfig.save(); return true; }
 if (isHov(mx, my, contentX + 14, y + 27, thirdW, 18)) { cfg.hitColorEnabled = !cfg.hitColorEnabled; VisualConfig.save(); return true; }
 if (isHov(mx, my, contentX + 18 + thirdW, y + 27, thirdW, 18)) { cfg.damagePopupsEnabled = !cfg.damagePopupsEnabled; VisualConfig.save(); return true; }
 if (isHov(mx, my, contentX + 22 + thirdW * 2, y + 27, thirdW, 18)) { cfg.jumpWavesEnabled = !cfg.jumpWavesEnabled; VisualConfig.save(); return true; }
-y += 60;
-if (isHov(mx, my, contentX + contentW - 44, y + 6, 30, 14)) { cfg.killEffectsEnabled = !cfg.killEffectsEnabled; VisualConfig.save(); return true; }
-if (isHov(mx, my, contentX + 14, y + 27, contentW - 28, 18)) { cfg.killEffectId = (cfg.killEffectId % 22) + 1; VisualConfig.save(); return true; }
 y += 60;
 if (isHov(mx, my, contentX + contentW - 44, y + 6, 30, 14)) { cfg.killPhrasesEnabled = !cfg.killPhrasesEnabled; VisualConfig.save(); return true; }
 if (isHov(mx, my, contentX + 14, y + 26, halfW, 17)) {
@@ -469,7 +458,7 @@ VisualConfig.save();
 return true;
 }
 if (isHov(mx, my, contentX + 18 + halfW, y + 26, halfW, 17)) { cfg.killPhrasesSendToChat = !cfg.killPhrasesSendToChat; VisualConfig.save(); return true; }
-if (isHov(mx, my, contentX + contentW - 88, y + 48, 74, 18)) {
+if (cfg.killPhrasesEnabled && isHov(mx, my, contentX + contentW - 88, y + 48, 74, 18)) {
 cfg.selectedPhraseIndex = -1;
 if (phraseInputField != null) cfg.customKillPhrase = phraseInputField.getText();
 VisualConfig.save();
@@ -478,7 +467,12 @@ return true;
 } else if (activeCategory == 1) {
 int y = contentY + 22 - scroll;
 int halfW = (contentW - 34) / 2;
-if (isHov(mx, my, contentX + contentW - 44, y + 6, 30, 14)) { cfg.whiteSnowEnabled = !cfg.whiteSnowEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, contentX + contentW - 44, y + 6, 30, 14)) {
+cfg.whiteSnowEnabled = !cfg.whiteSnowEnabled;
+AtmosphereAndTargetRenderer.invalidateSnowNow();
+VisualConfig.save();
+return true;
+}
 if (isHov(mx, my, contentX + 14, y + 27, halfW, 18)) { cfg.blizzardEnabled = !cfg.blizzardEnabled; VisualConfig.save(); return true; }
 if (isHov(mx, my, contentX + 18 + halfW, y + 27, halfW, 18)) { cfg.snowDriftEnabled = !cfg.snowDriftEnabled; VisualConfig.save(); return true; }
 if (isHov(mx, my, contentX + 14, y + 49, halfW, 18)) { cfg.frostBreathEnabled = !cfg.frostBreathEnabled; VisualConfig.save(); return true; }
@@ -491,8 +485,8 @@ return true;
 y += 82;
 if (isHov(mx, my, contentX + contentW - 44, y + 6, 30, 14)) { cfg.punchyHandsEnabled = !cfg.punchyHandsEnabled; VisualConfig.save(); return true; }
 if (isHov(mx, my, contentX + 14, y + 27, halfW, 18)) { cfg.swingAnimationMode = (cfg.swingAnimationMode % 4) + 1; VisualConfig.save(); return true; }
-if (isHov(mx, my, contentX + 18 + halfW, y + 27, halfW, 18)) { cfg.handCameraSway = !cfg.handCameraSway; VisualConfig.save(); return true; }
-if (isHov(mx, my, contentX + 14, y + 49, halfW, 18)) { cfg.punchyHideSleeve = !cfg.punchyHideSleeve; VisualConfig.save(); return true; }
+if (isHov(mx, my, contentX + 18 + halfW, y + 27, halfW, 18)) { cfg.hmiHandWithItems = !cfg.hmiHandWithItems; VisualConfig.save(); return true; }
+if (isHov(mx, my, contentX + 14, y + 49, halfW, 18)) { cfg.handCameraSway = !cfg.handCameraSway; VisualConfig.save(); return true; }
 if (isHov(mx, my, contentX + 18 + halfW, y + 49, halfW, 18)) {
 if (cfg.viewModelOffsetZ >= -0.02f && cfg.viewModelOffsetY >= -0.02f) {
 cfg.viewModelOffsetZ = -0.14f;
@@ -508,6 +502,14 @@ VisualConfig.save();
 return true;
 }
 y += 82;
+if (isHov(mx, my, contentX + contentW - 44, y + 6, 30, 14)) { cfg.smoothCameraEnabled = !cfg.smoothCameraEnabled; VisualConfig.save(); return true; }
+if (isHov(mx, my, contentX + 14, y + 27, halfW, 18)) {
+cfg.smoothCameraSpeed = (cfg.smoothCameraSpeed <= 0.16f) ? 0.25f : (cfg.smoothCameraSpeed <= 0.26f ? 0.42f : 0.14f);
+VisualConfig.save();
+return true;
+}
+if (isHov(mx, my, contentX + 18 + halfW, y + 27, halfW, 18)) { cfg.punchyHideSleeve = !cfg.punchyHideSleeve; VisualConfig.save(); return true; }
+y += 60;
 if (isHov(mx, my, contentX + contentW - 44, y + 6, 30, 14)) { cfg.customSkyEnabled = !cfg.customSkyEnabled; VisualConfig.save(); return true; }
 if (isHov(mx, my, contentX + 14, y + 27, halfW, 18)) { cfg.skyPreset = (cfg.skyPreset % 5) + 1; VisualConfig.save(); return true; }
 if (isHov(mx, my, contentX + 18 + halfW, y + 27, halfW, 18)) { cfg.fullbrightEnabled = !cfg.fullbrightEnabled; VisualConfig.save(); return true; }
@@ -519,26 +521,14 @@ if (isHov(mx, my, contentX + 18 + halfW, y + 26, halfW, 18)) { cfg.guiSnowEnable
 int y = contentY + 22 - scroll;
 int halfW = (contentW - 34) / 2;
 if (isHov(mx, my, contentX + contentW - 44, y + 6, 30, 14)) { cfg.dynamicIslandEnabled = !cfg.dynamicIslandEnabled; VisualConfig.save(); return true; }
-if (isHov(mx, my, contentX + 14, y + 27, halfW, 18)) { cfg.holidayGarlandEnabled = !cfg.holidayGarlandEnabled; VisualConfig.save(); return true; }
-if (isHov(mx, my, contentX + 18 + halfW, y + 27, halfW, 18)) { cfg.worldLyricsEnabled = !cfg.worldLyricsEnabled; VisualConfig.save(); return true; }
-if (isHov(mx, my, contentX + 14, y + 49, contentW - 28, 18)) {
-cfg.dynamicIslandX = -1; cfg.dynamicIslandY = 8;
-cfg.targetHudX = -1; cfg.targetHudY = -1;
-cfg.armorHudX = -1; cfg.armorHudY = -1;
-cfg.cornerPetX = -1; cfg.cornerPetY = -1;
-VisualConfig.save();
-return true;
-}
-y += 82;
+if (isHov(mx, my, contentX + 14, y + 27, contentW - 28, 18)) { cfg.worldLyricsEnabled = !cfg.worldLyricsEnabled; VisualConfig.save(); return true; }
+y += 60;
 if (isHov(mx, my, contentX + contentW - 44, y + 6, 30, 14)) { cfg.targetHudEnabled = !cfg.targetHudEnabled; VisualConfig.save(); return true; }
 if (isHov(mx, my, contentX + 14, y + 27, halfW, 18)) { cfg.targetHudEnabled = !cfg.targetHudEnabled; VisualConfig.save(); return true; }
 if (isHov(mx, my, contentX + 18 + halfW, y + 27, halfW, 18)) { cfg.armorTotemHudEnabled = !cfg.armorTotemHudEnabled; VisualConfig.save(); return true; }
-y += 60;
-if (isHov(mx, my, contentX + contentW - 44, y + 6, 30, 14)) { cfg.ps5MenusEnabled = !cfg.ps5MenusEnabled; VisualConfig.save(); return true; }
-if (isHov(mx, my, contentX + 14, y + 27, contentW - 28, 18)) { cfg.ps5MenusEnabled = !cfg.ps5MenusEnabled; VisualConfig.save(); return true; }
 } else if (activeCategory == 3) {
 int y = contentY + 4;
-int tabW = (contentW - 16) / COSMETIC_SUBTABS.length;
+int tabW = (contentW - 18) / COSMETIC_SUBTABS.length;
 for (int i = 0; i != COSMETIC_SUBTABS.length; i++) {
 int tx = contentX + 4 + i * (tabW + 2);
 if (isHov(mx, my, tx, y, tabW, 19)) {
@@ -634,7 +624,7 @@ return super.mouseReleased(click);
 @Override
 public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
 if (isHov(mouseX, mouseY, contentX, contentY, contentW, contentH)) {
-float maxScroll = (activeCategory == 3) ? 380.0f : 160.0f;
+float maxScroll = (activeCategory == 3) ? 460.0f : 150.0f;
 targetScrolls[activeCategory] = MathHelper.clamp(targetScrolls[activeCategory] - (float) verticalAmount * 26.0f, 0.0f, maxScroll);
 return true;
 }
@@ -685,7 +675,8 @@ case 2 -> CosmeticsRenderer.HAT_NAMES;
 case 3 -> CosmeticsRenderer.AI_PET_NAMES;
 case 4 -> CosmeticsRenderer.CAPE_NAMES;
 case 5 -> HandsAndWeaponsRenderer.SWORD_NAMES;
-default -> HandsAndWeaponsRenderer.MACE_NAMES;
+case 6 -> HandsAndWeaponsRenderer.MACE_NAMES;
+default -> KillEffectsRenderer.EFFECT_NAMES;
 };
 }
 private static int getSelectedCosmeticValue(VisualConfig cfg, int subTab) {
@@ -696,7 +687,8 @@ case 2 -> cfg.selectedHat;
 case 3 -> cfg.selectedPet;
 case 4 -> cfg.selectedCape;
 case 5 -> cfg.customSwordStyle;
-default -> cfg.customMaceStyle;
+case 6 -> cfg.customMaceStyle;
+default -> cfg.killEffectsEnabled ? cfg.killEffectId : 0;
 };
 }
 private static void setSelectedCosmeticValue(VisualConfig cfg, int subTab, int val) {
@@ -707,7 +699,15 @@ case 2 -> cfg.selectedHat = val;
 case 3 -> cfg.selectedPet = val;
 case 4 -> cfg.selectedCape = val;
 case 5 -> cfg.customSwordStyle = val;
-default -> cfg.customMaceStyle = val;
+case 6 -> cfg.customMaceStyle = val;
+default -> {
+if (val == 0) {
+cfg.killEffectsEnabled = false;
+} else {
+cfg.killEffectsEnabled = true;
+cfg.killEffectId = val;
+}
+}
 }
 }
 private static boolean isHov(double mx, double my, int x, int y, int w, int h) {
