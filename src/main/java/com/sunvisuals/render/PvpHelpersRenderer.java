@@ -32,46 +32,11 @@ public class PvpHelpersRenderer {
         if (client == null || client.player == null) return;
         VisualConfig cfg = VisualConfig.INSTANCE;
 
-        if (cfg.critCrosshairEnabled) {
-            renderCritAndCooldownCrosshair(ctx, client, cfg.accentColor);
-        }
         if (cfg.potionTimersHudEnabled) {
             renderPotionAndCooldownTimers(ctx, client);
         }
         if (cfg.armorDurabilityHudEnabled) {
             renderArmorDurabilityHud(ctx, client);
-        }
-    }
-
-    private static void renderCritAndCooldownCrosshair(DrawContext ctx, MinecraftClient client, int accent) {
-        if (!client.options.getPerspective().isFirstPerson()) return;
-
-        float cooldown = client.player.getAttackCooldownProgress(0.0f);
-        boolean isCritWindow = cooldown >= 0.9f
-                && client.player.fallDistance > 0.0f
-                && !client.player.isOnGround()
-                && !client.player.isClimbing()
-                && !client.player.isTouchingWater();
-
-        int cx = ctx.getScaledWindowWidth() / 2;
-        int cy = ctx.getScaledWindowHeight() / 2;
-
-        if (cooldown >= 0.99f && !isCritWindow) return;
-
-        int ringCol = isCritWindow ? 0xFFFFD54F : accent;
-        int segments = 24;
-        int filled = Math.max(1, (int) (segments * cooldown));
-        float radius = 10.5f;
-
-        for (int i = 0; i != filled; i++) {
-            float angle = -MathHelper.HALF_PI + (i / (float) segments) * MathHelper.TAU;
-            int px = cx + Math.round(MathHelper.cos(angle) * radius);
-            int py = cy + Math.round(MathHelper.sin(angle) * radius);
-            ctx.fill(px - 1, py - 1, px + 1, py + 1, ringCol);
-        }
-
-        if (isCritWindow) {
-            SunFont.drawScaledText(ctx, client, "CRIT", cx, cy + 14, 0.72f, 0xFFFFD54F, true);
         }
     }
 
