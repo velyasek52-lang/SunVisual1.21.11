@@ -153,6 +153,8 @@ public class SunMediaTracker {
                             trackStartEstimateMs = System.currentTimeMillis() - posMs;
                             synchronized (CURRENT_LYRICS) {
                                 CURRENT_LYRICS.clear();
+                                String displayHeader = currentArtist.isEmpty() ? currentTitle : (currentArtist + " — " + currentTitle);
+                                CURRENT_LYRICS.add(new LyricLine(0L, "♪ " + displayHeader));
                             }
                             fetchRealLyricsAsync(currentArtist, currentTitle);
                         } else if (!hasCoverTexture && !coverB64.isEmpty() && pendingCoverBase64 == null) {
@@ -192,13 +194,12 @@ public class SunMediaTracker {
                 for (int x = 0; x != sz; x++) {
                     ni.setColorArgb(x, y, scaled.getRGB(x, y));
                 }
-            }
-            client.getTextureManager().registerTexture(COVER_TEX_ID, new NativeImageBackedTexture(() -> "island_cover", ni));
-            hasCoverTexture = true;
-        } catch (Throwable ignored) {
-        }
-    }
-
+}
+client.getTextureManager().registerTexture(COVER_TEX_ID, new NativeImageBackedTexture(() -> "island_cover", ni));
+hasCoverTexture = true;
+} catch (Throwable ignored) {
+}
+}
 private static String stripBrackets(String s) {
 if (s == null) return "";
 String res = s;
@@ -212,6 +213,41 @@ private static void fetchRealLyricsAsync(String artist, String title) {
 new Thread(() -> {
 String cleanTitle = stripBrackets(title);
 String cleanArtist = artist.split(",")[0].trim();
+// 1. Точный запрос к LRCLIB
+if (!cleanArtist.isEmpty() && !cleanTitle.isEmpty()) {
+try {
+String aEnc = URLEncoder.encode(cleanArtist, StandardCharsets.UTF_8);
+String tEnc = URLEncoder.encode(cleanTitle, StandardCharsets.UTF_8);
+String urlStr = "https://" + "lrclib.net" + "/api/get?artist_name=" + aEnc + "&track_name=" + tEnc;
+HttpURLConnection conn = (HttpURLConnection) URI.create(urlStr).toURL().openConnection();
+conn.setRequestProperty("User-Agent", "SunVisuals-Mod/1.21.11");
+conn.setConnectTimeout(4500);
+conn.setReadTimeout(4500);
+if (conn.getResponseCode() == 200) {
+try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+StringBuilder sb = new StringBuilder();
+String l;
+while ((l = br.readLine()) != null) sb.append(l);
+JsonObject obj = JsonParser.parseString(sb.toString()).getAsJsonObject();
+List parsed = new ArrayList();
+if (obj.has("syncedLyrics") && !obj.get("syncedLyrics").isJsonNull()) {
+parseLrcLyrics(obj.get("syncedLyrics").getAsString(), parsed);
+} else if (obj.has("plainLyrics") && !obj.get("plainLyrics").isJsonNull()) {
+splitPlainLyrics(obj.get("plainLyrics").getAsString(), parsed);
+}
+if (!parsed.isEmpty()) {
+synchronized (CURRENT_LYRICS) {
+CURRENT_LYRICS.clear();
+CURRENT_LYRICS.addAll(parsed);
+}
+return;
+}
+}
+}
+} catch (Throwable ignored) {
+}
+}
+// 2. Поиск по строке через LRCLIB Search
 try {
 String q = URLEncoder.encode((cleanArtist + " " + cleanTitle).trim(), StandardCharsets.UTF_8);
 String urlStr = "https://" + "lrclib.net" + "/api/search?q=" + q;
@@ -245,6 +281,7 @@ return;
 }
 } catch (Throwable ignored) {
 }
+// 3. Резервный поиск через Lyrics.ovh
 if (!cleanArtist.isEmpty()) {
 try {
 String aEnc = URLEncoder.encode(cleanArtist, StandardCharsets.UTF_8).replace("+", "%20");
@@ -267,7 +304,6 @@ synchronized (CURRENT_LYRICS) {
 CURRENT_LYRICS.clear();
 CURRENT_LYRICS.addAll(parsed);
 }
-return;
 }
 }
 }
@@ -284,7 +320,7 @@ for (int i = 0; i != lines.length; i++) {
 String s = lines[i];
 if (!s.trim().isEmpty()) {
 out.add(new LyricLine(t, s.trim()));
-t += 3000L;
+t += 2800L;
 }
 }
 }
@@ -400,46 +436,45 @@ LyricLine cur = (LyricLine) CURRENT_LYRICS.get(activeIdx);
 activeLine = cur.text;
 long lineAge = Math.max(0L, elapsed - cur.timeMs);
 long lineDur = (activeIdx + 1 != CURRENT_LYRICS.size())
-? Math.max(800L, ((LyricLine) CURRENT_LYRICS.get(activeIdx + 1)).timeMs - cur.timeMs)
-: 3000L;
+? Math.max(900L, ((LyricLine) CURRENT_LYRICS.get(activeIdx + 1)).timeMs - cur.timeMs)
+: 3200L;
 lineProgress = MathHelper.clamp(lineAge / (float) lineDur, 0.0f, 1.0f);
 if (activeIdx + 1 != CURRENT_LYRICS.size()) {
 nextLine = ((LyricLine) CURRENT_LYRICS.get(activeIdx + 1)).text;
 }
 }
-if (pinnedAnchorPos == null || activeIdx != pinnedLyricIndex || !lastFetchedTrackKey.equals(pinnedTrackKey) || pinnedAnchorPos.squaredDistanceTo(cameraPos) > 100.0) {
+if (pinnedAnchorPos == null || activeIdx != pinnedLyricIndex || !lastFetchedTrackKey.equals(pinnedTrackKey) || pinnedAnchorPos.squaredDistanceTo(cameraPos) > 120.0) {
 pinnedLyricIndex = activeIdx;
 pinnedTrackKey = lastFetchedTrackKey;
 Vec3d look = client.player.getRotationVec(tickDelta).normalize();
-pinnedAnchorPos = cameraPos.add(look.multiply(3.0)).add(0.0, 0.25, 0.0);
+pinnedAnchorPos = cameraPos.add(look.multiply(3.2)).add(0.0, 0.15, 0.0);
 }
 float alphaF;
-if (lineProgress <= 0.20f) {
-float t = lineProgress / 0.20f;
+if (lineProgress <= 0.18f) {
+float t = lineProgress / 0.18f;
 alphaF = t * t * (3.0f - 2.0f * t);
-} else if (lineProgress >= 0.78f) {
-float t = (1.0f - lineProgress) / 0.22f;
+} else if (lineProgress >= 0.80f) {
+float t = (1.0f - lineProgress) / 0.20f;
 alphaF = t * t * (3.0f - 2.0f * t);
 } else {
 alphaF = 1.0f;
 }
-int alpha = MathHelper.clamp((int) (alphaF * 255.0f), 10, 255);
-if (alpha <= 12) return;
-float riseY = lineProgress * 0.42f;
+int alpha = MathHelper.clamp((int) (alphaF * 255.0f), 25, 255);
+float riseY = lineProgress * 0.45f;
 Vec3d worldPos = pinnedAnchorPos.add(0.0, riseY, 0.0);
 matrices.push();
 matrices.translate(worldPos.x - cameraPos.x, worldPos.y - cameraPos.y, worldPos.z - cameraPos.z);
 matrices.multiply(client.gameRenderer.getCamera().getRotation());
-matrices.scale(0.024f, -0.024f, 0.024f);
+matrices.scale(0.025f, -0.025f, 0.025f);
 Text mainTxt = SunFont.styled(activeLine);
 float tw = client.textRenderer.getWidth(mainTxt) * 0.5f;
 int col = (alpha << 24) | 0x00FFF59D;
-client.textRenderer.draw(mainTxt, -tw, 0.0f, col, true, matrices.peek().getPositionMatrix(), consumers, TextRenderer.TextLayerType.SEE_THROUGH, 0, 0xF000F0);
+client.textRenderer.draw(mainTxt, -tw, 0.0f, col, true, matrices.peek().getPositionMatrix(), consumers, TextRenderer.TextLayerType.NORMAL, 0x44000000, 0xF000F0);
 if (!nextLine.isEmpty()) {
-int subA = MathHelper.clamp((int) (alphaF * 145.0f), 10, 145);
+int subA = MathHelper.clamp((int) (alphaF * 170.0f), 20, 170);
 Text subTxt = SunFont.styled(nextLine);
 float sw2 = client.textRenderer.getWidth(subTxt) * 0.5f;
-client.textRenderer.draw(subTxt, -sw2, 13.0f, (subA << 24) | 0x00B0B8C8, true, matrices.peek().getPositionMatrix(), consumers, TextRenderer.TextLayerType.SEE_THROUGH, 0, 0xF000F0);
+client.textRenderer.draw(subTxt, -sw2, 13.0f, (subA << 24) | 0x00D0D8E8, true, matrices.peek().getPositionMatrix(), consumers, TextRenderer.TextLayerType.NORMAL, 0x33000000, 0xF000F0);
 }
 matrices.pop();
 }
