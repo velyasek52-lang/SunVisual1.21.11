@@ -221,7 +221,7 @@ public class CsGuiScreen extends Screen {
 
         int halfW = (contentW - 34) / 2;
         drawModuleCard(ctx, contentX + 4, y, contentW - 8, 52, "PvP Индикаторы (Таймеры зелий и Броня)",
-cfg.potionTimersHudEnabled || cfg.armorDurabilityHudEnabled, cfg.accentColor);
+                cfg.potionTimersHudEnabled || cfg.armorDurabilityHudEnabled, cfg.accentColor);
 drawPillButton(ctx, mx, my, contentX + 14, y + 27, halfW, 18, "Таймеры зелий/пёрлов: " + (cfg.potionTimersHudEnabled ? "ВКЛ" : "ВЫКЛ"),
 cfg.potionTimersHudEnabled ? withAlpha(cfg.accentColor, 0.25f) : 0xFF1A202E);
 drawPillButton(ctx, mx, my, contentX + 18 + halfW, y + 27, halfW, 18, "Прочность брони: " + (cfg.armorDurabilityHudEnabled ? "ВКЛ" : "ВЫКЛ"),
