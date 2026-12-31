@@ -23,15 +23,21 @@ public class VisualConfig {
 
     // Общие настройки UI и PS5-меню
     public boolean ps5MenusEnabled = true;
-        public boolean customMainMenuEnabled = true;
+    public boolean customMainMenuEnabled = true;
     public boolean clockScreenEnabled = true;
     public boolean smoothWorldLoadingEnabled = true;
     public String customAccountName = "";
     public int accentColor = 0xFF00E5FF;
     public boolean guiSnowEnabled = true;
 
-    // Punchy! 3D-Руки + Инерция камеры + ViewModel X/Y/Z
+    // Smooth Camera (плавная камера как в CS2 / CS:GO)
+    public boolean smoothCameraEnabled = true;
+    public float smoothCameraSpeed = 0.25f;
+    public float thirdPersonDistance = 4.2f;
+
+    // 3D Items & Hands (HMI) + Инерция камеры + ViewModel X/Y/Z
     public boolean punchyHandsEnabled = true;
+    public boolean hmiHandWithItems = true;
     public int swingAnimationMode = 1;
     public float punchySpringStiffness = 1.0f;
     public boolean punchyHideSleeve = true;
@@ -40,8 +46,8 @@ public class VisualConfig {
     public float viewModelOffsetY = 0.0f;
     public float viewModelOffsetZ = 0.0f;
 
-    // Легитные PvP-индикаторы
-    public boolean critCrosshairEnabled = true;
+    // Легитные PvP-индикаторы (без круга у прицела)
+    public boolean critCrosshairEnabled = false;
     public boolean potionTimersHudEnabled = true;
     public boolean armorDurabilityHudEnabled = true;
 
@@ -64,12 +70,12 @@ public class VisualConfig {
     public int selectedWings = 0;
     public int selectedHalo = 0;
     public int selectedHat = 0;
-    public int selectedPet = 2; // Claude по умолчанию
+    public int selectedPet = 2;
     public int selectedCape = 0;
     public boolean chinaHatEnabled = false;
     public boolean autoFitHelmet = true;
 
-    // 22 Кастомных Меча и 5 Булав
+    // Pack Studio: Мечи и Булавы (.png)
     public int customSwordStyle = 0;
     public int customMaceStyle = 0;
 
@@ -95,7 +101,7 @@ public class VisualConfig {
     public int selectedPhraseIndex = 0;
     public String customKillPhrase = "GG, {target}!";
 
-    // HUD и Dynamic Island + 3D World Lyrics
+    // HUD и Dynamic Island + World Lyrics
     public boolean dynamicIslandEnabled = true;
     public boolean holidayGarlandEnabled = true;
     public boolean worldLyricsEnabled = true;
