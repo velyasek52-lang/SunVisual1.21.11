@@ -122,17 +122,15 @@ public class KillEffectsRenderer {
         client.getTextureManager().registerTexture(HEART_SPRITE_TEX, new NativeImageBackedTexture(() -> "kill_heart_tex", hImg));
     }
 
-    public static void spawn(LivingEntity deadEntity) {
-        if (deadEntity == null) return;
+    public static void spawnAt(Vec3d pos, String targetName, boolean isPlayer) {
+        if (pos == null) return;
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.player == null || deadEntity == client.player) return;
+        if (client == null || client.player == null) return;
 
         VisualConfig cfg = VisualConfig.INSTANCE;
-        boolean isPlayer = deadEntity instanceof PlayerEntity;
-
         if (cfg.killEffectsEnabled) {
             ACTIVE_EFFECTS.add(new ActiveKillEffect(
-                    deadEntity.getEntityPos(),
+                    pos,
                     cfg.killEffectId,
                     System.currentTimeMillis(),
                     cfg.accentColor
@@ -140,7 +138,7 @@ public class KillEffectsRenderer {
         }
 
         if (cfg.killPhrasesEnabled && (isPlayer || cfg.killPhrasesMobs)) {
-            String targetName = deadEntity.getName().getString();
+            String safeName = (targetName == null || targetName.isEmpty()) ? "Игрок" : targetName;
             String template;
             if (cfg.selectedPhraseIndex == -1 && !cfg.customKillPhrase.isBlank()) {
                 template = cfg.customKillPhrase;
@@ -149,7 +147,7 @@ public class KillEffectsRenderer {
             } else {
                 template = DEFAULT_PHRASES[RNG.nextInt(DEFAULT_PHRASES.length)];
             }
-            String finalPhrase = template.replace("{target}", targetName);
+            String finalPhrase = template.replace("{target}", safeName);
 
             if (cfg.killPhrasesSendToChat && client.getNetworkHandler() != null) {
                 client.getNetworkHandler().sendChatMessage(finalPhrase);
@@ -157,6 +155,13 @@ public class KillEffectsRenderer {
                 client.inGameHud.getChatHud().addMessage(SunFont.styled("§6[SunVisuals] §f" + finalPhrase));
             }
         }
+    }
+
+    public static void spawn(LivingEntity deadEntity) {
+        if (deadEntity == null) return;
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.player == null || deadEntity == client.player) return;
+        spawnAt(deadEntity.getEntityPos(), deadEntity.getName().getString(), deadEntity instanceof PlayerEntity);
     }
 
     public static void renderWorld(MatrixStack matrices, VertexConsumerProvider consumers, Vec3d cameraPos) {
@@ -211,12 +216,11 @@ public class KillEffectsRenderer {
 
     private static void renderNewYearFireworksSprite(MatrixStack matrices, VertexConsumerProvider consumers, Quaternionf camRot, float p) {
         VertexConsumer orbVc = consumers.getBuffer(RenderLayers.entityTranslucent(GLOW_ORB_TEX));
-        int[] cols = {0xFFFF1744, 0xFFFFEA00, 0xFF00E5FF, 0xFF00E676, 0xFFD500F9};
-
-        if (p < 0.32f) {
-            float y = (p / 0.32f) * 3.5f;
-            drawBillboard(matrices, orbVc, camRot, 0.0f, y, 0.0f, 0.34f, 0xFFFFEA00);
-        } else {
+int[] cols = {0xFFFF1744, 0xFFFFEA00, 0xFF00E5FF, 0xFF00E676, 0xFFD500F9};
+if (p < 0.32f) {
+float y = (p / 0.32f) * 3.5f;
+drawBillboard(matrices, orbVc, camRot, 0.0f, y, 0.0f, 0.34f, 0xFFFFEA00);
+} else {
 float bp = (p - 0.32f) / 0.68f;
 float alpha = 1.0f - bp;
 for (int i = 0; i != 36; i++) {
