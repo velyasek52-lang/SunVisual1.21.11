@@ -1,8 +1,12 @@
 package com.sunvisuals.mixin;
 
-import com.sunvisuals.SunMenus;
+import com.sunvisuals.SunFont;
+import com.sunvisuals.SunRender2D;
+import com.sunvisuals.core.VisualConfig;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.SplashOverlay;
+import net.minecraft.util.math.MathHelper;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -15,18 +19,27 @@ public class SplashOverlayMixin {
     @Shadow
     private float progress;
 
-    @Inject(method = "render", at = @At("HEAD"), cancellable = true)
-    private void onRenderSplashHead(DrawContext ctx, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-        if (SunMenus.splashCompletedOnce) {
-            SunMenus.renderCustomSplash(ctx, ctx.getScaledWindowWidth(), ctx.getScaledWindowHeight(), this.progress, 1.0f);
-            ci.cancel();
-        }
-    }
-
     @Inject(method = "render", at = @At("TAIL"))
     private void onRenderSplashTail(DrawContext ctx, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-        if (!SunMenus.splashCompletedOnce) {
-            SunMenus.renderCustomSplash(ctx, ctx.getScaledWindowWidth(), ctx.getScaledWindowHeight(), this.progress, 1.0f);
-        }
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.textRenderer == null) return;
+
+        int sw = ctx.getScaledWindowWidth();
+        int sh = ctx.getScaledWindowHeight();
+        int accent = (VisualConfig.INSTANCE != null) ? VisualConfig.INSTANCE.accentColor : 0xFF00E5FF;
+
+        int barW = Math.min(280, sw - 60);
+        int barX = (sw - barW) / 2;
+        int barY = sh / 2 + 24;
+
+        SunFont.drawScaledText(ctx, client, "SUNVISUALS", sw / 2, sh / 2 - 22, 1.40f, 0xFFFFFFFF, true);
+
+        float clamped = MathHelper.clamp(this.progress, 0.0f, 1.0f);
+        SunRender2D.drawRoundedRect(ctx, barX, barY, barW, 5, 3, 0xCC141926);
+        int fillW = Math.max(6, (int) (barW * clamped));
+        SunRender2D.drawRoundedRect(ctx, barX, barY, fillW, 5, 3, accent);
+
+        int pct = (int) (clamped * 100.0f);
+        SunFont.drawScaledText(ctx, client, "Загрузка визуалов... " + pct + "%", sw / 2, barY + 11, 0.80f, 0xFFB0B8C8, true);
     }
 }
