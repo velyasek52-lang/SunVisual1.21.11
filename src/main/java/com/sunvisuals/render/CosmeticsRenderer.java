@@ -4,6 +4,7 @@ import com.sunvisuals.SunAiMascots;
 import com.sunvisuals.SunFont;
 import com.sunvisuals.SunRender2D;
 import com.sunvisuals.core.VisualConfig;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
@@ -11,6 +12,8 @@ import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.render.RenderLayers;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.texture.NativeImage;
+import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.EquippableComponent;
@@ -21,7 +24,11 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
 import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
-import org.joml.Vector3f;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 
 public class CosmeticsRenderer {
 
@@ -56,10 +63,6 @@ public class CosmeticsRenderer {
             "11. Звёздный плащ", "12. Изумрудный плащ", "13. Плащ Валькирии", "14. Пустотный плащ", "15. Новогодний плащ"
     };
 
-    private static final Identifier TEX_WHITE_WOOL = Identifier.of("minecraft", "textures/block/white_wool.png");
-    private static final Identifier TEX_GOLD = Identifier.of("minecraft", "textures/block/gold_block.png");
-    private static final Identifier TEX_NETHERITE = Identifier.of("minecraft", "textures/block/netherite_block.png");
-
     private static final int[][] STYLE_PALETTES = {
             {0xFFFFFFFF, 0xFFE0F7FA},
             {0xFF8E0000, 0xFFFF1744},
@@ -78,392 +81,423 @@ public class CosmeticsRenderer {
             {0xFF80D8FF, 0xFFFFFFFF}
     };
 
-    public static void renderAllPlayersInWorld(MatrixStack matrices, VertexConsumerProvider consumers, Vec3d cameraPos, float tickDelta) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.world == null || client.player == null) return;
-        if (client.options.getPerspective().isFirstPerson()) return;
+    private static final Path PACK_WINGS_DIR = FabricLoader.getInstance().getConfigDir().resolve("sunvisuals_cosmetics").resolve("wings");
+    private static final Path PACK_CAPES_DIR = FabricLoader.getInstance().getConfigDir().resolve("sunvisuals_cosmetics").resolve("capes");
+    private static final Map TEX_CACHE = new HashMap();
+    private static boolean dirsCreated = false;
 
-        VisualConfig cfg = VisualConfig.INSTANCE;
-        if (cfg.selectedWings == 0 && cfg.selectedHalo == 0 && cfg.selectedHat == 0 && cfg.selectedCape == 0 && !cfg.chinaHatEnabled) {
-            return;
-        }
-
-        AbstractClientPlayerEntity player = client.player;
-        double px = MathHelper.lerp(tickDelta, player.lastRenderX, player.getX());
-        double py = MathHelper.lerp(tickDelta, player.lastRenderY, player.getY());
-        double pz = MathHelper.lerp(tickDelta, player.lastRenderZ, player.getZ());
-
-        float bodyYaw = MathHelper.lerpAngleDegrees(tickDelta, player.lastBodyYaw, player.bodyYaw);
-        float headYaw = MathHelper.lerpAngleDegrees(tickDelta, player.lastHeadYaw, player.headYaw);
-        float headPitch = MathHelper.lerp(tickDelta, player.lastPitch, player.getPitch());
-        boolean sneaking = player.isInSneakingPose();
-        boolean flying = player.isGliding() || player.getAbilities().flying;
-        float speed = (float) player.getVelocity().horizontalLength();
-        boolean hasHelmet = hasHelmetEquipped(player.getEquippedStack(EquipmentSlot.HEAD));
-
-        matrices.push();
-        matrices.translate(px - cameraPos.x, py - cameraPos.y, pz - cameraPos.z);
-
-        renderFullCosmeticSet(matrices, consumers, cfg, bodyYaw, headYaw, headPitch, sneaking, flying, speed, hasHelmet);
-
-        matrices.pop();
-    }
-
-    public static void renderFullCosmeticSet(
-            MatrixStack matrices,
-            VertexConsumerProvider consumers,
-            VisualConfig cfg,
-            float bodyYaw,
-            float headYaw,
-            float headPitch,
-            boolean sneaking,
-            boolean flying,
-            float horizontalSpeed,
-            boolean hasHelmet
-    ) {
-        float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
-        float bodyHeightOffset = sneaking ? -0.24f : 0.0f;
-        float bodyLeanPitch = sneaking ? 28.0f : 0.0f;
-        float backZ = sneaking ? -0.18f : -0.145f;
-
-        if ((cfg.selectedWings >= 1 && cfg.selectedWings <= 15) || (cfg.selectedCape >= 1 && cfg.selectedCape <= 15)) {
-            matrices.push();
-            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-bodyYaw));
-            matrices.translate(0.0f, 1.38f + bodyHeightOffset, backZ);
-            matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(bodyLeanPitch));
-
-            if (cfg.selectedWings >= 1 && cfg.selectedWings <= 15) {
-                renderWingsModel(matrices, consumers, cfg.selectedWings, time, flying, horizontalSpeed);
-            }
-            if (cfg.selectedCape >= 1 && cfg.selectedCape <= 15) {
-                renderCapeModel(matrices, consumers, cfg.selectedCape, time, flying, horizontalSpeed, sneaking);
-            }
-            matrices.pop();
-        }
-
-        if ((cfg.selectedHalo >= 1 && cfg.selectedHalo <= 15) || (cfg.selectedHat >= 1 && cfg.selectedHat <= 15) || cfg.chinaHatEnabled) {
-            matrices.push();
-            matrices.translate(0.0f, 1.50f + bodyHeightOffset, sneaking ? 0.05f : 0.0f);
-            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-headYaw));
-            matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(headPitch));
-
-            if (cfg.autoFitHelmet && hasHelmet) {
-                matrices.translate(0.0f, 0.055f, 0.0f);
-            }
-
-            if (cfg.selectedHalo >= 1 && cfg.selectedHalo <= 15) {
-                renderHaloModel(matrices, consumers, cfg.selectedHalo, time);
-            }
-            if (cfg.selectedHat >= 1 && cfg.selectedHat <= 15) {
-                renderHatModel(matrices, consumers, cfg.selectedHat, time);
-            }
-            if (cfg.chinaHatEnabled) {
-                renderChinaHat(matrices, consumers, time);
-            }
-            matrices.pop();
+    private static void ensureCosmeticDirs() {
+        if (dirsCreated) return;
+        dirsCreated = true;
+        try {
+            Files.createDirectories(PACK_WINGS_DIR);
+            Files.createDirectories(PACK_CAPES_DIR);
+        } catch (Throwable ignored) {
         }
     }
 
-    public static void renderCornerAiPetHud(DrawContext ctx, MinecraftClient client) {
-        int petId = VisualConfig.INSTANCE.selectedPet;
-        if (petId < 1 || petId > 4 || client == null) return;
+    private static Identifier getWingTexture(int style) {
+        ensureCosmeticDirs();
+        int idx = MathHelper.clamp(style, 1, 15);
+        String key = "wing_" + idx;
+        if (TEX_CACHE.containsKey(key)) {
+            return (Identifier) TEX_CACHE.get(key);
+        }
 
-        int sw = ctx.getScaledWindowWidth();
-        int sh = ctx.getScaledWindowHeight();
-        int boxW = 72;
-        int boxH = 72;
+        Path ext = PACK_WINGS_DIR.resolve(idx + ".png");
+        if (Files.exists(ext)) {
+            try {
+                NativeImage ni = NativeImage.read(Files.newInputStream(ext));
+                Identifier id = Identifier.of("sunvisuals", "ext_" + key);
+                MinecraftClient.getInstance().getTextureManager().registerTexture(id, new NativeImageBackedTexture(() -> "ext_" + key, ni));
+                TEX_CACHE.put(key, id);
+                return id;
+            } catch (Throwable ignored) {
+            }
+        }
 
-        int boxX = (VisualConfig.INSTANCE.cornerPetX >= 0) ? VisualConfig.INSTANCE.cornerPetX : (sw - boxW - 14);
-        int boxY = (VisualConfig.INSTANCE.cornerPetY >= 0) ? VisualConfig.INSTANCE.cornerPetY : (sh - boxH - 14);
-
-        SunRender2D.drawGlassPanel(ctx, boxX, boxY, boxW, boxH, 14, 0xD80B0D14);
-
-        float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
-        SunAiMascots.drawMascot(ctx, petId, boxX + boxW / 2.0f, boxY + 28.0f, 38.0f, time);
-
-        String shortName = switch (petId) {
-            case 1 -> "ChatGPT";
-            case 2 -> "Claude";
-            case 3 -> "DeepSeek";
-            default -> "Gemini";
-        };
-        SunFont.drawScaledText(ctx, client, shortName, boxX + boxW / 2, boxY + boxH - 13, 0.78f, 0xFFFFD54F, true);
+        Identifier id = Identifier.of("sunvisuals", "hd_" + key);
+        NativeImage img = generateDetailedWingTexture(idx);
+        MinecraftClient.getInstance().getTextureManager().registerTexture(id, new NativeImageBackedTexture(() -> "hd_" + key, img));
+        TEX_CACHE.put(key, id);
+        return id;
     }
 
-    public static void renderCardPreview(MatrixStack matrices, VertexConsumerProvider consumers, int subTab, int styleIndex) {
-        if (subTab == 5) {
-            HandsAndWeaponsRenderer.renderWeaponCardPreview(matrices, consumers, false, styleIndex);
-            return;
-        }
-        if (subTab == 6) {
-            HandsAndWeaponsRenderer.renderWeaponCardPreview(matrices, consumers, true, styleIndex);
-            return;
+    private static Identifier getCapeTexture(int style) {
+        ensureCosmeticDirs();
+        int idx = MathHelper.clamp(style, 1, 15);
+        String key = "cape_" + idx;
+        if (TEX_CACHE.containsKey(key)) {
+            return (Identifier) TEX_CACHE.get(key);
         }
 
-        float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
-        matrices.push();
-        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 45.0f));
-
-        switch (subTab) {
-            case 0 -> {
-                matrices.scale(0.85f, 0.85f, 0.85f);
-                renderWingsModel(matrices, consumers, styleIndex, time, false, 0.0f);
+        Path ext = PACK_CAPES_DIR.resolve(idx + ".png");
+        if (Files.exists(ext)) {
+            try {
+                NativeImage ni = NativeImage.read(Files.newInputStream(ext));
+                Identifier id = Identifier.of("sunvisuals", "ext_" + key);
+                MinecraftClient.getInstance().getTextureManager().registerTexture(id, new NativeImageBackedTexture(() -> "ext_" + key, ni));
+                TEX_CACHE.put(key, id);
+                return id;
+            } catch (Throwable ignored) {
             }
-            case 1 -> {
-                matrices.translate(0.0f, -0.55f, 0.0f);
-matrices.scale(1.5f, 1.5f, 1.5f);
-renderHaloModel(matrices, consumers, styleIndex, time);
+        }
+
+        Identifier id = Identifier.of("sunvisuals", "hd_" + key);
+        NativeImage img = generateDetailedCapeTexture(idx);
+        MinecraftClient.getInstance().getTextureManager().registerTexture(id, new NativeImageBackedTexture(() -> "hd_" + key, img));
+        TEX_CACHE.put(key, id);
+        return id;
+    }
+
+    // Генерация многослойной текстуры крыла с перьями, тенями и прожилками (128x64 RGBA)
+    private static NativeImage generateDetailedWingTexture(int style) {
+        int[] pal = STYLE_PALETTES[(style - 1) % 15];
+        int cMain = pal[0];
+        int cTip = pal[1];
+        int w = 128;
+        int h = 64;
+        NativeImage img = new NativeImage(NativeImage.Format.RGBA, w, h, false);
+
+        for (int y = 0; y != h; y++) {
+            for (int x = 0; x != w; x++) {
+                float u = x / (float) w;
+                float v = y / (float) h;
+
+                // Верхний изгиб крыла и нижний край с перьями
+                float topEdge = 0.08f + 0.16f * MathHelper.sin(u * MathHelper.PI * 0.85f) - u * 0.05f;
+                float featherWave = MathHelper.abs(MathHelper.sin(u * 26.0f)) * 0.09f;
+                float botEdge = 0.90f - u * 0.28f - featherWave;
+
+                if (v < topEdge || v > botEdge || u < 0.02f || u > 0.98f) {
+                    img.setColorArgb(x, y, 0x00000000);
+                    continue;
+                }
+
+                // Слоение перьев (3 яруса по высоте + прожилки)
+                float tier = (v - topEdge) / Math.max(0.05f, botEdge - topEdge);
+                float featherIndex = u * 14.0f + tier * 2.5f;
+                float featherFrac = featherIndex - (float) Math.floor(featherIndex);
+
+                // Прожилка пера в центре и тень на стыке перьев
+                float rib = 1.0f - Math.min(1.0f, Math.abs(featherFrac - 0.5f) * 3.2f);
+                float borderShadow = (featherFrac < 0.12f || featherFrac > 0.88f) ? 0.72f : 1.0f;
+
+                int baseCol = lerpColor(cMain, cTip, MathHelper.clamp(u * 0.65f + tier * 0.45f, 0.0f, 1.0f));
+                int r = (baseCol >>> 16) & 0xFF;
+                int g = (baseCol >>> 8) & 0xFF;
+                int b = baseCol & 0xFF;
+
+                float shade = borderShadow * (0.86f + rib * 0.24f);
+                if (tier < 0.22f) {
+                    // Верхний гребень крыла более плотный и яркий
+                    shade *= 1.08f;
+                }
+
+                int fr = MathHelper.clamp((int) (r * shade), 0, 255);
+                int fg = MathHelper.clamp((int) (g * shade), 0, 255);
+                int fb = MathHelper.clamp((int) (b * shade), 0, 255);
+
+                // Мягкое затухание альфы на самых кончиках перьев
+                int alpha = (tier > 0.92f) ? (int) ((1.0f - (tier - 0.92f) / 0.08f) * 255.0f) : 255;
+                alpha = MathHelper.clamp(alpha, 40, 255);
+
+                img.setColorArgb(x, y, (alpha << 24) | (fr << 16) | (fg << 8) | fb);
+            }
+        }
+        return img;
+    }
+
+    // Генерация детализированной текстуры плаща с каймой и центральной эмблемой (64x128 RGBA)
+    private static NativeImage generateDetailedCapeTexture(int style) {
+        int[] pal = STYLE_PALETTES[(style - 1) % 15];
+        int cTop = pal[0];
+        int cBot = pal[1];
+        int w = 64;
+        int h = 128;
+        NativeImage img = new NativeImage(NativeImage.Format.RGBA, w, h, false);
+
+        for (int y = 0; y != h; y++) {
+            float v = y / (float) h;
+            int bg = lerpColor(cTop, cBot, v);
+            for (int x = 0; x != w; x++) {
+                float u = x / (float) w;
+                int col = bg;
+
+// Золотая / неоновая кайма по периметру плаща
+if (x <= 2 || x >= w - 3 || y <= 2 || y >= h - 3) {
+col = lightenColor(cBot, 50);
+} else if (x == 4 || x == w - 5) {
+col = withAlpha(lightenColor(cTop, 35), 0.75f);
 }
-case 2 -> {
-matrices.translate(0.0f, -0.52f, 0.0f);
-matrices.scale(1.5f, 1.5f, 1.5f);
-renderHatModel(matrices, consumers, styleIndex, time);
+// Центральная эмблема (Солнце / Ромб / Руна)
+float dx = (u - 0.5f) * 2.0f;
+float dy = (v - 0.45f) * 2.6f;
+float dist = MathHelper.sqrt(dx * dx + dy * dy);
+if (dist < 0.34f && dist > 0.25f) {
+col = 0xFFFFFFFF;
+} else if (dist <= 0.16f) {
+col = lightenColor(cBot, 60);
 }
-case 4 -> {
-matrices.translate(0.0f, 0.45f, 0.0f);
-matrices.scale(0.95f, 0.95f, 0.95f);
-renderCapeModel(matrices, consumers, styleIndex, time, false, 0.1f, false);
+img.setColorArgb(x, y, col);
 }
+}
+return img;
+}
+public static void renderAllPlayersInWorld(MatrixStack matrices, VertexConsumerProvider consumers, Vec3d cameraPos, float tickDelta) {
+MinecraftClient client = MinecraftClient.getInstance();
+if (client == null || client.world == null || client.player == null) return;
+if (client.options.getPerspective().isFirstPerson()) return;
+VisualConfig cfg = VisualConfig.INSTANCE;
+if (cfg.selectedWings == 0 && cfg.selectedHalo == 0 && cfg.selectedHat == 0 && cfg.selectedCape == 0 && !cfg.chinaHatEnabled) {
+return;
+}
+AbstractClientPlayerEntity player = client.player;
+double px = MathHelper.lerp(tickDelta, player.lastRenderX, player.getX());
+double py = MathHelper.lerp(tickDelta, player.lastRenderY, player.getY());
+double pz = MathHelper.lerp(tickDelta, player.lastRenderZ, player.getZ());
+float bodyYaw = MathHelper.lerpAngleDegrees(tickDelta, player.lastBodyYaw, player.bodyYaw);
+float headYaw = MathHelper.lerpAngleDegrees(tickDelta, player.lastHeadYaw, player.headYaw);
+float headPitch = MathHelper.lerpAngleDegrees(tickDelta, player.lastPitch, player.getPitch());
+boolean sneaking = player.isInSneakingPose();
+boolean flying = player.isGliding() || player.getAbilities().flying;
+float speed = (float) player.getVelocity().horizontalLength();
+boolean hasHelmet = hasHelmetEquipped(player.getEquippedStack(EquipmentSlot.HEAD));
+matrices.push();
+matrices.translate(px - cameraPos.x, py - cameraPos.y, pz - cameraPos.z);
+renderFullCosmeticSet(matrices, consumers, cfg, bodyYaw, headYaw, headPitch, sneaking, flying, speed, hasHelmet);
+matrices.pop();
+}
+public static void renderFullCosmeticSet(
+MatrixStack matrices,
+VertexConsumerProvider consumers,
+VisualConfig cfg,
+float bodyYaw,
+float headYaw,
+float headPitch,
+boolean sneaking,
+boolean flying,
+float horizontalSpeed,
+boolean hasHelmet
+) {
+float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
+float bodyHeightOffset = sneaking ? -0.24f : 0.0f;
+float bodyLeanPitch = sneaking ? 28.0f : 0.0f;
+float backZ = sneaking ? -0.18f : -0.145f;
+if ((cfg.selectedWings >= 1 && cfg.selectedWings <= 15) || (cfg.selectedCape >= 1 && cfg.selectedCape <= 15)) {
+matrices.push();
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-bodyYaw));
+matrices.translate(0.0f, 1.38f + bodyHeightOffset, backZ);
+matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(bodyLeanPitch));
+if (cfg.selectedWings >= 1 && cfg.selectedWings <= 15) {
+renderTexturedFeatheredWings(matrices, consumers, cfg.selectedWings, time, flying, horizontalSpeed);
+}
+if (cfg.selectedCape >= 1 && cfg.selectedCape <= 15) {
+renderTexturedFlowingCape(matrices, consumers, cfg.selectedCape, time, horizontalSpeed, sneaking);
 }
 matrices.pop();
 }
-private static void renderChinaHat(MatrixStack matrices, VertexConsumerProvider consumers, float time) {
+if (cfg.selectedHat != 0 || cfg.selectedHalo != 0 || cfg.chinaHatEnabled) {
 matrices.push();
-matrices.translate(0.0f, 0.53f, 0.0f);
-matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 30.0f));
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-headYaw));
+matrices.translate(0.0f, 1.44f + bodyHeightOffset, sneaking ? -0.06f : 0.0f);
+matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(headPitch));
+float helmetLift = (cfg.autoFitHelmet && hasHelmet) ? 0.068f : 0.0f;
+if (cfg.selectedHat >= 1 && cfg.selectedHat <= 15) {
+renderStyledHat(matrices, consumers, cfg.selectedHat, helmetLift, time);
+} else if (cfg.chinaHatEnabled) {
+renderStyledHat(matrices, consumers, 13, helmetLift, time);
+}
+if (cfg.selectedHalo >= 1 && cfg.selectedHalo <= 15) {
+renderStyledHalo(matrices, consumers, cfg.selectedHalo, helmetLift, time);
+}
+matrices.pop();
+}
+}
+public static void renderCardPreview(MatrixStack matrices, VertexConsumerProvider consumers, int subTab, int styleIndex) {
+if (subTab == 5 || subTab == 6) {
+HandsAndWeaponsRenderer.renderWeaponCardPreview(matrices, consumers, subTab == 6, styleIndex);
+return;
+}
+float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
+matrices.push();
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 42.0f));
+if (subTab == 0) {
+matrices.scale(0.85f, 0.85f, 0.85f);
+renderTexturedFeatheredWings(matrices, consumers, styleIndex, time, true, 0.2f);
+} else if (subTab == 1) {
+matrices.translate(0.0f, -0.58f, 0.0f);
+matrices.scale(1.3f, 1.3f, 1.3f);
+renderStyledHalo(matrices, consumers, styleIndex, 0.0f, time);
+} else if (subTab == 2) {
+matrices.translate(0.0f, -0.52f, 0.0f);
+matrices.scale(1.3f, 1.3f, 1.3f);
+renderStyledHat(matrices, consumers, styleIndex, 0.0f, time);
+} else if (subTab == 4) {
+matrices.translate(0.0f, 0.35f, 0.0f);
+renderTexturedFlowingCape(matrices, consumers, styleIndex, time, 0.15f, false);
+}
+matrices.pop();
+}
+public static void renderCornerAiPetHud(DrawContext ctx, MinecraftClient client) {
+VisualConfig cfg = VisualConfig.INSTANCE;
+if (cfg.selectedPet <= 0 || cfg.selectedPet > 4 || client == null) return;
+int sw = ctx.getScaledWindowWidth();
+int sh = ctx.getScaledWindowHeight();
+int x = (cfg.cornerPetX >= 0) ? cfg.cornerPetX : (sw - 56);
+int y = (cfg.cornerPetY >= 0) ? cfg.cornerPetY : (sh - 56);
+SunRender2D.drawGlassPanel(ctx, x, y, 48, 48, 12, 0xCC0B0D14);
+float time = (System.currentTimeMillis() % 100_000L) / 1000.0f;
+SunAiMascots.drawMascot(ctx, cfg.selectedPet, x + 24.0f, y + 22.0f, 32.0f, time);
+}
+// Двухсекционные изогнутые крылья с детализированной текстурой перьев
+private static void renderTexturedFeatheredWings(MatrixStack matrices, VertexConsumerProvider consumers, int style, float time, boolean flying, float speed) {
+Identifier wingTex = getWingTexture(style);
+VertexConsumer vc = consumers.getBuffer(RenderLayers.entityCutoutNoCull(wingTex));
+float flapSpeed = flying ? 6.8f : (2.4f + speed * 7.0f);
+float flapAmp = flying ? 26.0f : (10.0f + speed * 14.0f);
+float innerFlap = MathHelper.sin(time * flapSpeed) * flapAmp;
+float outerFlap = MathHelper.sin(time * flapSpeed - 0.55f) * (flapAmp * 0.65f);
+for (int side = -1; side <= 1; side += 2) {
+matrices.push();
+matrices.translate(side * 0.06f, -0.02f, -0.01f);
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * (24.0f + innerFlap)));
+matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(side * -8.0f));
+// Внутренняя секция крыла (от плеча до сгиба)
+Matrix4f m1 = matrices.peek().getPositionMatrix();
+float w1 = 0.52f;
+float h1 = 0.68f;
+drawDoubleSidedWingQuad(vc, m1, 0.0f, 0.14f, side * w1, 0.18f, side * w1, 0.18f - h1, 0.0f, 0.14f - h1, 0.0f, 0.50f);
+// Внешняя маховая секция крыла (плавно изгибается вслед за внутренней)
+matrices.translate(side * w1, 0.02f, 0.0f);
+matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * (14.0f + outerFlap)));
+Matrix4f m2 = matrices.peek().getPositionMatrix();
+float w2 = 0.58f;
+float h2 = 0.72f;
+drawDoubleSidedWingQuad(vc, m2, 0.0f, 0.16f, side * w2, 0.22f, side * w2, 0.22f - h2, 0.0f, 0.16f - h2, 0.50f, 1.0f);
+matrices.pop();
+}
+}
+private static void drawDoubleSidedWingQuad(VertexConsumer vc, Matrix4f mat,
+float x0, float y0, float x1, float y1,
+float x2, float y2, float x3, float y3,
+float u0, float u1) {
+vc.vertex(mat, x0, y0, 0.0f).color(255, 255, 255, 255).texture(u0, 0.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0, 0, -1);
+vc.vertex(mat, x1, y1, 0.0f).color(255, 255, 255, 255).texture(u1, 0.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0, 0, -1);
+vc.vertex(mat, x2, y2, 0.0f).color(255, 255, 255, 255).texture(u1, 1.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0, 0, -1);
+vc.vertex(mat, x3, y3, 0.0f).color(255, 255, 255, 255).texture(u0, 1.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0, 0, -1);
+vc.vertex(mat, x3, y3, 0.002f).color(240, 244, 255, 255).texture(u0, 1.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0, 0, 1);
+vc.vertex(mat, x2, y2, 0.002f).color(240, 244, 255, 255).texture(u1, 1.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0, 0, 1);
+vc.vertex(mat, x1, y1, 0.002f).color(240, 244, 255, 255).texture(u1, 0.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0, 0, 1);
+vc.vertex(mat, x0, y0, 0.002f).color(240, 244, 255, 255).texture(u0, 0.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0, 0, 1);
+}
+// Гибкий многосегментный плащ с детализированной текстурой
+private static void renderTexturedFlowingCape(MatrixStack matrices, VertexConsumerProvider consumers, int style, float time, float speed, boolean sneaking) {
+Identifier capeTex = getCapeTexture(style);
+VertexConsumer vc = consumers.getBuffer(RenderLayers.entityCutoutNoCull(capeTex));
+int segs = 10;
+float totalLen = 0.96f;
+float segH = totalLen / segs;
+float halfW = 0.25f;
+matrices.push();
+matrices.translate(0.0f, 0.03f, -0.015f);
+float baseTilt = (sneaking ? 18.0f : 7.0f) + Math.min(48.0f, speed * 145.0f);
+for (int i = 0; i != segs; i++) {
+float t0 = i / (float) segs;
+float t1 = (i + 1) / (float) segs;
+float wave = MathHelper.sin(time * 3.8f - i * 0.55f) * (2.2f + speed * 11.0f);
+matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees((baseTilt / segs) + wave * 0.25f));
+Matrix4f mat = matrices.peek().getPositionMatrix();
+vc.vertex(mat, -halfW, 0.0f, 0.0f).color(255, 255, 255, 255).texture(0.0f, t0).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0, 0, -1);
+vc.vertex(mat, halfW, 0.0f, 0.0f).color(255, 255, 255, 255).texture(1.0f, t0).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0, 0, -1);
+vc.vertex(mat, halfW, -segH, 0.0f).color(255, 255, 255, 255).texture(1.0f, t1).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0, 0, -1);
+vc.vertex(mat, -halfW, -segH, 0.0f).color(255, 255, 255, 255).texture(0.0f, t1).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0, 0, -1);
+matrices.translate(0.0f, -segH, 0.0f);
+}
+matrices.pop();
+}
+private static void renderStyledHalo(MatrixStack matrices, VertexConsumerProvider consumers, int style, float helmetLift, float time) {
+int[] pal = STYLE_PALETTES[(style - 1) % 15];
 VertexConsumer vc = consumers.getBuffer(RenderLayers.lightning());
 Matrix4f mat = matrices.peek().getPositionMatrix();
-int segs = 32;
-float radius = 0.44f;
-float height = 0.23f;
-for (int i = 0; i < segs; i++) {
-float a1 = (i / (float) segs) * MathHelper.TAU;
-float a2 = ((i + 1) / (float) segs) * MathHelper.TAU;
-int c1 = MathHelper.hsvToArgb((i / (float) segs + time * 0.15f) % 1.0f, 0.85f, 1.0f, 190);
-int c2 = MathHelper.hsvToArgb(((i + 1) / (float) segs + time * 0.15f) % 1.0f, 0.85f, 1.0f, 190);
-putQuad(vc, mat,
-0.0f, height, 0.0f, 0xDDFFFFFF,
-MathHelper.cos(a1) * radius, 0.0f, MathHelper.sin(a1) * radius, c1,
-MathHelper.cos(a2) * radius, 0.0f, MathHelper.sin(a2) * radius, c2,
-0.0f, height, 0.0f, 0xDDFFFFFF);
+float y = 0.58f + helmetLift + MathHelper.sin(time * 3.0f) * 0.022f;
+int segs = 36;
+float rIn = 0.20f;
+float rOut = 0.245f;
+for (int i = 0; i != segs; i++) {
+float a1 = (i / (float) segs) * MathHelper.TAU + time * 1.4f;
+float a2 = ((i + 1) / (float) segs) * MathHelper.TAU + time * 1.4f;
+int col = lerpColor(pal[0], pal[1], (MathHelper.sin(a1 * 2.0f) + 1.0f) * 0.5f);
+float c1 = MathHelper.cos(a1), s1 = MathHelper.sin(a1);
+float c2 = MathHelper.cos(a2), s2 = MathHelper.sin(a2);
+putGlowQuad(vc, mat, c1 * rIn, y, s1 * rIn, c1 * rOut, y, s1 * rOut, c2 * rOut, y, s2 * rOut, c2 * rIn, y, s2 * rIn, col);
 }
-matrices.pop();
 }
-private static void renderWingsModel(MatrixStack matrices, VertexConsumerProvider consumers, int style, float time, boolean flying, float speed) {
+private static void renderStyledHat(MatrixStack matrices, VertexConsumerProvider consumers, int style, float helmetLift, float time) {
 int[] pal = STYLE_PALETTES[(style - 1) % 15];
-float flapSpeed = flying ? 8.5f : (speed > 0.05f ? 4.8f : 2.3f);
-float spread = flying ? 0.88f : (speed > 0.05f ? 0.56f : 0.36f);
-float flap = MathHelper.sin(time * flapSpeed) * 0.28f;
-int featherCount = (style % 3 == 0) ? 8 : 7;
-boolean isBatOrDragon = (style == 2 || style == 3 || style == 8 || style == 11);
-VertexConsumer boneVc = consumers.getBuffer(RenderLayers.entityCutoutNoCull(isBatOrDragon ? TEX_NETHERITE : TEX_GOLD));
-VertexConsumer glowVc = consumers.getBuffer(RenderLayers.lightning());
-for (int side = -1; side <= 1; side += 2) {
-matrices.push();
-matrices.translate(side * 0.08f, -0.05f, 0.0f);
-matrices.multiply(RotationAxis.POSITIVE_Y.rotation(side * (spread + flap)));
-matrices.multiply(RotationAxis.POSITIVE_Z.rotation(side * (isBatOrDragon ? 0.25f : 0.12f)));
-drawTexturedBox(matrices, boneVc, side * 0.24f, 0.08f, 0.0f, 0.25f, 0.026f, 0.024f, pal[0]);
-matrices.push();
-matrices.translate(side * 0.48f, 0.14f, 0.0f);
-matrices.multiply(RotationAxis.POSITIVE_Z.rotation(side * -0.22f));
-drawTexturedBox(matrices, boneVc, side * 0.22f, 0.0f, 0.0f, 0.24f, 0.020f, 0.020f, pal[1]);
-matrices.pop();
-for (int f = 0; f < featherCount; f++) {
-float t = f / (float) (featherCount - 1);
-int col = lerpColor(pal[0], pal[1], t);
-float len = 0.88f - t * 0.42f;
-float yOff = -0.04f - f * 0.095f;
-matrices.push();
-matrices.translate(side * (len * 0.52f), yOff, -f * 0.012f);
-matrices.multiply(RotationAxis.POSITIVE_Z.rotation(side * (-0.16f + t * 0.48f)));
-drawShaderBox(matrices, glowVc, 0.0f, 0.0f, 0.0f, len * 0.5f, 0.044f, 0.012f, col);
-matrices.pop();
-}
-matrices.pop();
-}
-}
-private static void renderHaloModel(MatrixStack matrices, VertexConsumerProvider consumers, int style, float time) {
-int[] pal = STYLE_PALETTES[(style - 1) % 15];
-float hover = MathHelper.sin(time * 3.0f) * 0.018f;
-matrices.push();
-matrices.translate(0.0f, 0.62f + hover, 0.0f);
-matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(7.0f));
-VertexConsumer glowVc = consumers.getBuffer(RenderLayers.lightning());
-int segs = (style == 9 || style == 12) ? 6 : 32;
-float rIn = 0.22f;
-float rOut = 0.27f;
-for (int i = 0; i < segs; i++) {
-if (style == 6 && (i % 7 == 0)) continue;
-float a1 = (i / (float) segs) * MathHelper.TAU;
-float a2 = ((i + 1) / (float) segs) * MathHelper.TAU;
-int col = (i % 2 == 0) ? pal[0] : pal[1];
-drawRingSegment(matrices, glowVc, a1, a2, rIn, rOut, 0.022f, col);
-}
-if (style == 2 || style == 13) {
-matrices.push();
-matrices.translate(0.0f, 0.07f, 0.0f);
-matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(style == 13 ? 18.0f : 0.0f));
-for (int i = 0; i < 24; i++) {
-float a1 = (i / 24.0f) * MathHelper.TAU;
-float a2 = ((i + 1) / 24.0f) * MathHelper.TAU;
-drawRingSegment(matrices, glowVc, a1, a2, 0.14f, 0.18f, 0.016f, pal[1]);
-}
-matrices.pop();
-} else if (style == 3 || style == 4 || style == 8 || style == 11 || style == 14 || style == 15) {
-int spikes = (style == 4 || style == 15) ? 12 : 8;
-for (int s = 0; s < spikes; s++) {
-float ang = (s / (float) spikes) * MathHelper.TAU + time * 1.5f;
-matrices.push();
-matrices.multiply(RotationAxis.POSITIVE_Y.rotation(ang));
-matrices.translate(0.0f, 0.02f, 0.29f);
-drawShaderBox(matrices, glowVc, 0.0f, 0.02f, 0.03f, 0.018f, 0.048f, 0.04f, pal[1]);
-matrices.pop();
-}
-} else if (style == 10) {
-matrices.push();
-matrices.translate(0.0f, 0.08f, 0.0f);
-matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 110.0f));
-matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(45.0f));
-drawShaderBox(matrices, glowVc, 0.0f, 0.0f, 0.0f, 0.058f, 0.058f, 0.058f, pal[1]);
-matrices.pop();
-}
-matrices.pop();
-}
-private static void renderHatModel(MatrixStack matrices, VertexConsumerProvider consumers, int style, float time) {
-int[] pal = STYLE_PALETTES[(style - 1) % 15];
-matrices.push();
-matrices.translate(0.0f, 0.50f, 0.0f);
-VertexConsumer woolVc = consumers.getBuffer(RenderLayers.entityCutoutNoCull(TEX_WHITE_WOOL));
-VertexConsumer goldVc = consumers.getBuffer(RenderLayers.entityCutoutNoCull(TEX_GOLD));
-VertexConsumer glowVc = consumers.getBuffer(RenderLayers.lightning());
+VertexConsumer vc = consumers.getBuffer(RenderLayers.lightning());
+Matrix4f mat = matrices.peek().getPositionMatrix();
+float topY = 0.49f + helmetLift;
 if (style <= 3) {
-float earH = (style == 3) ? 0.24f : (style == 2 ? 0.16f : 0.13f);
 for (int side = -1; side <= 1; side += 2) {
-drawTexturedBox(matrices, woolVc, side * 0.16f, earH * 0.5f, 0.02f, 0.058f, earH * 0.5f, 0.025f, pal[0]);
-drawShaderBox(matrices, glowVc, side * 0.16f, earH * 0.45f, 0.036f, 0.032f, earH * 0.35f, 0.015f, pal[1]);
+float ex = side * 0.16f;
+float h = (style == 3) ? 0.28f : 0.16f;
+drawGlowBox(vc, mat, ex, topY + h * 0.5f, 0.02f, 0.045f, h * 0.5f, 0.025f, pal[0]);
+drawGlowBox(vc, mat, ex, topY + h * 0.45f, 0.028f, 0.025f, h * 0.35f, 0.012f, pal[1]);
 }
 } else if (style == 4 || style == 5) {
 for (int side = -1; side <= 1; side += 2) {
 matrices.push();
-matrices.translate(side * 0.17f, 0.01f, 0.06f);
-matrices.multiply(RotationAxis.POSITIVE_Z.rotation(side * -0.42f));
-drawTexturedBox(matrices, woolVc, 0.0f, 0.09f, 0.0f, 0.034f, 0.10f, 0.034f, pal[0]);
-matrices.translate(side * -0.03f, 0.17f, 0.02f);
-matrices.multiply(RotationAxis.POSITIVE_Z.rotation(side * 0.52f));
-drawShaderBox(matrices, glowVc, 0.0f, 0.07f, 0.0f, 0.024f, 0.08f, 0.024f, pal[1]);
+matrices.translate(side * 0.18f, topY + 0.06f, 0.04f);
+matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(side * -22.0f));
+Matrix4f hm = matrices.peek().getPositionMatrix();
+drawGlowBox(vc, hm, 0.0f, 0.08f, 0.0f, 0.025f, 0.09f, 0.025f, pal[0]);
+drawGlowBox(vc, hm, side * 0.03f, 0.17f, 0.02f, 0.018f, 0.06f, 0.018f, pal[1]);
 matrices.pop();
 }
-} else if (style == 6) {
-drawTexturedBox(matrices, woolVc, 0.0f, 0.03f, 0.0f, 0.258f, 0.035f, 0.258f, pal[0]);
-drawTexturedBox(matrices, goldVc, 0.0f, 0.08f, 0.0f, 0.015f, 0.035f, 0.015f, 0xFFFFFFFF);
-matrices.push();
-matrices.translate(0.0f, 0.115f, 0.0f);
-matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 720.0f));
-drawShaderBox(matrices, glowVc, 0.0f, 0.0f, 0.0f, 0.22f, 0.008f, 0.025f, pal[1]);
-matrices.pop();
-} else if (style == 10) {
-VertexConsumer darkVc = consumers.getBuffer(RenderLayers.entityCutoutNoCull(TEX_NETHERITE));
-drawTexturedBox(matrices, darkVc, 0.0f, 0.022f, 0.0f, 0.268f, 0.022f, 0.042f, 0xFFFFFFFF);
-for (int side = -1; side <= 1; side += 2) {
-drawTexturedBox(matrices, darkVc, side * 0.268f, -0.12f, 0.0f, 0.016f, 0.12f, 0.025f, 0xFFFFFFFF);
-drawTexturedBox(matrices, darkVc, side * 0.275f, -0.25f, 0.0f, 0.038f, 0.10f, 0.095f, 0xFFFFFFFF);
-drawShaderBox(matrices, glowVc, side * 0.305f, -0.25f, 0.0f, 0.014f, 0.065f, 0.065f, pal[0]);
-}
+} else if (style == 8) {
+drawGlowBox(vc, mat, 0.0f, topY + 0.03f, 0.0f, 0.27f, 0.035f, 0.27f, 0xFFFFFFFF);
+drawGlowBox(vc, mat, 0.0f, topY + 0.11f, 0.0f, 0.21f, 0.065f, 0.21f, 0xFFD50000);
+drawGlowBox(vc, mat, 0.0f, topY + 0.21f, -0.03f, 0.13f, 0.055f, 0.13f, 0xFFD50000);
+drawGlowBox(vc, mat, 0.0f, topY + 0.29f, -0.07f, 0.055f, 0.055f, 0.055f, 0xFFFFFFFF);
 } else {
-drawTexturedBox(matrices, style == 7 ? goldVc : woolVc, 0.0f, 0.028f, 0.0f, 0.262f, 0.030f, 0.262f, pal[0]);
-float topH = (style == 8 || style == 9 || style == 12) ? 0.15f : 0.065f;
-float topW = (style == 9) ? 0.14f : 0.21f;
-drawShaderBox(matrices, glowVc, 0.0f, 0.055f + topH * 0.5f, 0.0f, topW, topH * 0.5f, topW, pal[1]);
+int segs = 28;
+float rBase = 0.44f;
+float peakY = topY + 0.22f;
+for (int i = 0; i != segs; i++) {
+float a1 = (i / (float) segs) * MathHelper.TAU + time * 0.4f;
+float a2 = ((i + 1) / (float) segs) * MathHelper.TAU + time * 0.4f;
+int col = lerpColor(pal[0], pal[1], (i % 2 == 0) ? 0.2f : 0.8f);
+putGlowQuad(vc, mat,
+0.0f, peakY, 0.0f,
+MathHelper.cos(a1) * rBase, topY + 0.02f, MathHelper.sin(a1) * rBase,
+MathHelper.cos(a2) * rBase, topY + 0.02f, MathHelper.sin(a2) * rBase,
+0.0f, peakY, 0.0f, col);
 }
-matrices.pop();
-}
-private static void renderCapeModel(MatrixStack matrices, VertexConsumerProvider consumers, int style, float time, boolean flying, float speed, boolean sneaking) {
-int[] pal = STYLE_PALETTES[(style - 1) % 15];
-int segments = 8;
-Vector3f[] nodes = new Vector3f[segments + 1];
-float segLen = 0.135f;
-float baseAngle = flying ? 1.15f : (sneaking ? 0.28f : MathHelper.clamp(0.14f + speed * 1.6f, 0.14f, 0.85f));
-nodes[0] = new Vector3f(0.0f, 0.03f, -0.02f);
-for (int i = 1; i <= segments; i++) {
-float factor = i / (float) segments;
-float wave = MathHelper.sin(time * 5.0f - i * 0.8f) * 0.045f * factor;
-float ang = baseAngle * (0.65f + factor * 0.5f) + wave;
-nodes[i] = new Vector3f(
-0.0f,
-nodes[i - 1].y - MathHelper.cos(ang) * segLen,
-nodes[i - 1].z - MathHelper.sin(ang) * segLen
-);
-}
-VertexConsumer vc = consumers.getBuffer(RenderLayers.lightning());
-Matrix4f mat = matrices.peek().getPositionMatrix();
-float halfW = 0.28f;
-float thick = 0.020f;
-for (int i = 0; i < segments; i++) {
-float t1 = i / (float) segments;
-float t2 = (i + 1) / (float) segments;
-int col1 = lerpColor(pal[0], pal[1], t1);
-int col2 = lerpColor(pal[0], pal[1], t2);
-Vector3f p1 = nodes[i];
-Vector3f p2 = nodes[i + 1];
-putQuad(vc, mat, -halfW, p1.y, p1.z - thick, col1, halfW, p1.y, p1.z - thick, col1, halfW, p2.y, p2.z - thick, col2, -halfW, p2.y, p2.z - thick, col2);
-putQuad(vc, mat, halfW, p1.y, p1.z, col1, -halfW, p1.y, p1.z, col1, -halfW, p2.y, p2.z, col2, halfW, p2.y, p2.z, col2);
 }
 }
 private static boolean hasHelmetEquipped(ItemStack stack) {
 if (stack == null || stack.isEmpty()) return false;
 EquippableComponent eq = stack.get(DataComponentTypes.EQUIPPABLE);
-return eq != null && eq.slot() == EquipmentSlot.HEAD && eq.assetId().isPresent();
+return eq != null && eq.slot() == EquipmentSlot.HEAD;
 }
-private static void drawRingSegment(MatrixStack matrices, VertexConsumer vc, float a1, float a2, float rIn, float rOut, float h, int color) {
-Matrix4f mat = matrices.peek().getPositionMatrix();
-float c1 = MathHelper.cos(a1), s1 = MathHelper.sin(a1);
-float c2 = MathHelper.cos(a2), s2 = MathHelper.sin(a2);
-putQuad(vc, mat, c1 * rIn, h, s1 * rIn, color, c1 * rOut, h, s1 * rOut, color, c2 * rOut, h, s2 * rOut, color, c2 * rIn, h, s2 * rIn, color);
-putQuad(vc, mat, c1 * rOut, h, s1 * rOut, color, c1 * rOut, 0, s1 * rOut, color, c2 * rOut, 0, s2 * rOut, color, c2 * rOut, h, s2 * rOut, color);
-}
-private static void drawTexturedBox(MatrixStack matrices, VertexConsumer vc, float cx, float cy, float cz, float hx, float hy, float hz, int argb) {
-Matrix4f mat = matrices.peek().getPositionMatrix();
+private static void drawGlowBox(VertexConsumer vc, Matrix4f mat, float cx, float cy, float cz, float hx, float hy, float hz, int col) {
 float x0 = cx - hx, x1 = cx + hx, y0 = cy - hy, y1 = cy + hy, z0 = cz - hz, z1 = cz + hz;
-int a = (argb >>> 24) & 0xFF, r = (argb >>> 16) & 0xFF, g = (argb >>> 8) & 0xFF, b = argb & 0xFF;
-quadTex(vc, mat, x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0, r, g, b, a, 0, 1, 0);
-quadTex(vc, mat, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, r, g, b, a, 0, -1, 0);
-quadTex(vc, mat, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, r, g, b, a, 0, 0, 1);
-quadTex(vc, mat, x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, r, g, b, a, 0, 0, -1);
-quadTex(vc, mat, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, r, g, b, a, -1, 0, 0);
-quadTex(vc, mat, x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, r, g, b, a, 1, 0, 0);
+putGlowQuad(vc, mat, x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0, col);
+putGlowQuad(vc, mat, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, col);
+putGlowQuad(vc, mat, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, col);
+putGlowQuad(vc, mat, x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, col);
+putGlowQuad(vc, mat, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, col);
+putGlowQuad(vc, mat, x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, col);
 }
-private static void drawShaderBox(MatrixStack matrices, VertexConsumer vc, float cx, float cy, float cz, float hx, float hy, float hz, int color) {
-Matrix4f mat = matrices.peek().getPositionMatrix();
-float x0 = cx - hx, x1 = cx + hx, y0 = cy - hy, y1 = cy + hy, z0 = cz - hz, z1 = cz + hz;
-putQuad(vc, mat, x0, y1, z0, color, x0, y1, z1, color, x1, y1, z1, color, x1, y1, z0, color);
-putQuad(vc, mat, x0, y0, z0, color, x1, y0, z0, color, x1, y0, z1, color, x0, y0, z1, color);
-putQuad(vc, mat, x0, y0, z1, color, x1, y0, z1, color, x1, y1, z1, color, x0, y1, z1, color);
-putQuad(vc, mat, x1, y0, z0, color, x0, y0, z0, color, x0, y1, z0, color, x1, y1, z0, color);
-putQuad(vc, mat, x0, y0, z0, color, x0, y0, z1, color, x0, y1, z1, color, x0, y1, z0, color);
-putQuad(vc, mat, x1, y0, z1, color, x1, y0, z0, color, x1, y1, z0, color, x1, y1, z1, color);
-}
-private static void quadTex(VertexConsumer vc, Matrix4f mat,
+private static void putGlowQuad(VertexConsumer vc, Matrix4f mat,
 float x1, float y1, float z1, float x2, float y2, float z2,
-float x3, float y3, float z3, float x4, float y4, float z4,
-int r, int g, int b, int a, float nx, float ny, float nz) {
-vc.vertex(mat, x1, y1, z1).color(r, g, b, a).texture(0.0f, 0.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(nx, ny, nz);
-vc.vertex(mat, x2, y2, z2).color(r, g, b, a).texture(0.0f, 1.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(nx, ny, nz);
-vc.vertex(mat, x3, y3, z3).color(r, g, b, a).texture(1.0f, 1.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(nx, ny, nz);
-vc.vertex(mat, x4, y4, z4).color(r, g, b, a).texture(1.0f, 0.0f).overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(nx, ny, nz);
-}
-private static void putQuad(VertexConsumer vc, Matrix4f mat,
-float x1, float y1, float z1, int c1,
-float x2, float y2, float z2, int c2,
-float x3, float y3, float z3, int c3,
-float x4, float y4, float z4, int c4) {
-putV(vc, mat, x1, y1, z1, c1);
-putV(vc, mat, x2, y2, z2, c2);
-putV(vc, mat, x3, y3, z3, c3);
-putV(vc, mat, x4, y4, z4, c4);
-}
-private static void putV(VertexConsumer vc, Matrix4f mat, float x, float y, float z, int argb) {
-vc.vertex(mat, x, y, z).color((argb >>> 16) & 0xFF, (argb >>> 8) & 0xFF, argb & 0xFF, (argb >>> 24) & 0xFF);
+float x3, float y3, float z3, float x4, float y4, float z4, int col) {
+int a = (col >>> 24) & 0xFF, r = (col >>> 16) & 0xFF, g = (col >>> 8) & 0xFF, b = col & 0xFF;
+vc.vertex(mat, x1, y1, z1).color(r, g, b, a);
+vc.vertex(mat, x2, y2, z2).color(r, g, b, a);
+vc.vertex(mat, x3, y3, z3).color(r, g, b, a);
+vc.vertex(mat, x4, y4, z4).color(r, g, b, a);
 }
 private static int lerpColor(int c1, int c2, float t) {
 int a = (int) MathHelper.lerp(t, (c1 >>> 24) & 0xFF, (c2 >>> 24) & 0xFF);
@@ -471,5 +505,16 @@ int r = (int) MathHelper.lerp(t, (c1 >>> 16) & 0xFF, (c2 >>> 16) & 0xFF);
 int g = (int) MathHelper.lerp(t, (c1 >>> 8) & 0xFF, (c2 >>> 8) & 0xFF);
 int b = (int) MathHelper.lerp(t, c1 & 0xFF, c2 & 0xFF);
 return (a << 24) | (r << 16) | (g << 8) | b;
+}
+private static int lightenColor(int argb, int add) {
+int a = (argb >>> 24) & 0xFF;
+int r = Math.min(255, ((argb >>> 16) & 0xFF) + add);
+int g = Math.min(255, ((argb >>> 8) & 0xFF) + add);
+int b = Math.min(255, (argb & 0xFF) + add);
+return (a << 24) | (r << 16) | (g << 8) | b;
+}
+private static int withAlpha(int argb, float alpha) {
+int a = MathHelper.clamp((int) (alpha * 255.0f), 0, 255);
+return (a << 24) | (argb & 0x00FFFFFF);
 }
 }
